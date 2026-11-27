@@ -6,12 +6,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from '@/components/icons'
 import { buscarPedidos } from '@/lib/reportes/buscar-pedidos'
+import { empleadosDe, pedidosDeEmpleado, resumenDeEmpleado } from '@/lib/reportes/participacion'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { Aviso } from '@/components/ui/Aviso'
 import { EVENTO_PEDIDOS_ACTUALIZADOS, INTERVALO_ACTUALIZACION_MS } from '@/lib/pedidos/pedidos-pantallas'
 import { fechasDelAtajo } from '@/lib/reportes/fechas'
 import type { NegocioReporte } from '@/lib/reportes/exportar-pdf'
-import { PESTANAS, formatear, type IdPestana } from '@/lib/reportes/pestanas'
+import { PESTANAS, estaVacia, formatear, type IdPestana } from '@/lib/reportes/pestanas'
 import { obtenerReportes, type ResultadoReportes } from '@/lib/reportes/reportes-api'
 import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
 import type { OpcionSucursal } from '@/lib/sucursales/sucursal-activa'
@@ -26,7 +27,8 @@ const DIA_MS = 24 * 60 * 60 * 1000
 
 // Columnas del detalle que se ven en pantalla; la exportación lleva todas.
 const COLUMNAS_DETALLE_VISIBLES = [
-  'N.º', 'Fecha', 'Cliente', 'Canal', 'Entrega', 'Estado del pedido', 'Pago', 'Vendido',
+  'N.º', 'Fecha', 'Cliente', 'Cobrado por', 'Cancelado o modificado', 'Canal', 'Entrega',
+  'Estado del pedido', 'Pago', 'Vendido',
   'Subtotal', 'Recargo delivery', 'Total',
 ]
 
@@ -207,17 +209,26 @@ interface PestanasProps {
 function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: PestanasProps) {
   const [elegida, setElegida] = useState<IdPestana>('periodo')
   const [busqueda, setBusqueda] = useState('')
+  const [idEmpleado, setIdEmpleado] = useState<number | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const visibles = PESTANAS.filter((pestana) => !pestana.disponible || pestana.disponible(datos))
   // "Por sucursal" desaparece al elegir una sucursal: se vuelve a la primera.
   const actual = visibles.find((pestana) => pestana.id === elegida) ?? visibles[0]
-  const pedidosVisibles = buscarPedidos(datos.pedidos, busqueda)
+  // Si el elegido no aparece en el período nuevo, se vuelve a mostrar a todos.
+  const empleados = empleadosDe(datos.pedidos)
+  const empleado = empleados.find((persona) => persona.idUsuario === idEmpleado) ?? null
+  const pedidosDelEmpleado = empleado ? pedidosDeEmpleado(datos.pedidos, empleado.idUsuario) : datos.pedidos
+  const pedidosVisibles = buscarPedidos(pedidosDelEmpleado, busqueda)
   const datosVisibles = actual.id === 'pedidos' ? { ...datos, pedidos: pedidosVisibles } : datos
-  const busquedaActiva = actual.id === 'pedidos' ? busqueda.trim() : ''
-  const contextoDescarga = busquedaActiva ? { ...contexto, busquedaPedidos: busquedaActiva } : contexto
+  // Lo que se filtró en el detalle: va en el encabezado y en el nombre de las descargas.
+  const filtroDetalle = [
+    empleado ? `Empleado: ${empleado.nombre}` : '',
+    busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : '',
+  ].filter(Boolean).join(' · ')
+  const contextoDescarga = actual.id === 'pedidos' && filtroDetalle ? { ...contexto, filtroPedidos: filtroDetalle } : contexto
   const filas = actual.filas(datosVisibles, agrupacion)
   const grafico = actual.grafico
-  const sinDatos = actual.id === 'pedidos' ? pedidosVisibles.length === 0 : datos.resumen.cantidadPedidos === 0
+  const sinDatos = estaVacia(actual.id, datosVisibles)
 
   return (
     <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-sm">
@@ -252,7 +263,7 @@ function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: Pestana
             <p role="status" className="sr-only shrink-0 text-xs text-muted sm:not-sr-only">
               {pedidosVisibles.length} de {datos.pedidos.length} pedidos
             </p>
-            <p id="alcance-busqueda-pedidos" className="sr-only">La búsqueda filtra el detalle y sus descargas. Los totales corresponden al período completo.</p>
+            <p id="alcance-busqueda-pedidos" className="sr-only">La búsqueda y el empleado filtran el detalle y sus descargas. Los totales corresponden al período completo.</p>
           </div>
         )}
         <div className="ml-auto shrink-0">
@@ -288,11 +299,28 @@ function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: Pestana
       </div>
 
       <div ref={panel} role="tabpanel" id="panel-reporte" aria-labelledby={`pestana-${actual.id}`} className="flex flex-col gap-5">
+        {actual.id === 'pedidos' && empleados.length > 0 && (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex items-center gap-2 text-sm">
+              <span className="text-muted">Empleado</span>
+              <select
+                value={empleado?.idUsuario ?? ''}
+                onChange={(evento) => setIdEmpleado(evento.target.value ? Number(evento.target.value) : null)}
+                aria-describedby="alcance-busqueda-pedidos"
+                className="cursor-pointer rounded-full border border-border bg-surface px-4 py-2 text-sm text-text outline-none focus:border-accent"
+              >
+                <option value="">Todos</option>
+                {empleados.map((persona) => <option key={persona.idUsuario} value={persona.idUsuario}>{persona.nombre}</option>)}
+              </select>
+            </label>
+            {empleado && <p className="text-sm text-muted">{resumenDeEmpleado(pedidosDelEmpleado, empleado.idUsuario)}</p>}
+          </div>
+        )}
         {sinDatos ? (
           <p className="text-sm text-muted">
             {actual.id === 'pedidos'
-              ? datos.pedidos.length > 0 ? 'No hay pedidos que coincidan con la búsqueda.' : 'No hay pedidos registrados en este período.'
-              : 'No hay pedidos pagados en este período.'}
+              ? datos.pedidos.length > 0 ? 'No hay pedidos que coincidan con los filtros.' : 'No hay pedidos registrados en este período.'
+              : actual.id === 'turnos' ? 'No se abrió ninguna caja en este período.' : 'No hay pedidos pagados en este período.'}
           </p>
         ) : (
           <>
@@ -314,7 +342,6 @@ function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: Pestana
                 soloColumnas={actual.id === 'pedidos' ? COLUMNAS_DETALLE_VISIBLES : undefined}
               />
             )}
-            {actual.id === 'pedidos' && <p className="-mt-3 text-xs text-muted">Al exportar se incluyen todas las columnas (sucursal, productos, cantidad…).</p>}
           </>
         )}
       </div>

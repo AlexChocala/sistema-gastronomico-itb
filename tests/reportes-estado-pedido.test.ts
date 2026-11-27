@@ -4,7 +4,9 @@ import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
 import { ESTADOS_PEDIDO } from '../src/lib/pedidos/pedidos-estados'
-import { PESTANAS } from '../src/lib/reportes/pestanas'
+import { PESTANAS, estaVacia } from '../src/lib/reportes/pestanas'
+import { buscarPedidos } from '../src/lib/reportes/buscar-pedidos'
+import { empleadosDe, pedidosDeEmpleado, resumenDeEmpleado, textoCambios, textoCobradoPor } from '../src/lib/reportes/participacion'
 import { generarDatosDeEjemplo } from '../src/lib/reportes/datos-de-ejemplo'
 import type { FiltrosReportes } from '../src/lib/reportes/tipos'
 import type * as Consultas from '../src/lib/reportes/consultas'
@@ -15,10 +17,10 @@ function pedido(estadoPedido: string, idPedido = 1, estadoPago = 'pagado'): Pedi
   return {
     idPedido, idSucursal: 1, fecha: new Date('2026-10-26T15:00:00Z'), origenPedido: 'mostrador',
     estadoPedido, estadoPago, metodoPago: 'efectivo', subtotal: 1000, recargoDelivery: 0, total: 1000,
-    usuario: { nombre: 'Ana', apellido: 'Pérez' }, cliente: { nombre: 'Juan', apellido: null },
+    eventos: [], cliente: { nombre: 'Juan', apellido: null },
     sucursal: { nombre: 'Avellaneda' }, tipoEntrega: { nombre: 'retiro' },
     detalles: [{ idProducto: 1, cantidad: 1, subtotal: 1000, producto: { nombre: 'Hamburguesa' } }],
-    pagos: [{ metodo: 'efectivo', monto: 1000 }],
+    pagos: [{ metodo: 'efectivo', monto: 1000, usuario: null }],
   }
 }
 
@@ -82,4 +84,47 @@ test('no inventa un estado ante datos incompatibles y los ejemplos incluyen esta
   const ejemplo = generarDatosDeEjemplo(filtros)
   assert.ok(ejemplo.pedidos.length > 0)
   assert.ok(ejemplo.pedidos.every(p => ESTADOS_PEDIDO.includes(p.estadoPedido)))
+})
+
+test('quién cobró, canceló o modificó cada pedido, y el filtro por empleado', () => {
+  const ana = { idUsuario: 1, nombre: 'Ana', apellido: 'Pérez' }
+  const luis = { idUsuario: 2, nombre: 'Luis', apellido: 'Gómez' }
+  const online: Pedido = {
+    ...pedido('entregado', 2), origenPedido: 'online',
+    // Pago dividido: la misma persona aparece una sola vez.
+    pagos: [{ metodo: 'efectivo', monto: 600, usuario: luis }, { metodo: 'transferencia', monto: 400, usuario: luis }],
+    eventos: [{ tipo: 'modificacion', motivo: null, usuario: ana }],
+  }
+  const cancelado: Pedido = { ...pedido('cancelado', 3, 'pendiente'), pagos: [], eventos: [{ tipo: 'cancelacion', motivo: 'Sin stock', usuario: luis }] }
+  const datos = consultas().calcularReportes(filtros, [pedido('entregado', 1), online, cancelado], [{ idSucursal: 1, nombre: 'Avellaneda' }])
+  // El módulo corre en otro contexto: se copia para comparar con arreglos de este.
+  const pedidos: typeof datos.pedidos = JSON.parse(JSON.stringify(datos.pedidos))
+  const buscar = (id: number) => pedidos.find((p) => p.idPedido === id)!
+
+  assert.equal(textoCobradoPor(buscar(2)), 'Luis Gómez')
+  assert.equal(textoCambios(buscar(2)), 'Modificó Ana Pérez')
+  assert.equal(textoCambios(buscar(3)), 'Canceló Luis Gómez: Sin stock')
+  assert.equal(textoCobradoPor(buscar(3)), '-')
+  assert.equal(textoCobradoPor(buscar(1)), 'Sin registro')
+  assert.deepEqual(empleadosDe(pedidos).map((p) => p.nombre), ['Ana Pérez', 'Luis Gómez'])
+  assert.deepEqual(pedidosDeEmpleado(pedidos, 2).map((p) => p.idPedido).sort(), [2, 3])
+  assert.equal(resumenDeEmpleado(pedidosDeEmpleado(pedidos, 1), 1), 'Cobró 0 · Canceló 0 · Modificó 1')
+  assert.deepEqual(buscarPedidos(pedidos, 'gomez').map((p) => p.idPedido).sort(), [2, 3])
+
+  const homonimos = [7, 8].map((idUsuario) => ({ ...buscar(1), cobradoPor: [{ idUsuario, nombre: 'Ana Pérez' }] }))
+  assert.deepEqual(empleadosDe(homonimos).map((p) => p.nombre), ['Ana Pérez (usuario 7)', 'Ana Pérez (usuario 8)'])
+})
+
+test('una caja abierta sin ventas se muestra en Cajas y turnos', () => {
+  const sinVentas = { ...consultas().calcularReportes(filtros, [], []), turnos: [{
+    idTurno: 1, caja: 'Caja 1', sucursal: 'Avellaneda', abrio: 'Ana Pérez', cerro: 'Luis Gómez', cerroOtraPersona: true,
+    apertura: '2026-10-26T09:00', cierre: '2026-10-26T18:00', montoInicial: 0, efectivoCobrado: 0, transferenciaCobrada: 0,
+    efectivoEsperado: 0, efectivoContado: 0, diferencia: 0,
+  }] }
+  assert.equal(estaVacia('turnos', sinVentas), false)
+  assert.equal(estaVacia('periodo', sinVentas), true)
+  const turnos = PESTANAS.find((p) => p.id === 'turnos')!
+  const [fila] = turnos.filas(sinVentas, 'dia')
+  assert.equal(fila.length, turnos.columnas.length)
+  assert.equal(fila[turnos.columnas.findIndex((c) => c.titulo === '¿Cerró quien abrió?')], 'No, otra persona')
 })

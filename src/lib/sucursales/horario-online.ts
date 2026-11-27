@@ -65,6 +65,17 @@ export function horaAMinutos(hora: string) {
   return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null
 }
 
+// Lo que se escribe a mano en un campo de hora → "HH:MM". Acepta "9", "930", "1130",
+// "9:30", "9.30" y un "h" o "hs" al final. Null si no es una hora del día.
+export function interpretarHora(texto: string): string | null {
+  const limpio = texto.trim().toLowerCase().replace(/\s*(hs|h)$/, '')
+  const partes = /^(\d{1,2})[:.h](\d{2})$/.exec(limpio) ?? /^(\d{1,2}?)(\d{2})$/.exec(limpio) ?? /^(\d{1,2})$/.exec(limpio)
+  if (!partes) return null
+  const hora = Number(partes[1])
+  const minutos = Number(partes[2] ?? 0)
+  return hora <= 23 && minutos <= 59 ? minutosAHora(hora * 60 + minutos) : null
+}
+
 // Un cierre igual o anterior a la apertura es "después de medianoche".
 export function cierreAMinutos(abre: number, cierraHora: string) {
   const cierre = horaAMinutos(cierraHora)

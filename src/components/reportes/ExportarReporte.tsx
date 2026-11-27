@@ -6,7 +6,7 @@
 import { MenuExportar } from '@/components/ui/MenuExportar'
 import { exportarExcel } from '@/lib/reportes/exportar-excel'
 import { exportarPdf, type NegocioReporte } from '@/lib/reportes/exportar-pdf'
-import type { Pestana, Valor } from '@/lib/reportes/pestanas'
+import { estaVacia, type Pestana, type Valor } from '@/lib/reportes/pestanas'
 import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
 import { gruposDatosDelListado, type GrupoExportar } from '@/lib/utils/exportar'
 
@@ -18,7 +18,7 @@ export type ContextoDescarga = {
   // Final de los nombres de archivo, ej. "2026-09-01_2026-09-28".
   sufijoArchivo: string
   // Solo se aplica al detalle; los otros reportes conservan el período completo.
-  busquedaPedidos?: string
+  filtroPedidos?: string
 }
 
 interface ExportarReporteProps {
@@ -37,10 +37,10 @@ function aNombreDeArchivo(texto: string) {
 }
 
 export function ExportarReporte({ datos, pestana, filas, agrupacion, contexto, deshabilitado, obtenerImagenGrafico }: ExportarReporteProps) {
-  const { negocio, periodo, sucursal, sufijoArchivo, busquedaPedidos } = contexto
-  const sufijoDescarga = busquedaPedidos ? `${sufijoArchivo}_filtrado` : sufijoArchivo
-  const periodoPdf = busquedaPedidos ? `${periodo} · Búsqueda en detalle: ${busquedaPedidos}` : periodo
-  const sinDatos = deshabilitado || (pestana.id === 'pedidos' ? datos.pedidos.length === 0 : datos.resumen.cantidadPedidos === 0)
+  const { negocio, periodo, sucursal, sufijoArchivo, filtroPedidos } = contexto
+  const sufijoDescarga = filtroPedidos ? `${sufijoArchivo}_filtrado` : sufijoArchivo
+  const periodoPdf = filtroPedidos ? `${periodo} · ${filtroPedidos}` : periodo
+  const sinDatos = deshabilitado || estaVacia(pestana.id, datos)
 
   const grupos: GrupoExportar[] = [
     {
@@ -57,7 +57,7 @@ export function ExportarReporte({ datos, pestana, filas, agrupacion, contexto, d
         },
         {
           texto: 'Excel con todos los reportes',
-          generar: () => exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, busquedaPedidos, nombreArchivo: `reportes_${sufijoDescarga}.xlsx` }),
+          generar: () => exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, filtroPedidos, nombreArchivo: `reportes_${sufijoDescarga}.xlsx` }),
         },
       ],
     },

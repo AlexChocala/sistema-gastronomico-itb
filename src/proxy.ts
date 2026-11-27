@@ -30,9 +30,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl)
   }
 
-  // Administrar cuentas es solo para el administrador.
+  // Administrar cuentas y sucursales es solo para el administrador.
   const pathname = request.nextUrl.pathname
-  const soloAdmin = pathname === '/usuarios' || pathname.startsWith('/usuarios/')
+  const soloAdmin = ['/usuarios', '/sucursales'].some((ruta) => pathname === ruta || pathname.startsWith(ruta + '/'))
   if (soloAdmin && token.rol !== 'admin') {
     return NextResponse.redirect(new URL('/dashboard', request.url))
   }

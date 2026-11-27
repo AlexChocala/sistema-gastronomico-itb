@@ -44,14 +44,6 @@ export function franjasABloques(franjas: Franja[]): Bloque[] {
   return [...porTramo.values()]
 }
 
-// "8", "8:30": sin ceros de más, como se dice en voz alta.
-function horaCorta(minutos: number) {
-  const dentro = minutos % 1440
-  const h = Math.floor(dentro / 60)
-  const m = dentro % 60
-  return m === 0 ? String(h) : `${h}:${String(m).padStart(2, '0')}`
-}
-
 // Días consecutivos (lunes a domingo) como "Lun a Vie"; si no son seguidos, "Lun, Mié y Vie".
 function nombreDias(dias: number[]) {
   const posiciones = dias.map((d) => ORDEN_DIAS.indexOf(d)).sort((a, b) => a - b)
@@ -63,7 +55,8 @@ function nombreDias(dias: number[]) {
   return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
 }
 
-// El texto de la carta: "Lun a Sáb 8 a 13 y 18 a 23:30hs · Dom 10 a 14hs". Null si no hay franjas.
+// El texto de la carta: "Lun a Sáb de 08:00 a 13:00 y 18:00 a 23:30 hs · Dom de 10:00 a 14:00 hs".
+// Apertura y cierre van siempre con el mismo formato. Null si no hay franjas.
 export function textoHorario(franjas: Franja[]): string | null {
   if (franjas.length === 0) return null
   // Por día, los tramos en orden: "8 a 13 y 18 a 23:30".
@@ -72,14 +65,14 @@ export function textoHorario(franjas: Franja[]): string | null {
     tramos: franjas
       .filter((f) => f.diaSemana === dia)
       .sort((a, b) => a.abreMin - b.abreMin)
-      .map((f) => `${horaCorta(f.abreMin)} a ${horaCorta(f.cierraMin)}`)
+      .map((f) => `${minutosAHora(f.abreMin)} a ${minutosAHora(f.cierraMin)}`)
       .join(' y '),
   })).filter((d) => d.tramos !== '')
   const grupos = new Map<string, number[]>()
   for (const { dia, tramos } of tramosPorDia) grupos.set(tramos, [...(grupos.get(tramos) ?? []), dia])
   const todosLosDias = tramosPorDia.length === 7 && grupos.size === 1
   return [...grupos.entries()]
-    .map(([tramos, dias]) => `${todosLosDias ? 'Todos los días' : nombreDias(dias)} ${tramos}hs`)
+    .map(([tramos, dias]) => `${todosLosDias ? 'Todos los días' : nombreDias(dias)} de ${tramos} hs`)
     .join(' · ')
 }
 

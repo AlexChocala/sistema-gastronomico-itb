@@ -73,6 +73,23 @@ export async function geocodificarDireccion(direccion: string, contexto: Context
   }
 }
 
+// Ubicación del local de la sucursal. Solo se usa para listar localidades y ordenar
+// sugerencias, así que si Georef no puede ubicar la dirección exacta (duplicada o sin
+// coordenadas) alcanza con el centro de su localidad. Las direcciones de clientes no
+// tienen esta aproximación porque definen el costo del envío.
+export async function ubicarLocal(direccion: string, contexto: ContextoDireccion): Promise<Punto> {
+  try {
+    return await geocodificarDireccion(direccion, contexto)
+  } catch (error) {
+    if (!(error instanceof ErrorSucursal) || error.estado !== 400) throw error
+    const localidad = await buscarLocalidadGeoref(contexto.localidad, contexto.provincia)
+    if (!localidad) {
+      throw new ErrorSucursal(400, 'No pudimos ubicar la localidad del local. Elegila de las sugerencias y revisá la provincia.')
+    }
+    return { latitud: localidad.latitud, longitud: localidad.longitud }
+  }
+}
+
 // "AV SANTA FE" → "Av Santa Fe". Solo es para mostrar: al cotizar se compara normalizado.
 function nombrePropio(texto: string) {
   return texto.toLowerCase().replace(/(^|[\s.'(-])(\p{L})/gu, (_, antes: string, letra: string) => antes + letra.toUpperCase())

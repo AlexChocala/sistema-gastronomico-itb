@@ -4,6 +4,7 @@
 
 import type { EstadoPedido, EstadoPago, MetodoPago, OrigenPedido, TipoEntrega } from '@/lib/pedidos/pedidos-estados'
 import { formatearPrecio } from '@/lib/utils/precio'
+import { textoCambios, textoCobradoPor } from './participacion'
 import type { Agrupacion, DatosReportes } from './tipos'
 
 export type IdPestana = 'periodo' | 'horario' | 'productos' | 'sucursales' | 'pago' | 'origen' | 'entrega' | 'demanda' | 'pedidos' | 'turnos'
@@ -133,7 +134,8 @@ export const PESTANAS: Pestana[] = [
       { titulo: 'Fecha', formato: 'texto', multilinea: true },
       { titulo: 'Sucursal', formato: 'texto' },
       { titulo: 'Cliente', formato: 'texto', multilinea: true },
-      { titulo: 'Registrado por', formato: 'texto', multilinea: true },
+      { titulo: 'Cobrado por', formato: 'texto', multilinea: true },
+      { titulo: 'Cancelado o modificado', formato: 'texto', multilinea: true },
       { titulo: 'Canal', formato: 'texto' },
       { titulo: 'Entrega', formato: 'texto' },
       { titulo: 'Estado del pedido', formato: 'texto', multilinea: true },
@@ -149,7 +151,7 @@ export const PESTANAS: Pestana[] = [
     filas: (datos) =>
       datos.pedidos.map((p) => [
         p.idPedido, fechaYHora(p.fecha), p.sucursal, p.cliente,
-        p.registradoPor ?? (p.origen === 'online' ? 'Pedido online' : 'Sin registro'),
+        textoCobradoPor(p), textoCambios(p),
         NOMBRES_ORIGEN[p.origen], NOMBRES_ENTREGA[p.tipoEntrega], NOMBRES_ESTADO_PEDIDO[p.estadoPedido], NOMBRES_METODO_PAGO[p.metodoPago],
         NOMBRES_ESTADO_PAGO[p.estadoPago], p.vendido ? 'Sí' : 'No', (p.productos ?? []).join(', '), p.cantidadProductos, p.subtotal, p.recargoDelivery, p.total,
       ]),
@@ -164,6 +166,7 @@ export const PESTANAS: Pestana[] = [
       { titulo: 'Sucursal', formato: 'texto' },
       { titulo: 'Abrió', formato: 'texto', multilinea: true },
       { titulo: 'Cerró', formato: 'texto', multilinea: true },
+      { titulo: '¿Cerró quien abrió?', formato: 'texto', multilinea: true },
       { titulo: 'Apertura', formato: 'texto', multilinea: true },
       { titulo: 'Cierre', formato: 'texto', multilinea: true },
       { titulo: 'Efectivo inicial', formato: 'precio', multilinea: true },
@@ -175,10 +178,18 @@ export const PESTANAS: Pestana[] = [
     ],
     filas: (datos) =>
       datos.turnos.map((t) => [
-        t.caja, t.sucursal, t.abrio, t.cerro ?? 'Abierta', fechaYHora(t.apertura), t.cierre ? fechaYHora(t.cierre) : '-',
+        t.caja, t.sucursal, t.abrio, t.cerro ?? 'Abierta',
+        t.cerroOtraPersona === null ? '-' : t.cerroOtraPersona ? 'No, otra persona' : 'Sí', fechaYHora(t.apertura), t.cierre ? fechaYHora(t.cierre) : '-',
         t.montoInicial, t.efectivoCobrado, t.transferenciaCobrada,
         t.efectivoEsperado ?? '-', t.efectivoContado ?? '-', t.diferencia ?? '-',
       ]),
     grafico: null,
   },
 ]
+
+// Cada pestaña mira sus propios datos: una caja abierta se ve aunque todavía no haya ventas.
+export function estaVacia(id: IdPestana, datos: DatosReportes) {
+  if (id === 'pedidos') return datos.pedidos.length === 0
+  if (id === 'turnos') return datos.turnos.length === 0
+  return datos.resumen.cantidadPedidos === 0
+}

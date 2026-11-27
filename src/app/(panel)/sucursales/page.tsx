@@ -33,8 +33,6 @@ interface Sucursal {
   ofreceRetiro: boolean
   ofreceDelivery: boolean
   localidadesDelivery: { costoEnvio: number; localidad: { nombre: string; provincia: { nombre: string } } }[]
-  latitud: number | null
-  longitud: number | null
   idLocalidad: number
   localidad: Localidad
 }
@@ -135,8 +133,6 @@ export default function SucursalesPage() {
       ofreceRetiro: s.ofreceRetiro,
       ofreceDelivery: s.ofreceDelivery,
       zonas: zonasParaEditar(s.localidadesDelivery),
-      latitud: s.latitud === null ? '' : String(s.latitud),
-      longitud: s.longitud === null ? '' : String(s.longitud),
     })
     setLocalidadNueva(localidadNuevaVacia)
     setUsarLocalidadNueva(false)
@@ -168,9 +164,7 @@ export default function SucursalesPage() {
   }
 
   function cambiarCampo(campo: string, valor: unknown) {
-    setForm((actual) => ({ ...actual, [campo]: valor,
-      ...((campo === 'direccion' || campo === 'idLocalidad') ? { latitud: '', longitud: '' } : {}),
-    }))
+    setForm((actual) => ({ ...actual, [campo]: valor }))
     // Al renombrar, el link sigue al nombre nuevo, salvo que el admin ya lo haya editado a mano.
     if (campo === 'nombre' && editandoId !== null && !slugTocado && typeof valor === 'string') {
       setSlug(generarSlug(valor))
@@ -200,14 +194,10 @@ export default function SucursalesPage() {
       nombre: form.nombre,
       direccion: form.direccion,
       whatsapp: form.whatsapp || null,
-      // El texto del horario sale del horario de pedidos online (se completa al guardarlo).
-      horario: esEdicion ? form.horario || null : null,
       linkMaps: form.linkMaps || null,
       ofreceRetiro: form.ofreceRetiro,
       ofreceDelivery: form.ofreceDelivery,
       zonasDelivery: form.ofreceDelivery ? zonasParaEnviar(form.zonas) : [],
-      latitud: form.ofreceDelivery && form.latitud.trim() ? Number(form.latitud) : null,
-      longitud: form.ofreceDelivery && form.longitud.trim() ? Number(form.longitud) : null,
     }
 
     if (usarLocalidadNueva) {
@@ -305,10 +295,7 @@ export default function SucursalesPage() {
               usarLocalidadNueva={usarLocalidadNueva}
               localidades={localidades}
               onCambiar={cambiarCampo}
-              onCambiarLocalidadNueva={(campo, valor) => {
-                setLocalidadNueva((actual) => ({ ...actual, [campo]: valor }))
-                setForm((actual) => ({ ...actual, latitud: '', longitud: '' }))
-              }}
+              onCambiarLocalidadNueva={(campo, valor) => setLocalidadNueva((actual) => ({ ...actual, [campo]: valor }))}
               onUsarLocalidadNueva={setUsarLocalidadNueva}
               extraTrasDatos={
                 <SeccionFormulario icono={Clock} titulo="Horario del local" tarjeta>

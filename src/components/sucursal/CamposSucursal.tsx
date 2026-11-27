@@ -9,7 +9,6 @@
 import { useState } from 'react'
 import { Bike, Check, ExternalLink, MapPin, ShoppingBag, Store, type LucideIcon } from '@/components/icons'
 import { CampoConSugerencias } from '@/components/ui/CampoConSugerencias'
-import { Input } from '@/components/ui/Input'
 import { ZonasDelivery, type ZonaFormulario } from './ZonasDelivery'
 import { buscarDirecciones, buscarLocalidades } from '@/lib/sucursales/georef'
 import { MENSAJE_LINK_MAPS, MENSAJE_WHATSAPP, linkMapsValido } from '@/lib/sucursales/sucursales-validacion'
@@ -31,8 +30,6 @@ export interface ValoresSucursal {
   ofreceDelivery: boolean
   // Localidades de delivery con su costo (ver ZonasDelivery).
   zonas: ZonaFormulario[]
-  latitud: string
-  longitud: string
 }
 
 export interface ValoresLocalidadNueva {
@@ -50,8 +47,6 @@ export const valoresSucursalVacios: ValoresSucursal = {
   ofreceRetiro: true,
   ofreceDelivery: true,
   zonas: [],
-  latitud: '',
-  longitud: '',
 }
 
 // Formas de entrega que se ofrecen en el menú digital (la API exige al menos una).
@@ -360,31 +355,14 @@ export function CamposSucursal({
           ))}
         </fieldset>
         {valores.ofreceDelivery && (
-          <div className="flex flex-col gap-3">
-            <ZonasDelivery
-              idPrefijo={idPrefijo}
-              zonas={valores.zonas}
-              onCambiar={(zonas) => onCambiar('zonas', zonas)}
-              consulta={localidadElegida && valores.direccion.trim() ? {
-                direccion: valores.direccion.trim(), localidad: localidadElegida.nombre, provincia: localidadElegida.provincia,
-                latitud: valores.latitud, longitud: valores.longitud,
-              } : null}
-            />
-            <details>
-              <summary className="cursor-pointer text-sm text-muted">Ubicación manual del local (opcional)</summary>
-              <p className={claseAyuda}>Dejá ambos campos vacíos para ubicar la dirección automáticamente. Si no se encuentra, copiá las coordenadas del punto exacto del local en Google Maps. Al cambiar la dirección se vuelve a calcular la ubicación.</p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  id={id('latitud')} name="latitud" label="Latitud" type="number" min="-90" max="90" step="any"
-                  placeholder="Ej: -34.665" value={valores.latitud} onChange={cambiar} className={claseInput}
-                />
-                <Input
-                  id={id('longitud')} name="longitud" label="Longitud" type="number" min="-180" max="180" step="any"
-                  placeholder="Ej: -58.357" value={valores.longitud} onChange={cambiar} className={claseInput}
-                />
-              </div>
-            </details>
-          </div>
+          <ZonasDelivery
+            idPrefijo={idPrefijo}
+            zonas={valores.zonas}
+            onCambiar={(zonas) => onCambiar('zonas', zonas)}
+            consulta={localidadElegida && valores.direccion.trim() ? {
+              direccion: valores.direccion.trim(), localidad: localidadElegida.nombre, provincia: localidadElegida.provincia,
+            } : null}
+          />
         )}
       </SeccionFormulario>
   )

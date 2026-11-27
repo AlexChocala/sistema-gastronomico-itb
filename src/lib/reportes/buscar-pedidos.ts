@@ -1,3 +1,4 @@
+import { textoCambios, textoCobradoPor } from './participacion'
 import type { PedidoReporte } from './tipos'
 
 function normalizar(texto: string) {
@@ -12,7 +13,7 @@ export function buscarPedidos(pedidos: PedidoReporte[], busqueda: string): Pedid
   return pedidos.filter((pedido) => {
     const texto = normalizar([
       `#${pedido.idPedido}`, pedido.cliente, pedido.sucursal,
-      pedido.registradoPor ?? (pedido.origen === 'online' ? 'Pedido online' : 'Sin registro'),
+      textoCobradoPor(pedido), textoCambios(pedido),
       ...(pedido.productos ?? []),
     ].join(' '))
     return palabras.every((palabra) => texto.includes(palabra))

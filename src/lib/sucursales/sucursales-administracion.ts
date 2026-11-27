@@ -5,7 +5,7 @@ import {
 } from './sucursales-validacion'
 import { validarLocalidadNueva } from './localidades-validacion'
 import { coberturaConfigurada, coordenadasValidas, MENSAJE_ZONAS, type ZonaDelivery } from './radio-delivery'
-import { geocodificarDireccion, localidadesCercanas } from './geocodificacion'
+import { localidadesCercanas, ubicarLocal } from './geocodificacion'
 import { camposZonas } from './cobertura-delivery'
 import { textoHorario } from './horario-bloques'
 
@@ -57,15 +57,18 @@ async function exigirOtraSucursalActiva(tx: Prisma.TransactionClient, idSucursal
 // Sucursales y la configuración inicial). No controla el tope: eso lo hace cada llamador
 // con verificarTopeSucursales, porque uno crea una sola y el otro varias juntas.
 export async function crearSucursalEnTransaccion(tx: Prisma.TransactionClient, cuerpo: unknown) {
-  const { campos, localidadNueva } = separarLocalidadNueva(cuerpo)
+  const { campos: preparados, localidadNueva } = separarLocalidadNueva(cuerpo)
+  const { campos, ubicacion } = separarUbicacion(preparados)
   let idLocalidad = campos.idLocalidad
   if (!idLocalidad && localidadNueva) idLocalidad = await crearLocalidad(tx, localidadNueva)
   const { zonasDelivery = [], ...datos } = validarSucursal({ ...campos, idLocalidad }, false)
-  if (datos.ofreceDelivery && !coberturaConfigurada({ ...datos, cantidadZonas: zonasDelivery.length })) {
+  if (datos.ofreceDelivery && !coberturaConfigurada({ ...ubicacion, cantidadZonas: zonasDelivery.length })) {
     throw new ErrorSucursal(400, 'Elegí las localidades de delivery y revisá la dirección de la sucursal antes de ofrecer delivery.')
   }
-  const { idSucursal } = await tx.sucursal.create({ data: { ...datos, slug: await slugLibre(tx, datos.nombre) }, select: { idSucursal: true } })
+  const { idSucursal } = await tx.sucursal.create({ data: { ...datos, ...ubicacion, slug: await slugLibre(tx, datos.nombre) }, select: { idSucursal: true } })
   await guardarZonas(tx, idSucursal, zonasDelivery)
+  // Cada sucursal arranca con una caja, así el local que usa una sola no tiene que configurar nada.
+  await tx.caja.create({ data: { idSucursal, nombre: 'Caja 1' } })
   return tx.sucursal.findUniqueOrThrow({ where: { idSucursal }, select: camposSucursal })
 }
 
@@ -102,20 +105,18 @@ export async function prepararSucursal(db: PrismaClient, cuerpo: unknown, anteri
   const direccion = datos.direccion ?? anterior?.direccion
   const idLocalidad = datos.idLocalidad ?? anterior?.idLocalidad
   if (!direccion) throw new ErrorSucursal(400, 'Indicá la dirección de la sucursal.')
-  let latitud = datos.latitud
-  let longitud = datos.longitud
-  if (latitud === undefined && longitud === undefined && anterior && !nuevaLocalidad
-    && direccion === anterior.direccion && idLocalidad === anterior.idLocalidad) {
-    latitud = anterior.latitud
-    longitud = anterior.longitud
-  }
+  // La ubicación la calcula siempre el servidor: se conserva si el local no se movió.
+  const sinMudanza = anterior && !nuevaLocalidad
+    && direccion === anterior.direccion && idLocalidad === anterior.idLocalidad
+  let latitud = sinMudanza ? anterior.latitud : null
+  let longitud = sinMudanza ? anterior.longitud : null
   if (!coordenadasValidas(latitud, longitud)) {
     const localidad = nuevaLocalidad ?? await db.localidad.findUnique({
       where: { idLocalidad: idLocalidad ?? 0 }, select: { nombre: true, provincia: { select: { nombre: true } } },
     })
     if (!localidad) throw new ErrorSucursal(400, 'La localidad de la sucursal no existe.')
     const provincia = 'nombreProvincia' in localidad ? localidad.nombreProvincia : localidad.provincia.nombre
-    const punto = await geocodificarDireccion(direccion, { localidad: localidad.nombre, provincia })
+    const punto = await ubicarLocal(direccion, { localidad: localidad.nombre, provincia })
     latitud = punto.latitud
     longitud = punto.longitud
   }
@@ -131,6 +132,14 @@ function separarLocalidadNueva(cuerpo: unknown) {
   }
   const { localidadNueva, ...campos } = cuerpo as Record<string, unknown>
   return { campos, localidadNueva }
+}
+
+// La ubicación que agregó prepararSucursal. No pasa por validarSucursal, que la rechaza
+// para que nadie la pueda mandar desde afuera.
+function separarUbicacion(preparados: Record<string, unknown>) {
+  const { latitud, longitud, ...campos } = preparados
+  const ubicacion = latitud === undefined ? {} : { latitud: latitud as number | null, longitud: longitud as number | null }
+  return { campos, ubicacion }
 }
 
 // Crea la localidad (y su provincia, si hace falta) o reutiliza la que ya existe.
@@ -231,13 +240,9 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
       const cuerpo = await leerCuerpo(request)
       const datos = (typeof cuerpo === 'object' && cuerpo !== null && !Array.isArray(cuerpo) ? cuerpo : {}) as Record<string, unknown>
       const texto = (valor: unknown) => (typeof valor === 'string' && valor.trim().length <= 200 ? valor.trim() : '')
-      let punto = coordenadasValidas(datos.latitud, datos.longitud)
-        ? { latitud: datos.latitud as number, longitud: datos.longitud as number } : null
-      if (!punto) {
-        const [direccion, localidad, provincia] = [texto(datos.direccion), texto(datos.localidad), texto(datos.provincia)]
-        if (!direccion || !localidad || !provincia) throw new ErrorSucursal(400, 'Completá la localidad y la dirección del local para ver las localidades cercanas.')
-        punto = await geocodificarDireccion(direccion, { localidad, provincia })
-      }
+      const [direccion, localidad, provincia] = [texto(datos.direccion), texto(datos.localidad), texto(datos.provincia)]
+      if (!direccion || !localidad || !provincia) throw new ErrorSucursal(400, 'Completá la localidad y la dirección del local para ver las localidades cercanas.')
+      const punto = await ubicarLocal(direccion, { localidad, provincia })
       return responder({ localidades: await localidadesCercanas(punto) })
     }),
 
@@ -261,7 +266,8 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
       const anterior = { ...fila, zonasDelivery: zonasDe(fila.localidadesDelivery) }
       // Igual que en el alta: al editar también se puede cargar una localidad nueva.
       const preparado = await prepararSucursal(db, await leerCuerpo(request), anterior)
-      const { campos, localidadNueva } = separarLocalidadNueva(preparado)
+      const { campos: preparados, localidadNueva } = separarLocalidadNueva(preparado)
+      const { campos, ubicacion } = separarUbicacion(preparados)
       const datosValidados = validarSucursal(campos, true)
       const sucursal = await db.$transaction(async (tx) => {
         const actual = await tx.sucursal.findUnique({ where: { idSucursal }, include: { localidadesDelivery: camposZonas } })
@@ -281,7 +287,7 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
 
         const { slug, zonasDelivery, ...cambios } = datos
         if (slug !== undefined && slug !== actual.slug) await cambiarSlug(tx, idSucursal, actual.slug, slug)
-        await tx.sucursal.update({ where: { idSucursal }, data: { ...cambios, ...(slug !== undefined ? { slug } : {}) } })
+        await tx.sucursal.update({ where: { idSucursal }, data: { ...cambios, ...ubicacion, ...(slug !== undefined ? { slug } : {}) } })
         if (zonasDelivery !== undefined) await guardarZonas(tx, idSucursal, zonasDelivery)
         return tx.sucursal.findUniqueOrThrow({ where: { idSucursal }, select: camposSucursal })
       }, { isolationLevel: 'Serializable' })

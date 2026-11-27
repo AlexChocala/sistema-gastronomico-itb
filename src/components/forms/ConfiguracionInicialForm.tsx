@@ -49,8 +49,6 @@ function cuerpoSucursal(bloque: BloqueSucursal) {
     ofreceRetiro,
     ofreceDelivery,
     zonasDelivery: ofreceDelivery ? zonasParaEnviar(bloque.valores.zonas) : [],
-    latitud: ofreceDelivery && bloque.valores.latitud.trim() ? Number(bloque.valores.latitud) : null,
-    longitud: ofreceDelivery && bloque.valores.longitud.trim() ? Number(bloque.valores.longitud) : null,
     ...(bloque.usarLocalidadNueva
       ? { localidadNueva: bloque.localidadNueva }
       : { idLocalidad: Number(idLocalidad) }),
@@ -65,10 +63,10 @@ function mensajeDe(error: unknown) {
 function errorDeSucursal(bloque: BloqueSucursal): string | null {
   try {
     if (bloque.usarLocalidadNueva) validarLocalidadNueva(bloque.localidadNueva)
-    const { nombre, direccion, whatsapp, horario, linkMaps, ofreceRetiro, ofreceDelivery, zonasDelivery, latitud, longitud } = cuerpoSucursal(bloque)
+    const { nombre, direccion, whatsapp, horario, linkMaps, ofreceRetiro, ofreceDelivery, zonasDelivery } = cuerpoSucursal(bloque)
     // Con localidad nueva el id lo genera la API; acá el 1 solo sirve para validar el resto.
     const idLocalidad = bloque.usarLocalidadNueva ? 1 : Number(bloque.valores.idLocalidad)
-    validarSucursal({ nombre, direccion, whatsapp, horario, linkMaps, idLocalidad, ofreceRetiro, ofreceDelivery, zonasDelivery, latitud, longitud }, false)
+    validarSucursal({ nombre, direccion, whatsapp, horario, linkMaps, idLocalidad, ofreceRetiro, ofreceDelivery, zonasDelivery }, false)
     return null
   } catch (error) {
     return mensajeDe(error)
@@ -294,11 +292,9 @@ function propsDeBloque(
     localidadNueva: bloque.localidadNueva,
     usarLocalidadNueva: bloque.usarLocalidadNueva,
     onCambiar: <C extends keyof ValoresSucursal>(campo: C, valor: ValoresSucursal[C]) =>
-      actualizar(bloque.clave, (b) => ({ ...b, valores: { ...b.valores, [campo]: valor,
-        ...((campo === 'direccion' || campo === 'idLocalidad') ? { latitud: '', longitud: '' } : {}),
-      } })),
+      actualizar(bloque.clave, (b) => ({ ...b, valores: { ...b.valores, [campo]: valor } })),
     onCambiarLocalidadNueva: (campo: keyof ValoresLocalidadNueva, valor: string) =>
-      actualizar(bloque.clave, (b) => ({ ...b, localidadNueva: { ...b.localidadNueva, [campo]: valor }, valores: { ...b.valores, latitud: '', longitud: '' } })),
+      actualizar(bloque.clave, (b) => ({ ...b, localidadNueva: { ...b.localidadNueva, [campo]: valor } })),
     onUsarLocalidadNueva: (usar: boolean) =>
       actualizar(bloque.clave, (b) => ({ ...b, usarLocalidadNueva: usar })),
   }

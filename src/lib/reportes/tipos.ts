@@ -41,13 +41,20 @@ export type VentaPorEntrega = Totales & { tipoEntrega: TipoEntrega }
 // Solo las combinaciones con pedidos.
 export type DemandaEsperada = { diaSemana: number; hora: number; promedioPedidos: number }
 
+// Alguien del personal. El id distingue a dos personas con el mismo nombre.
+export type Persona = { idUsuario: number; nombre: string }
+
+// Cancelación o modificación de un pedido: quién la hizo y, si canceló, por qué.
+export type CambioPedido = { tipo: 'cancelacion' | 'modificacion'; persona: Persona | null; motivo: string | null }
+
 // Una fila por pedido registrado, del más nuevo al más viejo; vendido depende solo del pago.
 export type PedidoReporte = {
   idPedido: number
   fecha: string // 'AAAA-MM-DDTHH:mm'
   sucursal: string
   cliente: string // nombre y apellido
-  registradoPor: string | null // nombre y apellido del personal; null si no hay usuario asociado
+  cobradoPor: Persona[] // quienes cobraron, sin repetir; vacío si no hay cobro con usuario
+  cambios: CambioPedido[] // del más viejo al más nuevo
   origen: OrigenPedido
   tipoEntrega: TipoEntrega
   estadoPedido: EstadoPedido
@@ -68,6 +75,7 @@ export type TurnoReporte = {
   sucursal: string
   abrio: string
   cerro: string | null // null = todavía abierto
+  cerroOtraPersona: boolean | null // null = todavía abierto
   apertura: string // 'AAAA-MM-DDTHH:mm'
   cierre: string | null
   montoInicial: number

@@ -127,7 +127,8 @@ function generarPedidosDelDia(dia: string, sucursal: { idSucursal: number; nombr
       fecha: `${dia}T${String(hora).padStart(2, '0')}:${String(minuto).padStart(2, '0')}`,
       sucursal: sucursal.nombre,
       cliente: elegir(azar, CLIENTES),
-      registradoPor: origen === 'mostrador' ? 'Empleado de ejemplo' : null,
+      cobradoPor: [{ idUsuario: 1, nombre: 'Empleado de ejemplo' }],
+      cambios: [],
       origen,
       estadoPago: 'pagado',
       estadoPedido: 'entregado',
@@ -237,7 +238,7 @@ export function generarDatosDeEjemplo(filtros: FiltrosReportes): DatosReportes {
     pedidos: pedidos
       .map((p): PedidoReporte => ({
         idPedido: p.idPedido, fecha: p.fecha, sucursal: p.sucursal, cliente: p.cliente, origen: p.origen,
-        registradoPor: p.registradoPor, estadoPago: p.estadoPago, estadoPedido: p.estadoPedido, vendido: p.vendido,
+        cobradoPor: p.cobradoPor, cambios: p.cambios, estadoPago: p.estadoPago, estadoPedido: p.estadoPedido, vendido: p.vendido,
         tipoEntrega: p.tipoEntrega, metodoPago: p.metodoPago, productos: p.productos, cantidadProductos: p.cantidadProductos,
         subtotal: p.subtotal, recargoDelivery: 0, total: p.total,
       }))

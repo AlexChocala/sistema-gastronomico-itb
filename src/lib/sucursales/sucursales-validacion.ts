@@ -1,4 +1,4 @@
-import { coordenadasValidas, leerZonas, MENSAJE_ZONAS, type ZonaDelivery } from './radio-delivery'
+import { leerZonas,MENSAJE_ZONAS, type ZonaDelivery } from './radio-delivery'
 
 export class ErrorSucursal extends Error {
   constructor(public estado: number, mensaje: string) {
@@ -118,8 +118,6 @@ type DatosSucursal = {
   // Localidades a las que entrega y su costo. [] solo cuando la sucursal no hace delivery.
   // No es una columna de Sucursal: se guarda en SucursalLocalidad (ver guardarZonas).
   zonasDelivery?: ZonaDelivery[]
-  latitud?: number | null
-  longitud?: number | null
 }
 
 // En un alta (parcial = false) los campos obligatorios siempre vienen validados.
@@ -144,7 +142,7 @@ export function validarSucursal(cuerpo: unknown, parcial: boolean): DatosSucursa
   // el admin lo puede cambiar (el anterior queda redirigiendo, ver cambiarSlug).
   const permitidos = [
     'nombre', 'direccion', 'whatsapp', 'horario', 'linkMaps', 'idLocalidad', 'ofreceRetiro', 'ofreceDelivery',
-    'zonasDelivery', 'latitud', 'longitud',
+    'zonasDelivery',
     ...(parcial ? ['activa', 'slug'] : []),
   ]
   if (Object.keys(datos).length === 0 || Object.keys(datos).some((c) => !permitidos.includes(c))) {
@@ -229,14 +227,6 @@ export function validarSucursal(cuerpo: unknown, parcial: boolean): DatosSucursa
     const zonas = leerZonas(datos.zonasDelivery)
     if (!zonas) throw new ErrorSucursal(400, MENSAJE_ZONAS)
     salida.zonasDelivery = zonas
-  }
-  if ('latitud' in datos || 'longitud' in datos) {
-    const vacias = datos.latitud === null && datos.longitud === null
-    if (!vacias && !coordenadasValidas(datos.latitud, datos.longitud)) {
-      throw new ErrorSucursal(400, 'Ingresá latitud y longitud válidas, o dejá ambas vacías para ubicar la dirección automáticamente.')
-    }
-    salida.latitud = datos.latitud as number | null
-    salida.longitud = datos.longitud as number | null
   }
   if (!parcial && salida.ofreceDelivery && !salida.zonasDelivery?.length) {
     throw new ErrorSucursal(400, MENSAJE_ZONAS)

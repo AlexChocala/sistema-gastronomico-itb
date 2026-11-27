@@ -1,7 +1,7 @@
 import type { Prisma } from '@prisma/client'
 import { ESTADOS_PEDIDO } from '@/lib/pedidos/pedidos-estados'
 import { prisma } from '@/lib/db/prisma'
-import type { Agrupacion, DatosReportes, FiltrosReportes, PedidoReporte, ProductoMasVendido, TurnoReporte, VentaPorPeriodo } from './tipos'
+import type { Agrupacion, CambioPedido, DatosReportes, FiltrosReportes, PedidoReporte, Persona, ProductoMasVendido, TurnoReporte, VentaPorPeriodo } from './tipos'
 
 export class ErrorReporte extends Error {
   constructor(public status: number, mensaje: string) {
@@ -82,8 +82,8 @@ function periodoDe(dia: string, agrupacion: Agrupacion) {
 const camposPedido = {
   idPedido: true, fecha: true, idSucursal: true, origenPedido: true,
   metodoPago: true, estadoPago: true, estadoPedido: true, subtotal: true, recargoDelivery: true, total: true,
-  pagos: { select: { metodo: true, monto: true } },
-  usuario: { select: { nombre: true, apellido: true } },
+  pagos: { select: { metodo: true, monto: true, usuario: { select: { idUsuario: true, nombre: true, apellido: true } } }, orderBy: { idPago: 'asc' } },
+  eventos: { select: { tipo: true, motivo: true, usuario: { select: { idUsuario: true, nombre: true, apellido: true } } }, orderBy: { idEvento: 'asc' } },
   cliente: { select: { nombre: true, apellido: true } },
   sucursal: { select: { nombre: true } },
   tipoEntrega: { select: { nombre: true } },
@@ -96,6 +96,21 @@ const camposPedido = {
 type PedidoConsultado = Prisma.PedidoGetPayload<{ select: typeof camposPedido }>
 type SucursalConsultada = { idSucursal: number; nombre: string }
 const dinero = (valor: number) => Math.round((valor + Number.EPSILON) * 100) / 100
+
+type UsuarioConsultado = { idUsuario: number; nombre: string; apellido: string }
+const persona = (usuario: UsuarioConsultado): Persona =>
+  ({ idUsuario: usuario.idUsuario, nombre: [usuario.nombre, usuario.apellido].filter(Boolean).join(' ') })
+
+// Quienes cobraron el pedido, sin repetir (un pago dividido lo cobra una sola persona).
+function cobradores(pagos: PedidoConsultado['pagos']) {
+  return [...new Map(pagos.flatMap((pago) => (pago.usuario ? [[pago.usuario.idUsuario, persona(pago.usuario)] as const] : []))).values()]
+}
+
+function cambiosDe(eventos: PedidoConsultado['eventos']): CambioPedido[] {
+  return eventos.flatMap((evento) => (evento.tipo === 'cancelacion' || evento.tipo === 'modificacion'
+    ? [{ tipo: evento.tipo, persona: evento.usuario ? persona(evento.usuario) : null, motivo: evento.motivo }]
+    : []))
+}
 
 export function calcularReportes(
   filtros: FiltrosReportes, pedidos: PedidoConsultado[], sucursales: SucursalConsultada[], turnos: TurnoReporte[] = [],
@@ -139,7 +154,8 @@ export function calcularReportes(
     filas.push({
       idPedido: pedido.idPedido, fecha, sucursal: pedido.sucursal.nombre,
       cliente: [pedido.cliente.nombre, pedido.cliente.apellido].filter(Boolean).join(' '),
-      registradoPor: pedido.usuario ? [pedido.usuario.nombre, pedido.usuario.apellido].filter(Boolean).join(' ') : null,
+      cobradoPor: cobradores(pedido.pagos),
+      cambios: cambiosDe(pedido.eventos),
       origen, metodoPago, estadoPago, estadoPedido, vendido, tipoEntrega,
       productos: [...new Set(pedido.detalles.map((detalle) => detalle.producto.nombre))],
       cantidadProductos: pedido.detalles.reduce((suma, d) => suma + d.cantidad, 0),
@@ -229,7 +245,7 @@ async function consultarTurnos(filtros: FiltrosReportes): Promise<TurnoReporte[]
     },
     select: {
       idTurno: true, fechaApertura: true, fechaCierre: true, montoInicial: true,
-      efectivoEsperado: true, efectivoContado: true,
+      efectivoEsperado: true, efectivoContado: true, idUsuarioApertura: true, idUsuarioCierre: true,
       caja: { select: { nombre: true, sucursal: { select: { nombre: true } } } },
       usuarioApertura: { select: { nombre: true, apellido: true } },
       usuarioCierre: { select: { nombre: true, apellido: true } },
@@ -252,6 +268,7 @@ async function consultarTurnos(filtros: FiltrosReportes): Promise<TurnoReporte[]
     sucursal: turno.caja.sucursal.nombre,
     abrio: nombre(turno.usuarioApertura) ?? '',
     cerro: nombre(turno.usuarioCierre),
+    cerroOtraPersona: turno.idUsuarioCierre === null ? null : turno.idUsuarioCierre !== turno.idUsuarioApertura,
     apertura: fechaArgentina(turno.fechaApertura).slice(0, 16),
     cierre: turno.fechaCierre ? fechaArgentina(turno.fechaCierre).slice(0, 16) : null,
     montoInicial: dinero(turno.montoInicial),

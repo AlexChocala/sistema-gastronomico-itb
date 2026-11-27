@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { estaAbierta, franjasSinSolapar, cierreAMinutos, horaAMinutos } from '../src/lib/sucursales/horario-online'
+import { estaAbierta, franjasSinSolapar, cierreAMinutos, horaAMinutos, interpretarHora } from '../src/lib/sucursales/horario-online'
 import { puedeCancelar, puedeModificar } from '../src/lib/pedidos/pedidos-estados'
 import { repartirPagos, metodoPrincipal } from '../src/lib/caja/pagos'
 import { pinValido } from '../src/lib/caja/pin-formato'
@@ -70,7 +70,7 @@ test('horario de corrido: un bloque de lunes a sábado se guarda por día y vuel
   assert.ok('franjas' in resultado)
   assert.equal(resultado.franjas.length, 6)
   assert.deepEqual(franjasABloques(resultado.franjas), [{ dias: [1, 2, 3, 4, 5, 6], abre: '10:00', cierra: '23:30' }])
-  assert.equal(textoHorario(resultado.franjas), 'Lun a Sáb 10 a 23:30hs')
+  assert.equal(textoHorario(resultado.franjas), 'Lun a Sáb de 10:00 a 23:30 hs')
 })
 
 test('turno partido: dos bloques con los mismos días forman un solo texto', () => {
@@ -79,7 +79,7 @@ test('turno partido: dos bloques con los mismos días forman un solo texto', () 
     { dias: [1, 2, 3, 4, 5, 6], abre: '18:00', cierra: '23:30' },
   ])
   assert.ok('franjas' in resultado)
-  assert.equal(textoHorario(resultado.franjas), 'Lun a Sáb 8 a 13 y 18 a 23:30hs')
+  assert.equal(textoHorario(resultado.franjas), 'Lun a Sáb de 08:00 a 13:00 y 18:00 a 23:30 hs')
   assert.equal(franjasABloques(resultado.franjas).length, 2)
 })
 
@@ -94,7 +94,7 @@ test('días con horarios distintos y cierre pasada la medianoche', () => {
     { dias: [5, 6, 0], abre: '20:00', cierra: '01:00' },
   ])
   assert.ok('franjas' in bien)
-  assert.equal(textoHorario(bien.franjas), 'Lun a Jue 18 a 23hs · Vie a Dom 20 a 1hs')
+  assert.equal(textoHorario(bien.franjas), 'Lun a Jue de 18:00 a 23:00 hs · Vie a Dom de 20:00 a 01:00 hs')
 })
 
 test('un bloque sin horas se ignora; con una sola hora es un error; sin días es un error', () => {
@@ -107,5 +107,16 @@ test('un bloque sin horas se ignora; con una sola hora es un error; sin días es
 test('los siete días con el mismo horario se dicen "Todos los días"', () => {
   const resultado = bloquesAFranjas([{ dias: [0, 1, 2, 3, 4, 5, 6], abre: '09:00', cierra: '22:00' }])
   assert.ok('franjas' in resultado)
-  assert.equal(textoHorario(resultado.franjas), 'Todos los días 9 a 22hs')
+  assert.equal(textoHorario(resultado.franjas), 'Todos los días de 09:00 a 22:00 hs')
+})
+
+test('hora escrita a mano: formatos cortos aceptados y horas imposibles rechazadas', () => {
+  for (const [texto, esperado] of [['9', '09:00'], ['930', '09:30'], ['1130', '11:30'], ['9:05', '09:05'], ['23.45', '23:45'], ['18hs', '18:00'], ['0', '00:00']]) {
+    assert.equal(interpretarHora(texto), esperado, texto)
+  }
+  for (const invalida of ['', '24', '2460', '12:60', '99', 'abc', '12345', 'invalida']) {
+    assert.equal(interpretarHora(invalida), null, invalida)
+  }
+  assert.ok('error' in bloquesAFranjas([{ dias: [1], abre: 'invalida', cierra: '22:00' }]))
+  assert.ok('error' in bloquesAFranjas([{ dias: [1], abre: '09:00', cierra: 'invalida' }]))
 })

@@ -59,7 +59,7 @@ export async function exportarPdf({ negocio, pestana, filas, resumen, periodo, s
   doc.setTextColor(...GRIS)
   for (const linea of [
     `Sucursal: ${sucursal}`,
-    `Período: ${periodo} · ${pestana.id === 'pedidos' ? 'Pedidos registrados' : 'Pedidos pagados'}`,
+    `Período: ${periodo}${pestana.id === 'turnos' ? '' : pestana.id === 'pedidos' ? ' · Pedidos registrados' : ' · Pedidos pagados'}`,
     `Generado el ${momentoEnArgentina()}`,
   ]) {
     y += 5.5
@@ -90,7 +90,7 @@ export async function exportarPdf({ negocio, pestana, filas, resumen, periodo, s
     head: [pestana.columnas.map((columna) => columna.titulo)],
     body: filas.map((fila) => fila.map((valor, i) => formatear(valor, pestana.columnas[i].formato))),
     // El detalle tiene más columnas: reduce tamaño y márgenes internos para no cortar palabras.
-    styles: pestana.id === 'pedidos' ? { fontSize: 7.5, cellPadding: 1.3 } : { fontSize: 9 },
+    styles: pestana.id === 'pedidos' ? { fontSize: 6.5, cellPadding: 1 } : { fontSize: 9 },
     headStyles: { fillColor: acento, textColor: textoSobreAcento },
     // Números a la derecha, también en el encabezado.
     didParseCell: ({ cell, column }) => {

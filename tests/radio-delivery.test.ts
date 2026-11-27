@@ -6,7 +6,7 @@ import type { PrismaClient } from '@prisma/client'
 import {
   recargoDeliveryValido, coordenadasValidas, dentroDelRadio, distanciaEnKm, leerZonas, separarDireccion,
 } from '../src/lib/sucursales/radio-delivery'
-import { geocodificarDireccion, localidadesCercanas } from '../src/lib/sucursales/geocodificacion'
+import { geocodificarDireccion, localidadesCercanas, ubicarLocal } from '../src/lib/sucursales/geocodificacion'
 import { prepararCoberturaDelivery, sugerirDireccionesDelivery, verificarCoberturaActual, zonasDeliveryDe } from '../src/lib/sucursales/cobertura-delivery'
 import { firmarUbicacion } from '../src/lib/sucursales/ubicacion-firmada'
 import { prepararSucursal } from '../src/lib/sucursales/sucursales-administracion'
@@ -268,12 +268,27 @@ test('editar las zonas conserva coordenadas; cambiar dirección geocodifica nuev
   assert.equal(nueva.latitud, cerca.latitud)
   assert.equal(consultas(), 2)
 })
-test('deshabilitar delivery limpia cobertura; coordenadas manuales válidas no consultan Georef', async () => {
+test('deshabilitar delivery limpia cobertura; no se aceptan coordenadas enviadas desde afuera', async () => {
   const e = escenario()
   globalThis.fetch = async () => { assert.fail('No debe consultar Georef') }
   assert.deepEqual(await prepararSucursal(e.db, { ofreceDelivery: false }, anterior(e.sucursal)), { ofreceDelivery: false, zonasDelivery: [], latitud: null, longitud: null })
-  const preparada = await prepararSucursal(e.db, { latitud: cerca.latitud, longitud: cerca.longitud }, anterior(e.sucursal))
-  assert.equal(preparada.latitud, cerca.latitud)
+  await assert.rejects(prepararSucursal(e.db, { latitud: cerca.latitud, longitud: cerca.longitud }, anterior(e.sucursal)), esError(400))
+})
+
+// Respuesta real de "9 de Julio 1109" en Lanús: dos calles distintas y una sin coordenadas.
+function mockGeorefDuplicada() {
+  const centroide = { lat: lejos.latitud, lon: lejos.longitud }
+  globalThis.fetch = async entrada => new URL(String(entrada)).pathname.endsWith('/localidades')
+    ? Response.json({ localidades: [{ nombre: 'Avellaneda', provincia: { id: '06', nombre: 'Buenos Aires' }, localidad_censal: { id: '06035010' }, departamento: partidoAvellaneda, centroide }] })
+    : Response.json({ total: 2, direcciones: [direccionGeoref(), { ...direccionGeoref(cerca, 'OLAVARRIA', 'otra'), ubicacion: { lat: null, lon: null } }] })
+}
+test('el local con una dirección que Georef no puede ubicar usa el centro de su localidad', async () => {
+  mockGeorefDuplicada()
+  assert.deepEqual(await ubicarLocal('Olavarría 100', contexto), lejos)
+})
+test('la dirección de un cliente no se aproxima al centro de la localidad', async () => {
+  mockGeorefDuplicada()
+  await assert.rejects(geocodificarDireccion('Olavarría 100', contexto), esError(400))
 })
 
 test('Georef no confunde localidades homónimas en una provincia', async () => {

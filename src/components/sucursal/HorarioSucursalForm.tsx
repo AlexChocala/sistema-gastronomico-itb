@@ -7,10 +7,11 @@
 
 import { useState } from 'react'
 import { Plus, Trash2 } from '@/components/icons'
+import { CampoHora } from '@/components/ui/CampoHora'
 import {
   DIAS_CORTOS, ORDEN_DIAS, bloqueVacio, bloquesAFranjas, franjasABloques, textoHorario, type Bloque,
 } from '@/lib/sucursales/horario-bloques'
-import type { Franja } from '@/lib/sucursales/horario-online'
+import { interpretarHora, type Franja } from '@/lib/sucursales/horario-online'
 
 export type EstadoHorario = { bloques: Bloque[]; pausa: boolean; tocado: boolean }
 
@@ -44,8 +45,6 @@ export function horarioParaGuardar(estado: EstadoHorario): { franjas: Franja[]; 
   return 'error' in resultado ? resultado : { franjas: resultado.franjas, pausa: estado.pausa }
 }
 
-const claseHora = 'w-28 rounded-full border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent'
-
 // Interruptor (en vez de una casilla): se entiende de un vistazo si está encendido.
 function Interruptor({ activo, onCambiar, etiqueta }: { activo: boolean; onCambiar: (activo: boolean) => void; etiqueta: string }) {
   return (
@@ -74,7 +73,8 @@ export function HorarioSucursalForm({ estado, onCambiar }: { estado: EstadoHorar
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         {estado.bloques.map((bloque, indice) => {
-          const alDiaSiguiente = bloque.abre !== '' && bloque.cierra !== '' && bloque.cierra <= bloque.abre
+          // Solo con dos horas válidas (a medio escribir todavía no se sabe).
+          const alDiaSiguiente = interpretarHora(bloque.abre) !== null && interpretarHora(bloque.cierra) !== null && bloque.cierra <= bloque.abre
           return (
             <fieldset key={indice} className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-bg p-3">
               <legend className="sr-only">Horario {indice + 1}</legend>
@@ -96,9 +96,9 @@ export function HorarioSucursalForm({ estado, onCambiar }: { estado: EstadoHorar
               </div>
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="text-muted">De</span>
-                <input type="time" aria-label="Abre" value={bloque.abre} onChange={(e) => cambiarBloque(indice, { abre: e.target.value })} className={claseHora} />
+                <CampoHora etiqueta="Abre" sugerida="09:00" valor={bloque.abre} onCambiar={(abre) => cambiarBloque(indice, { abre })} />
                 <span className="text-muted">a</span>
-                <input type="time" aria-label="Cierra" value={bloque.cierra} onChange={(e) => cambiarBloque(indice, { cierra: e.target.value })} className={claseHora} />
+                <CampoHora etiqueta="Cierra" sugerida="23:00" valor={bloque.cierra} onCambiar={(cierra) => cambiarBloque(indice, { cierra })} />
                 {alDiaSiguiente && <span className="text-xs text-muted">(al día siguiente)</span>}
               </div>
               {estado.bloques.length > 1 && (
@@ -126,14 +126,22 @@ export function HorarioSucursalForm({ estado, onCambiar }: { estado: EstadoHorar
       </button>
 
       <p className="text-sm text-muted">
-        {texto
-          ? `En la carta se ve: ${texto}. Los pedidos online se aceptan solo en este horario.`
-          : 'Sin horario cargado no se muestra en la carta y los pedidos online se aceptan siempre.'}
+        {texto ? `En la carta: ${texto}` : 'Sin horario, se aceptan pedidos online siempre.'}
       </p>
 
-      <div className="flex items-center justify-between gap-3 border-t border-border pt-4 text-sm">
-        <span>Pausar pedidos online ahora</span>
-        <Interruptor activo={estado.pausa} onCambiar={(pausa) => cambiar({ pausa })} etiqueta="Pausar pedidos online" />
+      {/* El interruptor va pegado a su texto, y toda la fila se puede tocar. */}
+      <div className="border-t border-border pt-4">
+        <label className={`flex cursor-pointer items-center gap-3 rounded-2xl p-3 transition-colors ${estado.pausa ? 'bg-accent-soft' : 'bg-bg'}`}>
+          <Interruptor activo={estado.pausa} onCambiar={(pausa) => cambiar({ pausa })} etiqueta="Pausar pedidos online" />
+          <span className="flex flex-col">
+            <span className="text-sm font-medium">Pausar pedidos online</span>
+            <span className="text-xs text-muted" aria-live="polite">
+              {estado.pausa
+                ? 'Al guardar, no se reciben pedidos hasta que la desactives.'
+                : 'Para cortar los pedidos aunque el local esté en horario.'}
+            </span>
+          </span>
+        </label>
       </div>
     </div>
   )

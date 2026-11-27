@@ -36,7 +36,7 @@ export function zonasParaEditar(filas: { costoEnvio: number; localidad: { nombre
 }
 
 type LocalidadCercana = { nombre: string; provincia: string; partido: string | null }
-export type ConsultaCercanas = { direccion: string; localidad: string; provincia: string; latitud: string; longitud: string }
+export type ConsultaCercanas = { direccion: string; localidad: string; provincia: string }
 
 const claseCosto = 'w-28 shrink-0 rounded-full border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40 aria-invalid:border-danger'
 
@@ -70,11 +70,9 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar }: {
       setEstado('buscando')
       try {
         const datos = JSON.parse(clave) as ConsultaCercanas
-        const coordenadas = datos.latitud.trim() && datos.longitud.trim()
-          ? { latitud: Number(datos.latitud), longitud: Number(datos.longitud) } : {}
         const respuesta = await fetch('/api/sucursales/localidades-cercanas', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', signal: controlador.signal,
-          body: JSON.stringify({ direccion: datos.direccion, localidad: datos.localidad, provincia: datos.provincia, ...coordenadas }),
+          body: JSON.stringify(datos),
         })
         const cuerpo = await respuesta.json().catch(() => null)
         if (!respuesta.ok || !Array.isArray(cuerpo?.localidades)) throw new Error(cuerpo?.error ?? 'No pudimos traer las localidades cercanas.')

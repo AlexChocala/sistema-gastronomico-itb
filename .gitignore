@@ -44,3 +44,4 @@ next-env.d.ts
 # Herramientas de IA (config local, no compartir)
 .atl/
 .claude/
+/docs/
