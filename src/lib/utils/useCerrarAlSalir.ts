@@ -18,6 +18,8 @@ export function useCerrarAlSalir(
     }
     function alPresionarTecla(evento: KeyboardEvent) {
       if (evento.key !== 'Escape') return
+      // Marca el Escape como usado: si hay un modal debajo, no se cierra con la misma tecla.
+      evento.preventDefault()
       setAbierto(false)
       boton.current?.focus()
     }

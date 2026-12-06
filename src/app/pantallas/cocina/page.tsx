@@ -94,7 +94,7 @@ function TarjetaPedido({
             <span className="w-7 shrink-0 text-muted">{item.cantidad}x</span>
             <div className="min-w-0">
               {item.producto}
-              <OpcionesItem variacion={item.variacion} extras={item.extras} className="font-semibold" />
+              <OpcionesItem variacion={item.variacion} extras={item.extras} componentes={item.componentes} aclaracion={item.aclaracion} className="font-semibold" />
             </div>
           </li>
         ))}
@@ -103,7 +103,7 @@ function TarjetaPedido({
       {/* Instrucción para cocinar: destacada para que no se pase por alto. */}
       {pedido.aclaracion && (
         <p className="mt-4 rounded-2xl bg-warning-surface px-4 py-3 text-base font-semibold break-words">
-          <span className="block text-xs font-normal text-muted">Aclaración</span>
+          <span className="block text-xs font-normal text-muted">Aclaración del pedido</span>
           {pedido.aclaracion}
         </p>
       )}

@@ -1,3 +1,5 @@
+import { ErrorCombo, validarDefinicionCombo, type GrupoDefinido } from '@/lib/combos/combos-reglas'
+
 export class ErrorProducto extends Error {
   constructor(public estado: number, mensaje: string) {
     super(mensaje)
@@ -87,6 +89,8 @@ type DatosProducto = {
   idSucursales?: number[]
   idExtras?: number[]
   variaciones?: VariacionProducto[]
+  // Partes del combo; lista vacía = es un producto común.
+  combo?: GrupoDefinido[]
   activo?: boolean
 }
 
@@ -97,7 +101,7 @@ export function validarProducto(cuerpo: unknown, parcial: boolean): DatosProduct
   }
   const datos = cuerpo as Record<string, unknown>
   const permitidos = [
-    'nombre', 'descripcion', 'precio', 'idCategoria', 'idSucursales', 'idExtras', 'variaciones',
+    'nombre', 'descripcion', 'precio', 'idCategoria', 'idSucursales', 'idExtras', 'variaciones', 'combo',
     ...(parcial ? ['activo'] : []),
   ]
   if (Object.keys(datos).length === 0 || Object.keys(datos).some((campo) => !permitidos.includes(campo))) {
@@ -152,6 +156,14 @@ export function validarProducto(cuerpo: unknown, parcial: boolean): DatosProduct
   // Opcional también al crear: un producto sin variaciones se vende en un solo tamaño.
   if ('variaciones' in datos) {
     salida.variaciones = validarVariaciones(datos.variaciones)
+  }
+  if ('combo' in datos) {
+    try {
+      salida.combo = validarDefinicionCombo(datos.combo)
+    } catch (error) {
+      if (error instanceof ErrorCombo) throw new ErrorProducto(400, error.message)
+      throw error
+    }
   }
   if ('activo' in datos) {
     if (typeof datos.activo !== 'boolean') throw new ErrorProducto(400, 'Activo debe ser true o false.')

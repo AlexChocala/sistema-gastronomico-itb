@@ -315,7 +315,13 @@ function TarjetaPedido({
               <span className="w-6 shrink-0 text-muted">{item.cantidad}x</span>
               <span className="min-w-0 flex-1">
                 {item.producto}
+                {item.componentes?.map((componente, i) => <span key={i} className="block text-xs break-words text-muted">• {componente}</span>)}
                 {opciones && <span className="block text-xs break-words text-muted">{opciones}</span>}
+                {item.aclaracion && (
+                  <span className="mt-1 block w-fit max-w-full rounded-xl bg-warning-surface px-2.5 py-1 text-xs font-semibold break-words">
+                    {item.aclaracion}
+                  </span>
+                )}
               </span>
             </li>
           )
@@ -323,13 +329,14 @@ function TarjetaPedido({
         {itemsOcultos > 0 && (
           <li className="pl-9 text-xs text-muted">
             + {itemsOcultos} {itemsOcultos === 1 ? 'producto más' : 'productos más'}
+            {pedido.items.slice(4).some((item) => item.aclaracion) && ' (con aclaración)'}
           </li>
         )}
       </ul>
 
       {pedido.aclaracion && (
         <p className="rounded-2xl bg-warning-surface px-3 py-2 text-sm break-words">
-          <span className="block text-xs text-muted">Aclaración para la cocina</span>
+          <span className="block text-xs text-muted">Aclaración del pedido</span>
           {pedido.aclaracion}
         </p>
       )}

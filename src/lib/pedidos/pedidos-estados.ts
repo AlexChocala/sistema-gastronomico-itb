@@ -60,6 +60,10 @@ export interface ItemPedidoPantalla {
   // Opciones elegidas, por nombre (null / vacía si no tiene).
   variacion: string | null
   extras: string[]
+  // Aclaración para la cocina de este producto (null si no hay).
+  aclaracion?: string | null
+  // En un combo, lo que lleva, ya como texto ("6 × Empanada de carne (Unidad)").
+  componentes?: string[]
 }
 
 // Opciones de una línea en una sola línea de texto, para cocina, pedidos y el carrito:

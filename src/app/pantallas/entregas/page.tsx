@@ -90,7 +90,7 @@ function TarjetaEntrega({
             <span className="w-7 shrink-0 text-muted">{item.cantidad}x</span>
             <div className="min-w-0">
               {item.producto}
-              <OpcionesItem variacion={item.variacion} extras={item.extras} />
+              <OpcionesItem variacion={item.variacion} extras={item.extras} componentes={item.componentes} aclaracion={item.aclaracion} />
             </div>
           </li>
         ))}

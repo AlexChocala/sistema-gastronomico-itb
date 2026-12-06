@@ -18,6 +18,9 @@ import { ACCIONES_ESTADO, ESTADOS_PEDIDO, type AccionEstado, type EstadoPedido }
 import { idValido, whatsappValido } from '@/lib/sucursales/sucursales-validacion'
 import { MENSAJE_DIRECCION_COMPLETA, separarDireccion } from '@/lib/sucursales/radio-delivery'
 import { MENSAJE_PIN, pinValido } from '@/lib/caja/pin-formato'
+import {
+  MAX_GRUPOS_COMBO, MAX_OPCIONES_GRUPO, MAX_UNIDADES_GRUPO, claveElecciones, type EleccionCombo,
+} from '@/lib/combos/combos-reglas'
 
 export class ErrorPedido extends Error {
   constructor(public estado: number, mensaje: string, public extra: Record<string, unknown> = {}) {
@@ -35,6 +38,9 @@ export const MAX_ITEMS_PEDIDO = 50
 export const MAX_EXTRAS_ITEM = 10
 export const MAX_REFERENCIAS = 200
 export const MAX_ACLARACION = 200
+// La aclaración de un solo producto es más corta que la general del pedido.
+export const MAX_ACLARACION_ITEM = 100
+export const MENSAJE_ACLARACION_ITEM = `La aclaración de cada producto puede tener hasta ${MAX_ACLARACION_ITEM} caracteres.`
 
 export const MENSAJE_SUCURSAL_NO_DISPONIBLE = 'Esta sucursal no existe o no está disponible.'
 export const MENSAJE_TELEFONO =
@@ -75,12 +81,49 @@ export type MetodoPagoOnline = 'efectivo' | 'transferencia'
 // Una línea es una combinación: producto + variación (si tiene) + extras. El mismo
 // producto puede venir en varias líneas si la combinación cambia. Los extras llegan
 // ordenados de menor a mayor (así la combinación se compara sin importar el orden).
-export type ItemPedidoOnline = { idProducto: number; cantidad: number; idVariacion: number | null; extras: number[] }
+export type ItemPedidoOnline = {
+  idProducto: number
+  cantidad: number
+  idVariacion: number | null
+  extras: number[]
+  // Solo cuando se escribió algo.
+  aclaracion?: string
+  // Solo en combos: cuántas unidades de cada opción (ver lib/combos/combos-reglas).
+  combo?: EleccionCombo[]
+}
 
-// Identifica la combinación de una línea: "idProducto|idVariacion o -|extras ordenados".
+// Forma de lo elegido en un combo. Que complete cada parte lo revisa el servidor.
+function validarEleccionesCombo(valor: unknown): EleccionCombo[] {
+  const mensaje = 'Hay un combo del pedido con datos inválidos.'
+  if (valor === undefined || valor === null) return []
+  if (!Array.isArray(valor) || valor.length > MAX_GRUPOS_COMBO * MAX_OPCIONES_GRUPO) throw new ErrorPedido(400, mensaje)
+  const vistas = new Set<number>()
+  return valor.map((eleccion) => {
+    const { idOpcion, cantidad } = (eleccion ?? {}) as Record<string, unknown>
+    if (!idValido(idOpcion) || vistas.has(idOpcion) || typeof cantidad !== 'number'
+      || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_UNIDADES_GRUPO) {
+      throw new ErrorPedido(400, mensaje)
+    }
+    vistas.add(idOpcion)
+    return { idOpcion, cantidad }
+  })
+}
+
+// Deja la aclaración de un producto como se guarda: sin saltos de línea ni espacios de más.
+export function normalizarAclaracionItem(texto: string) {
+  return texto.replace(/\s+/g, ' ').trim()
+}
+
+// Identifica la combinación de una línea: "idProducto|idVariacion o -|extras ordenados", más
+// la aclaración si tiene (así "sin cebolla" y "completa" quedan en líneas distintas).
 // Es la misma clave que usa el carrito del menú digital (lib/pedidos/carrito.ts).
-export function claveCombinacion(idProducto: number, idVariacion: number | null, extras: number[]) {
-  return `${idProducto}|${idVariacion ?? '-'}|${[...extras].sort((a, b) => a - b).join(',')}`
+export function claveCombinacion(
+  idProducto: number, idVariacion: number | null, extras: number[], aclaracion = '', combo: EleccionCombo[] = [],
+) {
+  const base = `${idProducto}|${idVariacion ?? '-'}|${[...extras].sort((a, b) => a - b).join(',')}`
+  const nota = normalizarAclaracionItem(aclaracion).toLowerCase()
+  const elegido = combo.length > 0 ? `|combo:${claveElecciones(combo)}` : ''
+  return `${nota ? `${base}|${nota}` : base}${elegido}`
 }
 
 export type PedidoOnlineValidado = {
@@ -222,7 +265,7 @@ function validarItems(valor: unknown): ItemPedidoOnline[] {
     const item = objeto(elemento, 'Hay un producto del pedido con datos inválidos.')
     soloCampos(
       item,
-      ['idProducto', 'cantidad', 'idVariacion', 'extras'],
+      ['idProducto', 'cantidad', 'idVariacion', 'extras', 'aclaracion', 'combo'],
       'Hay un producto del pedido con campos que no se reconocen.',
     )
     if (!idValido(item.idProducto)) throw new ErrorPedido(400, 'Hay un producto del pedido con datos inválidos.')
@@ -237,12 +280,26 @@ function validarItems(valor: unknown): ItemPedidoOnline[] {
       idVariacion = item.idVariacion
     }
     const extras = validarExtras(item.extras)
+    const aclaracion = validarAclaracionItem(item.aclaracion)
     // Una combinación va en una sola línea con su cantidad.
-    const clave = claveCombinacion(item.idProducto, idVariacion, extras)
+    const combo = validarEleccionesCombo(item.combo)
+    const clave = claveCombinacion(item.idProducto, idVariacion, extras, aclaracion, combo)
     if (vistos.has(clave)) throw new ErrorPedido(400, 'Hay un producto repetido en el pedido.')
     vistos.add(clave)
-    return { idProducto: item.idProducto, cantidad, idVariacion, extras }
+    return {
+      idProducto: item.idProducto, cantidad, idVariacion, extras,
+      ...(aclaracion ? { aclaracion } : {}), ...(combo.length > 0 ? { combo } : {}),
+    }
   })
+}
+
+// Opcional; vacía = sin aclaración. Que la categoría la admita lo revisa el servidor.
+function validarAclaracionItem(valor: unknown): string {
+  if (valor === undefined || valor === null) return ''
+  if (typeof valor !== 'string') throw new ErrorPedido(400, MENSAJE_ACLARACION_ITEM)
+  const texto = normalizarAclaracionItem(valor)
+  if (texto.length > MAX_ACLARACION_ITEM) throw new ErrorPedido(400, MENSAJE_ACLARACION_ITEM)
+  return texto
 }
 
 // Extras de una línea: opcionales (sin extras = lista vacía), ids sin repetir y hasta

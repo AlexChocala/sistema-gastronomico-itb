@@ -4,18 +4,12 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from '
 import { useRouter } from 'next/navigation'
 import { GripVertical, Package, Pencil, Plus, Power, X } from '@/components/icons'
 import { IconoCategoria } from '@/components/icons/IconoCategoria'
+import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
+import { Modal } from '@/components/ui/Modal'
+import { Casilla } from '@/components/ui/Casilla'
 import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES } from '@/lib/productos/productos-validacion'
 import { CATEGORIAS_SUGERIDAS, type CategoriaSugerida } from '@/lib/productos/sugerencias-categorias'
 import type { RolNombre } from '@/types'
-
-const claseCampo =
-  'w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent disabled:opacity-60'
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50'
-const claseBotonAcento =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted'
-const claseBotonIcono =
-  'flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50'
 
 type Categoria = {
   idCategoria: number
@@ -24,6 +18,7 @@ type Categoria = {
   orden: number
   activa: boolean
   nombresVariaciones: string[]
+  permiteAclaraciones: boolean
   // `extras` es opcional hasta que la API lo devuelva (ver lib/productos/extras-tipos.ts).
   _count: { productos: number; extras?: number }
 }
@@ -37,7 +32,7 @@ function textoExtras(cantidad: number | undefined) {
 type RespuestaCategorias = { categorias: Categoria[] }
 type RespuestaError = { error?: string }
 
-const formularioVacio = { nombre: '', descripcion: '', orden: '', nombresVariaciones: [] as string[] }
+const formularioVacio = { nombre: '', descripcion: '', orden: '', nombresVariaciones: [] as string[], permiteAclaraciones: true }
 
 // Nombres de variaciones de la categoría: se agregan uno por uno, se ordenan arrastrando
 // desde el ícono (o con las flechas del teclado sobre él) y se quitan con la X. La
@@ -92,10 +87,8 @@ function CampoNombresVariaciones({
       <label htmlFor="nueva-variacion" className="text-sm">
         Variaciones <span className="text-muted">(opcional)</span>
       </label>
-      <p className="text-xs text-muted">
-        Tamaño o cantidad que suelen tener sus productos (ej: Entera, Media). En cada producto elegís
-        cuáles usa y les ponés el precio. <span className="text-text">La primera es la principal:</span> la
-        que se muestra en la carta y viene elegida. Arrastralas desde el ícono para ordenarlas.
+      <p className="text-sm text-muted">
+        Tamaños o cantidades (ej: Entera, Media). La primera es la que se muestra en la carta.
       </p>
       {nombres.length > 0 && (
         <ol className="flex flex-col gap-1.5">
@@ -234,19 +227,6 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
     return () => { paginaActiva = false }
   }, [])
 
-  // El modal del formulario se cierra con Escape (salvo mientras guarda).
-  useEffect(() => {
-    if (!mostrarFormulario) return
-    function alPresionarTecla(evento: KeyboardEvent) {
-      if (evento.key !== 'Escape' || cargando) return
-      setFormulario(formularioVacio)
-      setIdEdicion(null)
-      setMostrarFormulario(false)
-    }
-    window.addEventListener('keydown', alPresionarTecla)
-    return () => window.removeEventListener('keydown', alPresionarTecla)
-  }, [mostrarFormulario, cargando])
-
   function limpiarFormulario() {
     setFormulario(formularioVacio)
     setIdEdicion(null)
@@ -271,6 +251,7 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
       descripcion: categoria.descripcion ?? '',
       orden: String(categoria.orden),
       nombresVariaciones: categoria.nombresVariaciones,
+      permiteAclaraciones: categoria.permiteAclaraciones,
     })
     setMensaje('')
     setError('')
@@ -278,7 +259,10 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
 
   // Completa el nombre y sus variaciones típicas; el resto del formulario no se toca.
   function usarSugerencia(sugerida: CategoriaSugerida) {
-    setFormulario((actual) => ({ ...actual, nombre: sugerida.nombre, nombresVariaciones: [...sugerida.nombresVariaciones] }))
+    setFormulario((actual) => ({
+      ...actual, nombre: sugerida.nombre, nombresVariaciones: [...sugerida.nombresVariaciones],
+      permiteAclaraciones: sugerida.permiteAclaraciones ?? true,
+    }))
   }
 
   // Sugerencias que todavía no existen como categoría (sin distinguir mayúsculas).
@@ -302,6 +286,7 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
             descripcion: formulario.descripcion,
             orden: Number(formulario.orden),
             nombresVariaciones: formulario.nombresVariaciones,
+            ...(rol === 'admin' ? { permiteAclaraciones: formulario.permiteAclaraciones } : {}),
           }),
         },
       )
@@ -449,102 +434,87 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
       </section>
 
       {mostrarFormulario && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
-          <form
-            onSubmit={guardar}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="titulo-formulario-categoria"
-            className="flex max-h-[calc(100vh-2rem)] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-3xl bg-surface p-6 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="titulo-formulario-categoria" className="text-lg">
-                  {idEdicion === null ? 'Nueva categoría' : 'Editar categoría'}
-                </h2>
-                <p className="text-sm text-muted">
-                  {idEdicion === null ? 'Agregá una sección al menú.' : `Categoría #${idEdicion}`}
-                </p>
+        <Modal
+          titulo={idEdicion === null ? 'Nueva categoría' : 'Editar categoría'}
+          subtitulo={idEdicion === null ? 'Agregá una sección al menú.' : `Categoría #${idEdicion}`}
+          onCerrar={limpiarFormulario}
+          onGuardar={guardar}
+          textoGuardar={idEdicion === null ? 'Crear categoría' : 'Guardar cambios'}
+          ocupado={cargando}
+          error={error}
+        >
+          {idEdicion === null && sugerenciasDisponibles.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <p className="text-sm">Sugeridas <span className="text-muted">(o escribí la tuya)</span></p>
+              <div className="flex flex-wrap gap-2">
+                {sugerenciasDisponibles.map((sugerida) => {
+                  const elegida = formulario.nombre.trim().toLowerCase() === sugerida.nombre.toLowerCase()
+                  return (
+                    <button
+                      key={sugerida.nombre}
+                      type="button"
+                      onClick={() => usarSugerencia(sugerida)}
+                      disabled={cargando}
+                      aria-pressed={elegida}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors ${elegida ? 'border-accent bg-accent-soft' : 'border-border text-muted hover:text-text'}`}
+                    >
+                      <IconoCategoria categoria={sugerida.nombre} className="size-4 text-accent" />
+                      {sugerida.nombre}
+                    </button>
+                  )
+                })}
               </div>
-              <button type="button" onClick={limpiarFormulario} disabled={cargando} aria-label="Cerrar"
-                className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}>
-                <X className="size-4" />
-              </button>
             </div>
+          )}
 
-            {idEdicion === null && sugerenciasDisponibles.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <p className="text-sm">Sugeridas</p>
-                <div className="flex flex-wrap gap-2">
-                  {sugerenciasDisponibles.map((sugerida) => {
-                    const elegida = formulario.nombre.trim().toLowerCase() === sugerida.nombre.toLowerCase()
-                    return (
-                      <button
-                        key={sugerida.nombre}
-                        type="button"
-                        onClick={() => usarSugerencia(sugerida)}
-                        disabled={cargando}
-                        aria-pressed={elegida}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-sm transition-colors ${elegida ? 'border-accent bg-accent-soft' : 'border-border text-muted hover:text-text'}`}
-                      >
-                        <IconoCategoria categoria={sugerida.nombre} className="size-4 text-accent" />
-                        {sugerida.nombre}
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="text-xs text-muted">Tocá una para completar el nombre y sus variaciones, o escribí la tuya.</p>
-              </div>
-            )}
-
-            {/* De lo que se completa siempre a lo que casi nunca se toca. */}
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="nombre-categoria" className="text-sm">Nombre</label>
-                <input id="nombre-categoria" value={formulario.nombre} className={claseCampo}
-                  onChange={(evento) => setFormulario((actual) => ({ ...actual, nombre: evento.target.value }))}
-                  disabled={cargando} required />
-              </div>
-              <CampoNombresVariaciones
-                nombres={formulario.nombresVariaciones}
-                onCambiar={(nombresVariaciones) => setFormulario((actual) => ({ ...actual, nombresVariaciones }))}
-                deshabilitado={cargando}
+          {/* De lo que se completa siempre a lo que casi nunca se toca. */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="nombre-categoria" className="text-sm">Nombre</label>
+            <input id="nombre-categoria" value={formulario.nombre} className={claseCampo}
+              onChange={(evento) => setFormulario((actual) => ({ ...actual, nombre: evento.target.value }))}
+              disabled={cargando} required />
+          </div>
+          <CampoNombresVariaciones
+            nombres={formulario.nombresVariaciones}
+            onCambiar={(nombresVariaciones) => setFormulario((actual) => ({ ...actual, nombresVariaciones }))}
+            deshabilitado={cargando}
+          />
+          {/* Vale para todas las sucursales: solo lo define el administrador. */}
+          {rol === 'admin' && (
+            <label className="flex cursor-pointer items-start gap-3">
+              <Casilla
+                checked={formulario.permiteAclaraciones}
+                onChange={(evento) => {
+                  const permiteAclaraciones = evento.target.checked
+                  setFormulario((actual) => ({ ...actual, permiteAclaraciones }))
+                }}
+                disabled={cargando}
               />
-              <div className="flex flex-col gap-2">
-                <label htmlFor="descripcion-categoria" className="text-sm">
-                  Descripción <span className="text-muted">(opcional)</span>
-                </label>
-                <input id="descripcion-categoria" value={formulario.descripcion} className={claseCampo}
-                  onChange={(evento) => setFormulario((actual) => ({ ...actual, descripcion: evento.target.value }))}
-                  disabled={cargando} />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="orden-categoria" className="text-sm">
-                  Posición en el menú
-                  <span className="block text-xs text-muted">Las categorías se muestran de menor a mayor.</span>
-                </label>
-                <input id="orden-categoria" type="number" min="0" step="1" value={formulario.orden}
-                  className={`${claseCampo} w-24! text-center`}
-                  onChange={(evento) => setFormulario((actual) => ({ ...actual, orden: evento.target.value }))}
-                  disabled={cargando} required />
-              </div>
-            </div>
-
-            {error && (
-              <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</p>
-            )}
-
-            <div className="grid grid-cols-[auto_1fr] gap-2">
-              <button type="button" onClick={limpiarFormulario} disabled={cargando}
-                className={`${claseBotonSecundario} px-5 py-3`}>
-                Cancelar
-              </button>
-              <button type="submit" disabled={cargando} className={`${claseBotonAcento} py-3`}>
-                {cargando ? 'Guardando...' : idEdicion === null ? 'Crear categoría' : 'Guardar cambios'}
-              </button>
-            </div>
-          </form>
-        </div>
+              <span className="text-sm">
+                Permite aclaraciones
+                <span className="block text-muted">Al pedir un producto se puede escribir, por ejemplo, “sin cebolla”.</span>
+              </span>
+            </label>
+          )}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="descripcion-categoria" className="text-sm">
+              Descripción <span className="text-muted">(opcional)</span>
+            </label>
+            <input id="descripcion-categoria" value={formulario.descripcion} className={claseCampo}
+              onChange={(evento) => setFormulario((actual) => ({ ...actual, descripcion: evento.target.value }))}
+              disabled={cargando} />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
+            <label htmlFor="orden-categoria" className="text-sm">
+              Posición en el menú
+              <span className="block text-muted">Se ordenan de menor a mayor.</span>
+            </label>
+            <input id="orden-categoria" type="number" min="0" step="1" value={formulario.orden}
+              className={`${claseCampo} w-24! text-center`}
+              onChange={(evento) => setFormulario((actual) => ({ ...actual, orden: evento.target.value }))}
+              disabled={cargando} required />
+          </div>
+        </Modal>
       )}
     </div>
   )

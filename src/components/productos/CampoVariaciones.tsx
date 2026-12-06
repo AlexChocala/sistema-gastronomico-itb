@@ -5,6 +5,7 @@
 // para este producto. La primera elegida es la principal de la carta.
 
 import { Plus, Trash2 } from '@/components/icons'
+import { Casilla } from '@/components/ui/Casilla'
 import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES } from '@/lib/productos/productos-validacion'
 import { filaPrincipal, nuevaClave, type FilaVariacion } from '@/lib/productos/variaciones-formulario'
 
@@ -51,14 +52,12 @@ export function CampoVariaciones({
       {filas.length > 0 && (
         <ul className="flex flex-col gap-2">
           {filas.map((fila) => (
-            <li key={fila.clave} className="grid grid-cols-[auto_minmax(0,1fr)_8.5rem_auto] items-center gap-2">
-              <input
-                type="checkbox"
+            <li key={fila.clave} className="grid grid-cols-[auto_minmax(0,1fr)_7rem_auto] sm:grid-cols-[auto_minmax(0,1fr)_8.5rem_auto] items-center gap-2">
+              <Casilla
                 checked={fila.elegida}
                 onChange={(evento) => cambiar(fila.clave, { elegida: evento.target.checked })}
                 disabled={deshabilitado || fila.propia}
                 aria-label={`Usar ${fila.nombre || 'esta variación'}`}
-                className="size-5 cursor-pointer accent-accent disabled:cursor-default"
               />
               {fila.propia ? (
                 <input
@@ -71,8 +70,8 @@ export function CampoVariaciones({
                   className={claseCampo}
                 />
               ) : (
-                <span className={`flex min-w-0 items-center gap-2 text-sm ${fila.elegida ? '' : 'text-muted line-through'}`}>
-                  <span className="truncate">{fila.nombre}</span>
+                <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm ${fila.elegida ? '' : 'text-muted line-through'}`}>
+                  <span className="max-w-full truncate">{fila.nombre}</span>
                   {fila === principal && (
                     <span
                       title={`Es el precio que muestra la carta. Se cambia ordenando las variaciones en Categorías → ${nombreCategoria}.`}
@@ -124,7 +123,7 @@ export function CampoVariaciones({
           className="inline-flex w-fit cursor-pointer items-center gap-1.5 text-sm text-accent hover:underline"
         >
           <Plus className="size-4" />
-          {filas.length === 0 ? '¿Se vende en varios tamaños? Agregá una variación' : 'Agregar variación'}
+          {filas.length === 0 ? 'Agregar tamaños' : 'Agregar variación'}
         </button>
       )}
     </div>

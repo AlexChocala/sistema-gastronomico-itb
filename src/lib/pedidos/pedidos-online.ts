@@ -13,6 +13,8 @@ import {
   ErrorPedido, validarBusquedaDireccion, validarConsultaZonas, validarCotizacionDelivery, MENSAJE_SUCURSAL_NO_DISPONIBLE, validarPedidoOnline,
   type ItemPedidoOnline, type PedidoOnlineValidado, type TipoEntregaOnline,
 } from './pedidos-validacion'
+import { gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
+import { ErrorCombo, resolverCombo, textoComponente } from '@/lib/combos/combos-reglas'
 import { datosTransferencia } from '@/lib/negocio/negocio'
 import { estaAbierta } from '@/lib/sucursales/horario-online'
 import {
@@ -121,7 +123,7 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
     where: { idProducto: { in: ids } },
     select: {
       idProducto: true, nombre: true, precio: true, activo: true,
-      categoria: { select: { activa: true } },
+      categoria: { select: { activa: true, permiteAclaraciones: true } },
       sucursales: { where: { idSucursal }, select: { disponible: true } },
       variaciones: { where: { disponible: true }, select: { idVariacion: true, nombre: true, precioAdicional: true } },
       extras: {
@@ -129,6 +131,7 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
         orderBy: { extra: { nombre: 'asc' } },
         select: { extra: { select: { idExtra: true, nombre: true, precioAdicional: true } } },
       },
+      gruposCombo: gruposComboDe(idSucursal),
     },
   })
   const porId = new Map(productos.map((producto) => [producto.idProducto, producto]))
@@ -136,9 +139,15 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
   // Productos que exigen elegir una variación y llegaron sin ella.
   const sinOpcion: string[] = []
 
-  const lineas = items.flatMap(({ idProducto, cantidad, idVariacion, extras }) => {
+  const lineas = items.flatMap(({ idProducto, cantidad, idVariacion, extras, aclaracion, combo }) => {
     const producto = porId.get(idProducto)
     if (!producto || !producto.activo || !producto.categoria.activa || !producto.sucursales[0]?.disponible) {
+      noDisponibles.add(idProducto)
+      return []
+    }
+    // La categoría dejó de admitir aclaraciones: la línea no se puede preparar como se pidió.
+    // Descartar la nota en silencio sería peor ("sin cebolla").
+    if (aclaracion && !producto.categoria.permiteAclaraciones) {
       noDisponibles.add(idProducto)
       return []
     }
@@ -160,9 +169,21 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
       return []
     }
 
+    // Combo: lo elegido tiene que completar cada parte con opciones vigentes. Si el combo
+    // cambió (o dejó de serlo), la línea no se puede preparar como se pidió.
+    const grupos = gruposVigentes(producto.gruposCombo)
+    let armado: ReturnType<typeof resolverCombo> = { componentes: [], recargo: 0 }
+    try {
+      if (grupos.length > 0 || combo) armado = resolverCombo(grupos, combo ?? [])
+    } catch (error) {
+      if (!(error instanceof ErrorCombo)) throw error
+      noDisponibles.add(idProducto)
+      return []
+    }
+
     const precioVariacion = variacion?.precioAdicional ?? 0
     const precioUnitario = redondear(
-      producto.precio + precioVariacion + elegidos.reduce((suma, extra) => suma + extra.precioAdicional, 0),
+      producto.precio + precioVariacion + elegidos.reduce((suma, extra) => suma + extra.precioAdicional, 0) + armado.recargo,
     )
     return [{
       idProducto,
@@ -175,6 +196,8 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
       extras: elegidos,
       precioUnitario,
       subtotal: redondear(precioUnitario * cantidad),
+      aclaracion: aclaracion ?? null,
+      componentes: armado.componentes,
     }]
   })
 
@@ -199,9 +222,19 @@ export function detallesDe(lineas: LineaPedido[]) {
     precioVariacionAplicado: linea.precioVariacion,
     precioUnitario: linea.precioUnitario,
     subtotal: linea.subtotal,
+    aclaracion: linea.aclaracion,
     extras: {
       create: linea.extras.map((extra) => ({ idExtra: extra.idExtra, precioExtraAplicado: extra.precioAdicional })),
     },
+    // Lo elegido del combo, con el recargo que se cobró.
+    ...(linea.componentes.length > 0 ? {
+      componentes: {
+        create: linea.componentes.map((c) => ({
+          nombreGrupo: c.nombreGrupo, idProducto: c.idProducto, idVariacion: c.idVariacion,
+          cantidad: c.cantidad, recargoAplicado: c.recargo,
+        })),
+      },
+    } : {}),
   }))
 }
 
@@ -215,6 +248,8 @@ function itemRespuesta(linea: LineaPedido) {
     subtotal: linea.subtotal,
     variacion: linea.variacion,
     extras: linea.extras.map((extra) => extra.nombre),
+    aclaracion: linea.aclaracion,
+    componentes: linea.componentes.map((c) => textoComponente(c.cantidad, c.nombre)),
   }
 }
 

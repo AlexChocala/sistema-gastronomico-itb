@@ -163,7 +163,7 @@ export type NuevoPedidoMostrador = {
   cliente: string
   tipoEntrega: TipoEntrega
   metodoPago: MetodoPago
-  items: { idProducto: number; cantidad: number; idVariacion?: number; extras?: number[] }[]
+  items: ItemAgregado[]
   // Caja donde se cobra y PIN de quien cobra.
   idCaja: number
   pin: string
@@ -181,7 +181,10 @@ export type NuevoPedidoMostrador = {
   referencias?: string
 }
 
-export type ItemAgregado = { idProducto: number; cantidad: number; idVariacion?: number; extras?: number[] }
+export type ItemAgregado = {
+  idProducto: number; cantidad: number; idVariacion?: number; extras?: number[]; aclaracion?: string
+  combo?: { idOpcion: number; cantidad: number }[]
+}
 
 export type DatosDelivery = { recargoDeliveryAceptado?: number; telefono: string; direccion: string; idLocalidad: number | null; ubicacion?: string | null; referencias: string }
 

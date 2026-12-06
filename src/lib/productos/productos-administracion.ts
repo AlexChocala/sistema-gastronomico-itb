@@ -6,7 +6,9 @@ import type { PrismaClient, Prisma } from '@prisma/client'
 import {
   ErrorProducto, idValido, leerId, leerCuerpo, validarProducto, type VariacionProducto,
 } from './productos-validacion'
+import type { GrupoDefinido } from '@/lib/combos/combos-reglas'
 import { validarCategoria } from './categorias-validacion'
+import { aclaracionesPorDefecto } from './sugerencias-categorias'
 import { triggerHistorialActivo } from './historial-precios'
 import { validarExtra } from './extras-validacion'
 import { ErrorImagen, subirImagen, quitarImagen, urlImagenPublica } from '@/lib/storage/imagenes'
@@ -32,7 +34,62 @@ const camposProducto = {
     select: { idVariacion: true, nombre: true, precioAdicional: true },
     orderBy: [{ precioAdicional: 'asc' }, { nombre: 'asc' }],
   },
+  // Las partes tal como se cargaron (para editarlas), sin filtrar por disponibilidad.
+  gruposCombo: {
+    orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
+    select: {
+      nombre: true, cantidad: true,
+      opciones: {
+        orderBy: { idOpcion: 'asc' },
+        select: { idProducto: true, idVariacion: true, recargo: true, predeterminada: true },
+      },
+    },
+  },
 } satisfies Prisma.ProductoSelect
+
+// Guarda las partes del combo reemplazando las anteriores (el historial de pedidos no las
+// referencia). Las opciones tienen que ser productos activos que no sean combos.
+async function guardarCombo(tx: Prisma.TransactionClient, idProducto: number, grupos: GrupoDefinido[]) {
+  if (grupos.length > 0) {
+    const usadoEn = await tx.comboOpcion.count({ where: { idProducto } })
+    if (usadoEn > 0) {
+      throw new ErrorProducto(409, 'Este producto es una opción de otro combo, así que no puede ser un combo.')
+    }
+    const ids = [...new Set(grupos.flatMap((grupo) => grupo.opciones.map((opcion) => opcion.idProducto)))]
+    if (ids.includes(idProducto)) throw new ErrorProducto(400, 'Un combo no puede incluirse a sí mismo.')
+    const productos = await tx.producto.findMany({
+      where: { idProducto: { in: ids }, activo: true },
+      select: {
+        idProducto: true, nombre: true,
+        variaciones: { where: { disponible: true }, select: { idVariacion: true } },
+        _count: { select: { gruposCombo: true } },
+      },
+    })
+    const porId = new Map(productos.map((producto) => [producto.idProducto, producto]))
+    for (const grupo of grupos) {
+      for (const opcion of grupo.opciones) {
+        const producto = porId.get(opcion.idProducto)
+        if (!producto) throw new ErrorProducto(400, `Hay una opción en "${grupo.nombre}" que ya no está activa.`)
+        if (producto._count.gruposCombo > 0) {
+          throw new ErrorProducto(400, `"${producto.nombre}" es un combo: no puede ir dentro de otro.`)
+        }
+        const tamanoValido = opcion.idVariacion === null
+          ? producto.variaciones.length === 0
+          : producto.variaciones.some((variacion) => variacion.idVariacion === opcion.idVariacion)
+        if (!tamanoValido) throw new ErrorProducto(400, `Elegí el tamaño de "${producto.nombre}" en "${grupo.nombre}".`)
+      }
+    }
+  }
+  await tx.comboGrupo.deleteMany({ where: { idCombo: idProducto } })
+  for (const [orden, grupo] of grupos.entries()) {
+    await tx.comboGrupo.create({
+      data: {
+        idCombo: idProducto, nombre: grupo.nombre, cantidad: grupo.cantidad, orden,
+        opciones: { create: grupo.opciones },
+      },
+    })
+  }
+}
 
 // La pantalla muestra la foto con su URL pública; en la base solo se guarda la ruta.
 function conImagenUrl<T extends { imagenPath: string | null }>(producto: T) {
@@ -41,6 +98,7 @@ function conImagenUrl<T extends { imagenPath: string | null }>(producto: T) {
 
 const camposCategoria = {
   idCategoria: true, nombre: true, descripcion: true, orden: true, activa: true, nombresVariaciones: true,
+  permiteAclaraciones: true,
   _count: { select: { productos: true, extras: true } },
 } satisfies Prisma.CategoriaSelect
 
@@ -155,7 +213,7 @@ async function sincronizarVariaciones(
 ) {
   const actuales = await tx.variacion.findMany({
     where: { idProducto },
-    select: { idVariacion: true, nombre: true, disponible: true, _count: { select: { detallesPedido: true } } },
+    select: { idVariacion: true, nombre: true, disponible: true, _count: { select: { detallesPedido: true, opcionesCombo: true, componentesPedido: true } } },
   })
   const porId = new Map(actuales.map((actual) => [actual.idVariacion, actual]))
   const conservadas = new Set<number>()
@@ -177,8 +235,11 @@ async function sincronizarVariaciones(
   }
 
   const sobrantes = actuales.filter((actual) => !conservadas.has(actual.idVariacion) && actual.disponible)
-  const usadas = sobrantes.filter((actual) => actual._count.detallesPedido > 0).map((actual) => actual.idVariacion)
-  const libres = sobrantes.filter((actual) => actual._count.detallesPedido === 0).map((actual) => actual.idVariacion)
+  // En uso: ya se vendió, sola o dentro de un combo, o un combo la ofrece.
+  const enUso = ({ _count }: (typeof actuales)[number]) =>
+    _count.detallesPedido > 0 || (_count.opcionesCombo ?? 0) > 0 || (_count.componentesPedido ?? 0) > 0
+  const usadas = sobrantes.filter(enUso).map((actual) => actual.idVariacion)
+  const libres = sobrantes.filter((actual) => !enUso(actual)).map((actual) => actual.idVariacion)
   if (usadas.length > 0) {
     await tx.variacion.updateMany({ where: { idVariacion: { in: usadas } }, data: { disponible: false } })
   }
@@ -189,7 +250,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
   async function proteger(
     request: Request,
     escritura: boolean,
-    accion: () => Promise<Response>,
+    accion: (rol: string) => Promise<Response>,
     roles: string[] = ['admin', 'supervisor'],
   ) {
     try {
@@ -214,7 +275,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
           throw new ErrorProducto(403, 'La solicitud debe realizarse desde esta aplicación.')
         }
       }
-      return await accion()
+      return await accion(usuario.rol.nombre)
     } catch (error) {
       return responderError(error)
     }
@@ -390,6 +451,19 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
           orderBy: [{ nombre: 'asc' }, { idExtra: 'asc' }],
         }),
         total: await tx.producto.count({ where }),
+        // Lo que se puede poner dentro de un combo: productos activos que no sean combos.
+        productosParaCombo: await tx.producto.findMany({
+          where: { activo: true, gruposCombo: { none: {} } },
+          select: {
+            idProducto: true, nombre: true, categoria: { select: { nombre: true } },
+            variaciones: {
+              where: { disponible: true },
+              select: { idVariacion: true, nombre: true, precioAdicional: true },
+              orderBy: [{ precioAdicional: 'asc' }, { nombre: 'asc' }],
+            },
+          },
+          orderBy: [{ categoria: { orden: 'asc' } }, { nombre: 'asc' }],
+        }),
       }), { isolationLevel: 'RepeatableRead' })
       return responder({ ...resultado, productos: resultado.productos.map(conImagenUrl), pagina, limite })
     }),
@@ -471,7 +545,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
         await sucursalesActivas(tx, datos.idSucursales!)
         await extrasDeCategoria(tx, datos.idExtras!, datos.idCategoria!)
         await nombreDisponible(tx, datos.nombre!, datos.idCategoria!)
-        return tx.producto.create({
+        const creado = await tx.producto.create({
           data: {
             nombre: datos.nombre!, descripcion: datos.descripcion ?? null,
             precio: datos.precio!, idCategoria: datos.idCategoria!,
@@ -489,7 +563,10 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
           },
           select: camposProducto,
         })
-      }, { isolationLevel: 'Serializable' })
+        if (!datos.combo?.length) return creado
+        await guardarCombo(tx, creado.idProducto, datos.combo)
+        return tx.producto.findUniqueOrThrow({ where: { idProducto: creado.idProducto }, select: camposProducto })
+      }, { isolationLevel: 'Serializable', timeout: 15000 })
       return responder({ producto }, 201)
     }),
 
@@ -510,7 +587,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
           await extrasDeCategoria(tx, datos.idExtras, idCategoriaFinal)
         }
         await nombreDisponible(tx, datos.nombre ?? actual.nombre, idCategoriaFinal, idProducto)
-        const { idSucursales, idExtras, variaciones, ...cambiosProducto } = datos
+        const { idSucursales, idExtras, variaciones, combo, ...cambiosProducto } = datos
         // El trigger activo ya inserta el cambio. No duplicar ese registro desde Prisma.
         // En bases sin el trigger se mantiene el historial manual, dentro de la transacción.
         const cambiaPrecio = datos.precio !== undefined && datos.precio !== actual.precio
@@ -550,8 +627,9 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
           }
         }
         if (variaciones !== undefined) await sincronizarVariaciones(tx, idProducto, variaciones)
+        if (combo !== undefined) await guardarCombo(tx, idProducto, combo)
         return tx.producto.findUniqueOrThrow({ where: { idProducto }, select: camposProducto })
-      }, { isolationLevel: 'Serializable' })
+      }, { isolationLevel: 'Serializable', timeout: 15000 })
       return responder({ producto })
     }),
 
@@ -571,10 +649,13 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       return responder({ categorias })
     }),
 
-    crearCategoria: (request: Request) => proteger(request, true, async () => {
+    crearCategoria: (request: Request) => proteger(request, true, async (rol) => {
       const datos = validarCategoria(await leerCuerpo(request), false)
+      // Sin indicarlo, o si la crea un supervisor, arranca según el nombre (Bebidas: no).
+      const porDefecto = aclaracionesPorDefecto(datos.nombre!)
       const categoria = await db.categoria.create({
         data: {
+          permiteAclaraciones: rol === 'admin' ? datos.permiteAclaraciones ?? porDefecto : porDefecto,
           nombre: datos.nombre!,
           descripcion: datos.descripcion ?? null,
           orden: datos.orden!,
@@ -585,11 +666,15 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       return responder({ categoria }, 201)
     }),
 
-    editarCategoria: (request: Request, id: string) => proteger(request, true, async () => {
+    editarCategoria: (request: Request, id: string) => proteger(request, true, async (rol) => {
       const idCategoria = leerId(id)
       const datos = validarCategoria(await leerCuerpo(request), true)
-      const existe = await db.categoria.findUnique({ where: { idCategoria }, select: { idCategoria: true } })
+      const existe = await db.categoria.findUnique({ where: { idCategoria }, select: { idCategoria: true, permiteAclaraciones: true } })
       if (!existe) throw new ErrorProducto(404, 'Categoría no encontrada.')
+      // Vale para todas las sucursales: solo el administrador lo cambia.
+      if (rol !== 'admin' && datos.permiteAclaraciones !== undefined && datos.permiteAclaraciones !== existe.permiteAclaraciones) {
+        throw new ErrorProducto(403, 'Solo el administrador puede cambiar si una categoría permite aclaraciones.')
+      }
       if (datos.activa === false) {
         const productosActivos = await db.producto.count({ where: { idCategoria, activo: true } })
         if (productosActivos > 0) {

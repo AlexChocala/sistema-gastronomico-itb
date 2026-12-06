@@ -31,8 +31,16 @@ import {
   ErrorPedido, MAX_ACLARACION, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_NOMBRE_CLIENTE,
   claveCombinacion, erroresDatosDelivery, validarPedidoCaja,
 } from '@/lib/pedidos/pedidos-validacion'
+import { itemsParaPedido } from '@/lib/pedidos/items-pedido'
+import { AclaracionLinea } from '@/components/pedidos/AclaracionLinea'
+import { SelectorCombo, recargoElegido } from '@/components/combos/SelectorCombo'
+import {
+  eleccionesIniciales, esParteFija, partePendiente, textosCombo, type EleccionCombo, type GrupoCombo,
+} from '@/lib/combos/combos-reglas'
 import { OpcionesItem } from '@/components/pedidos/OpcionesItem'
 import { CampoMonto, CampoPinCaja } from '@/components/caja/CamposCaja'
+import { Casilla } from '@/components/ui/Casilla'
+import { Radio } from '@/components/ui/Radio'
 import { AperturaCaja, CierreCaja } from '@/components/caja/TurnoCaja'
 import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
 
@@ -62,6 +70,10 @@ type ProductoCaja = {
   variaciones: VariacionCaja[]
   // Los extras activos que admite, por nombre.
   extras: ExtraCaja[]
+  // Lo define la categoría.
+  permiteAclaraciones: boolean
+  // Partes si es un combo.
+  combo?: GrupoCombo[]
   disponible: boolean
 }
 
@@ -74,26 +86,31 @@ type RespuestaProductosCaja = {
 // Una línea por combinación (producto + variación + extras): "Pizza Entera" y
 // "Pizza Media + Cheddar" son líneas distintas, igual que en la carta.
 type LineaCarrito = {
-  clave: string
+  // Fija mientras la línea existe: la aclaración se escribe sin que la fila se vuelva a crear.
+  id: number
   producto: ProductoCaja
   variacion: VariacionCaja | null
   extras: ExtraCaja[]
+  combo: EleccionCombo[]
+  aclaracion: string
   cantidad: number
 }
 
-type Combinacion = Pick<LineaCarrito, 'producto' | 'variacion' | 'extras'>
+type Combinacion = Pick<LineaCarrito, 'producto' | 'variacion' | 'extras' | 'combo'>
 
-function claveDe({ producto, variacion, extras }: Combinacion) {
-  return claveCombinacion(producto.idProducto, variacion?.idVariacion ?? null, extras.map((extra) => extra.idExtra))
+function claveDe({ producto, variacion, extras, combo }: Combinacion, aclaracion = '') {
+  return claveCombinacion(producto.idProducto, variacion?.idVariacion ?? null, extras.map((extra) => extra.idExtra), aclaracion, combo)
 }
 
-function precioUnitario({ producto, variacion, extras }: Combinacion) {
+function precioUnitario({ producto, variacion, extras, combo }: Combinacion) {
   return producto.precio + (variacion?.precioAdicional ?? 0) + extras.reduce((suma, extra) => suma + extra.precioAdicional, 0)
+    + recargoElegido(producto.combo ?? [], combo)
 }
 
-// Con variaciones o extras hay algo para elegir: se abre la ventana.
+// Con variaciones, extras o partes de un combo para elegir, se abre la ventana.
 function abreVentana(producto: ProductoCaja) {
   return producto.variaciones.length > 0 || producto.extras.length > 0
+    || (producto.combo ?? []).some((grupo) => !esParteFija(grupo))
 }
 
 // Sin nada para elegir, tocarla suma uno. Si no, abre la ventana; la tarjeta muestra el
@@ -108,7 +125,8 @@ function TarjetaProducto({
   onElegir: () => void
 }) {
   const principal = producto.variaciones[0] ?? null
-  const pista = principal ? `${producto.variaciones.length} opciones` : producto.extras.length > 0 ? 'Con extras' : null
+  const opciones = producto.variaciones.length === 1 ? '1 opción' : `${producto.variaciones.length} opciones`
+  const pista = producto.combo?.length ? 'Combo' : principal ? opciones : producto.extras.length > 0 ? 'Con extras' : null
   return (
     <button
       type="button"
@@ -135,67 +153,69 @@ function TarjetaProducto({
         <span className="text-xs text-muted">{producto.categoria}</span>
       </span>
       <span className="mt-auto flex flex-col items-center">
-        <span className="text-lg font-bold">{formatoPrecio.format(precioUnitario({ producto, variacion: principal, extras: [] }))}</span>
+        <span className="text-lg font-bold">{formatoPrecio.format(precioUnitario({ producto, variacion: principal, extras: [], combo: [] }))}</span>
         {pista && <span className="text-xs text-muted">{pista}</span>}
       </span>
     </button>
   )
 }
 
-// Ventana para elegir en Caja (como el modal de la carta): un contador por variación (la
-// principal arranca en 1) o uno solo si no tiene, y los extras, que se suman a cada
-// opción elegida. <dialog> nativo: Esc, la X o tocar el fondo cierran sin agregar.
+// Ventana para elegir en Caja. Siempre en el mismo orden, tenga lo que tenga el producto:
+// opción (solo si hay dos o más; con una sola queda elegida y se nombra arriba), extras, y
+// abajo la cantidad junto a "Agregar" con el total. Cada vez se agrega una combinación;
+// para pedir otra opción se vuelve a tocar el producto.
+// <dialog> nativo: Esc, la X o tocar el fondo cierran sin agregar.
 function ModalProductoCaja({
   producto,
   onAgregar,
   onCerrar,
 }: {
   producto: ProductoCaja
-  onAgregar: (combinaciones: (Combinacion & { cantidad: number })[]) => void
+  onAgregar: (combinacion: Combinacion, cantidad: number) => void
   onCerrar: () => void
 }) {
   const dialogo = useRef<HTMLDialogElement>(null)
   const { variaciones } = producto
-  const [cantidades, setCantidades] = useState<Record<number, number>>(() =>
-    variaciones.length > 0 ? { [variaciones[0].idVariacion]: 1 } : {},
-  )
-  const [cantidadUnica, setCantidadUnica] = useState(1)
+  // Arranca elegida la principal (la primera).
+  const [idVariacion, setIdVariacion] = useState(variaciones[0]?.idVariacion ?? null)
+  const [cantidad, setCantidad] = useState(1)
   const [idExtras, setIdExtras] = useState<number[]>([])
+  const grupos = producto.combo ?? []
+  const [elecciones, setElecciones] = useState(() => eleccionesIniciales(grupos))
+  const [faltaEn, setFaltaEn] = useState<number | null>(null)
+  const falta = partePendiente(grupos, elecciones)
 
   useEffect(() => {
     const elemento = dialogo.current
-    if (elemento && !elemento.open) elemento.showModal()
+    if (!elemento) return
+    if (!elemento.open) elemento.showModal()
+    // El foco arranca en la ventana y no en la X, que quedaría resaltada al abrir.
+    elemento.focus()
   }, [])
 
+  const variacion = variaciones.find((opcion) => opcion.idVariacion === idVariacion) ?? null
   const extras = producto.extras.filter((extra) => idExtras.includes(extra.idExtra))
-  const combinaciones = variaciones.length > 0
-    ? variaciones
-      .filter((variacion) => (cantidades[variacion.idVariacion] ?? 0) > 0)
-      .map((variacion) => ({ producto, variacion, extras, cantidad: cantidades[variacion.idVariacion] }))
-    : [{ producto, variacion: null, extras, cantidad: cantidadUnica }]
-  const total = combinaciones.reduce((suma, combinacion) => suma + precioUnitario(combinacion) * combinacion.cantidad, 0)
+  const combinacion = { producto, variacion, extras, combo: grupos.length > 0 ? elecciones : [] }
+  const total = precioUnitario(combinacion) * cantidad
   const topeExtras = idExtras.length >= MAX_EXTRAS_ITEM
-
-  function cambiar(idVariacion: number, cambio: number) {
-    setCantidades((actuales) => ({
-      ...actuales,
-      [idVariacion]: Math.min(MAX_CANTIDAD_ITEM, Math.max(0, (actuales[idVariacion] ?? 0) + cambio)),
-    }))
-  }
 
   function alternarExtra(idExtra: number) {
     setIdExtras((actuales) => (actuales.includes(idExtra) ? actuales.filter((id) => id !== idExtra) : [...actuales, idExtra]))
   }
 
+  const claseElegible = (elegido: boolean) =>
+    `flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 px-3 py-2 transition-colors ${elegido ? 'border-accent bg-accent-soft/50' : 'border-border hover:border-accent/50'}`
+
   return (
     <dialog
       ref={dialogo}
+      tabIndex={-1}
       aria-labelledby="titulo-producto-caja"
       onClose={onCerrar}
       onClick={(evento) => {
         if (evento.target === evento.currentTarget) dialogo.current?.close()
       }}
-      className="m-auto w-full max-w-md rounded-3xl bg-surface p-0 text-text shadow-xl backdrop:bg-overlay"
+      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-3xl bg-surface p-0 text-text shadow-xl outline-none backdrop:bg-overlay"
     >
       <div className="flex max-h-[85dvh] flex-col">
         <div className="flex items-start justify-between gap-3 p-5 pb-3">
@@ -210,9 +230,8 @@ function ModalProductoCaja({
             )}
             <div>
               <h2 id="titulo-producto-caja" className="text-lg leading-tight font-semibold">{producto.nombre}</h2>
-              <p className="text-sm text-muted">
-                {variaciones.length > 0 ? 'Elegí al menos 1 opción' : formatoPrecio.format(producto.precio)}
-              </p>
+              {/* El precio no se repite acá: está en el botón "Agregar". */}
+              <p className="text-sm text-muted">{variaciones.length === 1 ? variaciones[0].nombre : producto.categoria}</p>
             </div>
           </div>
           <button
@@ -225,86 +244,87 @@ function ModalProductoCaja({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-2">
-          {variaciones.length > 0 && (
-            <ul className="divide-y divide-border/60 border-y border-border/60">
-              {variaciones.map((variacion) => (
-                <li key={variacion.idVariacion} className="flex items-center gap-3 py-3">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{variacion.nombre}</span>
-                    <span className="text-sm text-muted tabular-nums">
-                      {formatoPrecio.format(precioUnitario({ producto, variacion, extras: [] }))}
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pt-1 pb-4">
+          {variaciones.length > 1 && (
+            <fieldset>
+              <legend className="mb-2 text-sm text-muted">Elegí una opción</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {variaciones.map((opcion) => (
+                  <label key={opcion.idVariacion} className={claseElegible(opcion.idVariacion === idVariacion)}>
+                    <Radio
+                      name="opcion-producto-caja"
+                      checked={opcion.idVariacion === idVariacion}
+                      onChange={() => setIdVariacion(opcion.idVariacion)}
+                    />
+                    <span className="min-w-0 flex-1">{opcion.nombre}</span>
+                    <span className="shrink-0 text-sm text-muted tabular-nums">
+                      {formatoPrecio.format(precioUnitario({ producto, variacion: opcion, extras: [], combo: [] }))}
                     </span>
-                  </div>
-                  <SelectorCantidad
-                    nombre={`${producto.nombre} ${variacion.nombre}`}
-                    cantidad={cantidades[variacion.idVariacion] ?? 0}
-                    minimo={0}
-                    onSumar={() => cambiar(variacion.idVariacion, 1)}
-                    onRestar={() => cambiar(variacion.idVariacion, -1)}
-                  />
-                </li>
-              ))}
-            </ul>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
           )}
 
+          <SelectorCombo
+            grupos={grupos}
+            elecciones={elecciones}
+            onCambiar={setElecciones}
+            nombreCampos="caja-combo"
+            pendiente={falta && falta.grupo.idGrupo === faltaEn ? faltaEn : null}
+          />
+
           {producto.extras.length > 0 && (
-            <fieldset className="flex flex-col gap-2">
+            <fieldset>
               <legend className="mb-2 text-sm text-muted">Extras (opcional)</legend>
-              {producto.extras.map((extra) => {
-                const elegido = idExtras.includes(extra.idExtra)
-                const bloqueado = !elegido && topeExtras
-                return (
-                  <label
-                    key={extra.idExtra}
-                    className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-2 transition-colors ${elegido ? 'border-accent bg-accent-soft/50' : 'border-border hover:border-accent/50'} ${bloqueado ? 'cursor-not-allowed opacity-50' : ''}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={elegido}
-                      disabled={bloqueado}
-                      onChange={() => alternarExtra(extra.idExtra)}
-                      className="size-5 shrink-0 accent-accent"
-                    />
-                    <span className="flex-1">{extra.nombre}</span>
-                    <span className="text-sm text-muted tabular-nums">+{formatoPrecio.format(extra.precioAdicional)}</span>
-                  </label>
-                )
-              })}
-              {idExtras.length > 0 && combinaciones.length > 1 && (
-                <p className="text-xs text-muted">Los extras se suman a cada opción elegida.</p>
+              {/* Dos columnas en pantallas anchas: la lista ocupa la mitad de alto. */}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {producto.extras.map((extra) => {
+                  const elegido = idExtras.includes(extra.idExtra)
+                  const bloqueado = !elegido && topeExtras
+                  return (
+                    <label key={extra.idExtra} className={`${claseElegible(elegido)} ${bloqueado ? 'cursor-not-allowed opacity-50' : ''}`}>
+                      <Casilla
+                        checked={elegido}
+                        disabled={bloqueado}
+                        onChange={() => alternarExtra(extra.idExtra)}
+                      />
+                      <span className="min-w-0 flex-1 text-sm leading-tight">{extra.nombre}</span>
+                      <span className="shrink-0 text-sm text-muted tabular-nums">+{formatoPrecio.format(extra.precioAdicional)}</span>
+                    </label>
+                  )
+                })}
+              </div>
+              {topeExtras && producto.extras.length > MAX_EXTRAS_ITEM && (
+                <p className="mt-2 text-xs text-muted">Podés elegir hasta {MAX_EXTRAS_ITEM} extras.</p>
               )}
             </fieldset>
           )}
         </div>
 
-        <div className="flex flex-col gap-3 border-t border-border/60 p-5 pt-3">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold">Total</span>
-            <span className="text-lg font-bold tabular-nums">{formatoPrecio.format(total)}</span>
-          </div>
-          <div className="flex items-center gap-3">
-            {variaciones.length === 0 && (
-              <SelectorCantidad
-                nombre={producto.nombre}
-                cantidad={cantidadUnica}
-                onSumar={() => setCantidadUnica((actual) => Math.min(MAX_CANTIDAD_ITEM, actual + 1))}
-                onRestar={() => setCantidadUnica((actual) => Math.max(1, actual - 1))}
-              />
-            )}
-            <button
-              type="button"
-              disabled={combinaciones.length === 0}
-              onClick={() => {
-                onAgregar(combinaciones)
-                dialogo.current?.close()
-              }}
-              className="inline-flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand py-3.5 text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted"
-            >
-              <Plus className="size-5" />
-              Agregar al pedido
-            </button>
-          </div>
+        <div className="flex items-center gap-3 border-t border-border/60 p-5 pt-4">
+          <SelectorCantidad
+            nombre={producto.nombre}
+            cantidad={cantidad}
+            onSumar={() => setCantidad((actual) => Math.min(MAX_CANTIDAD_ITEM, actual + 1))}
+            onRestar={() => setCantidad((actual) => Math.max(1, actual - 1))}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (falta) {
+                setFaltaEn(falta.grupo.idGrupo)
+                document.getElementById(`caja-combo-parte-${falta.grupo.idGrupo}`)?.scrollIntoView({ block: 'center' })
+                return
+              }
+              onAgregar(combinacion, cantidad)
+              dialogo.current?.close()
+            }}
+            className="inline-flex flex-1 cursor-pointer items-center justify-between gap-2 rounded-full bg-brand px-5 py-3.5 text-on-brand transition-colors hover:bg-brand-hover"
+          >
+            <span>Agregar</span>
+            <span className="font-bold tabular-nums">{formatoPrecio.format(total)}</span>
+          </button>
         </div>
       </div>
     </dialog>
@@ -321,7 +341,9 @@ function LineaCarritoItem({
   onPedirQuitar,
   onCancelarQuitar,
   onConfirmarQuitar,
+  onCambiarAclaracion,
 }: {
+  onCambiarAclaracion: (texto: string) => void
   linea: LineaCarrito
   confirmando: boolean
   onSumar: () => void
@@ -337,10 +359,18 @@ function LineaCarritoItem({
       <div className="flex items-start justify-between gap-3">
         <span className="leading-tight">
           {producto.nombre}
-          <OpcionesItem variacion={variacion?.nombre ?? null} extras={extras.map((extra) => extra.nombre)} />
+          <OpcionesItem
+            variacion={variacion?.nombre ?? null}
+            extras={extras.map((extra) => extra.nombre)}
+            componentes={textosCombo(producto.combo ?? [], linea.combo)}
+          />
         </span>
         <span className="shrink-0 font-semibold">{formatoPrecio.format(precioUnitario(linea) * cantidad)}</span>
       </div>
+
+      {producto.permiteAclaraciones && (
+        <AclaracionLinea producto={producto.nombre} valor={linea.aclaracion} onCambiar={onCambiarAclaracion} />
+      )}
 
       {confirmando ? (
         <div
@@ -515,11 +545,13 @@ function PanelCobro({
               className="w-full rounded-full border border-border bg-surface py-2.5 pr-4 pl-9 text-lg outline-none focus:border-accent"
             />
           </div>
-          {/* Atajos: el pago justo y los billetes que alcanzan (los 3 más cercanos). Un toque completa el campo. */}
-          <div className="flex flex-wrap gap-2">
+          {/* Atajos: el pago justo y los billetes que alcanzan (los 3 más cercanos). Un toque completa el campo.
+              Si lo ingresado ya supera el total, "Justo" se oculta: ya se muestra el vuelto. */}
+          <div className="flex flex-wrap gap-2 empty:hidden">
             {[total, ...BILLETES.filter((billete) => billete >= total).slice(0, 3)]
               .filter((monto, indice, montos) => montos.indexOf(monto) === indice)
-              .map((monto, indice) => {
+              .filter((monto) => !(faltante < 0 && monto === total))
+              .map((monto) => {
                 const elegido = pagaCon === String(monto)
                 return (
                   <button
@@ -529,7 +561,7 @@ function PanelCobro({
                     aria-pressed={elegido}
                     className={`min-h-11 min-w-20 cursor-pointer rounded-full border-2 px-4 text-sm font-semibold transition-colors ${elegido ? 'border-accent bg-accent-soft text-text' : 'border-border text-muted hover:border-accent hover:text-text'}`}
                   >
-                    {indice === 0 ? 'Justo' : `$ ${conPuntos(String(monto))}`}
+                    {monto === total ? 'Justo' : `$ ${conPuntos(String(monto))}`}
                   </button>
                 )
               })}
@@ -607,8 +639,9 @@ export default function CajaPage() {
   // Solo se mandan en delivery; se conservan si se vuelve a retiro por error.
   const [entrega, setEntrega] = useState<ValoresDelivery>(VALORES_DELIVERY_VACIOS)
   const cotizador = useCotizacionDelivery(entrega.direccion)
-  // Línea (clave) que espera confirmación antes de salir del carrito.
-  const [confirmandoQuitar, setConfirmandoQuitar] = useState<string | null>(null)
+  // Línea (id) que espera confirmación antes de salir del carrito.
+  const [confirmandoQuitar, setConfirmandoQuitar] = useState<number | null>(null)
+  const siguienteId = useRef(1)
   // Aclaración para la cocina, de todo el pedido.
   const [aclaracion, setAclaracion] = useState('')
   // Producto con variaciones cuya ventana está abierta (null = cerrada).
@@ -673,11 +706,15 @@ export default function CajaPage() {
     [productos],
   )
 
-  const productosVisibles = productos.filter(
-    (producto) =>
-      (categoria === TODAS || producto.categoria === categoria) &&
-      producto.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()),
-  )
+  // Primero lo que se puede vender y al final lo que no tiene stock. El orden estable
+  // respeta en cada grupo el de la API: por categoría y, dentro de ella, de la A a la Z.
+  const productosVisibles = productos
+    .filter(
+      (producto) =>
+        (categoria === TODAS || producto.categoria === categoria) &&
+        producto.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()),
+    )
+    .sort((a, b) => Number(b.disponible) - Number(a.disponible))
 
   const cantidadItems = carrito.reduce((suma, linea) => suma + linea.cantidad, 0)
   // Estimado con los precios en pantalla: el total real lo calcula el servidor al crear el pedido.
@@ -697,40 +734,46 @@ export default function CajaPage() {
         ? 'Completá los datos del delivery para cobrar.'
         : recargoDelivery === null ? 'Calculá el envío antes de cobrar.' : ''
 
+  // Lo que se agrega desde los productos llega sin aclaración: se suma solo a una línea
+  // igual que tampoco la tenga, para no heredar el "sin cebolla" de otra.
   function agregar(combinacion: Combinacion, cantidad = 1) {
     const clave = claveDe(combinacion)
+    const id = siguienteId.current++
     setUltimoCobrado(null)
     setAvisoCarrito(null)
-    setCarrito((actual) =>
-      actual.some((linea) => linea.clave === clave)
+    setCarrito((actual) => {
+      const igual = actual.find((linea) => claveDe(linea, linea.aclaracion) === clave)
+      return igual
         ? actual.map((linea) =>
-            linea.clave === clave
+            linea.id === igual.id
               ? { ...linea, cantidad: Math.min(MAX_CANTIDAD_ITEM, linea.cantidad + cantidad) }
               : linea,
           )
-        : [...actual, { ...combinacion, clave, cantidad }],
-    )
+        : [...actual, { ...combinacion, id, aclaracion: '', cantidad }]
+    })
+  }
+
+  function cambiarLinea(id: number, cambio: (linea: LineaCarrito) => Partial<LineaCarrito>) {
+    setCarrito((actual) => actual.map((linea) => (linea.id === id ? { ...linea, ...cambio(linea) } : linea)))
   }
 
   // Sin nada para elegir se suma directo; con variaciones o extras se abre la ventana.
   function elegir(producto: ProductoCaja) {
     if (abreVentana(producto)) setEligiendo(producto)
-    else agregar({ producto, variacion: null, extras: [] })
+    else agregar({ producto, variacion: null, extras: [], combo: eleccionesIniciales(producto.combo ?? []) })
   }
 
   // Si queda en 0 no se borra directo: se pide confirmación.
-  function restar({ clave, cantidad }: LineaCarrito) {
+  function restar({ id, cantidad }: LineaCarrito) {
     if (cantidad <= 1) {
-      setConfirmandoQuitar(clave)
+      setConfirmandoQuitar(id)
       return
     }
-    setCarrito((actual) =>
-      actual.map((linea) => (linea.clave === clave ? { ...linea, cantidad: linea.cantidad - 1 } : linea)),
-    )
+    cambiarLinea(id, (linea) => ({ cantidad: linea.cantidad - 1 }))
   }
 
-  function confirmarQuitar(clave: string) {
-    setCarrito((actual) => actual.filter((linea) => linea.clave !== clave))
+  function confirmarQuitar(id: number) {
+    setCarrito((actual) => actual.filter((linea) => linea.id !== id))
     setConfirmandoQuitar(null)
   }
 
@@ -764,12 +807,14 @@ export default function CajaPage() {
           }
         : {}),
       aclaracion,
-      items: carrito.map((linea) => ({
+      items: itemsParaPedido(carrito.map((linea) => ({
         idProducto: linea.producto.idProducto,
         cantidad: linea.cantidad,
         ...(linea.variacion ? { idVariacion: linea.variacion.idVariacion } : {}),
         ...(linea.extras.length > 0 ? { extras: linea.extras.map((extra) => extra.idExtra) } : {}),
-      })),
+        ...(linea.combo.length > 0 ? { combo: linea.combo } : {}),
+        ...(linea.aclaracion.trim() ? { aclaracion: linea.aclaracion.trim() } : {}),
+      }))),
       ...(tipoEntrega === 'delivery'
         ? {
             telefono: entrega.telefono,
@@ -1001,28 +1046,29 @@ export default function CajaPage() {
                   ))}
                 {carrito.map((linea) => (
                   <LineaCarritoItem
-                    key={linea.clave}
+                    key={linea.id}
                     linea={linea}
-                    confirmando={confirmandoQuitar === linea.clave}
-                    onSumar={() => agregar(linea)}
+                    confirmando={confirmandoQuitar === linea.id}
+                    onSumar={() => cambiarLinea(linea.id, (actual) => ({ cantidad: Math.min(MAX_CANTIDAD_ITEM, actual.cantidad + 1) }))}
                     onRestar={() => restar(linea)}
-                    onPedirQuitar={() => setConfirmandoQuitar(linea.clave)}
+                    onPedirQuitar={() => setConfirmandoQuitar(linea.id)}
                     onCancelarQuitar={() => setConfirmandoQuitar(null)}
-                    onConfirmarQuitar={() => confirmarQuitar(linea.clave)}
+                    onConfirmarQuitar={() => confirmarQuitar(linea.id)}
+                    onCambiarAclaracion={(aclaracion) => cambiarLinea(linea.id, () => ({ aclaracion }))}
                   />
                 ))}
               </ul>
 
               {carrito.length > 0 && (
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="caja-aclaracion" className="text-sm">Aclaración para la cocina (opcional)</label>
+                  <label htmlFor="caja-aclaracion" className="text-sm">Aclaración para todo el pedido (opcional)</label>
                   <textarea
                     id="caja-aclaracion"
                     value={aclaracion}
                     onChange={(e) => setAclaracion(e.target.value)}
                     maxLength={MAX_ACLARACION}
                     rows={2}
-                    placeholder="Ej: una sin cebolla"
+                    placeholder="Ej: mandar cubiertos"
                     className="w-full resize-none rounded-2xl border border-border bg-surface px-4 py-2.5 text-sm outline-none focus:border-accent"
                   />
                 </div>
@@ -1070,7 +1116,7 @@ export default function CajaPage() {
         <ModalProductoCaja
           key={eligiendo.idProducto}
           producto={eligiendo}
-          onAgregar={(combinaciones) => combinaciones.forEach(({ cantidad, ...combinacion }) => agregar(combinacion, cantidad))}
+          onAgregar={agregar}
           onCerrar={() => setEligiendo(null)}
         />
       )}

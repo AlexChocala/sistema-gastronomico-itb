@@ -15,10 +15,18 @@
 // funciones puras exportadas aparte del hook, para poder probarlas sin navegador.
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { MAX_ACLARACION, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO, claveCombinacion } from './pedidos-validacion'
+import {
+  ErrorCombo, esParteFija, resolverCombo, textoComponente, type EleccionCombo, type GrupoCombo,
+} from '@/lib/combos/combos-reglas'
+import {
+  MAX_ACLARACION, MAX_ACLARACION_ITEM, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO,
+  claveCombinacion, normalizarAclaracionItem,
+} from './pedidos-validacion'
 import { textoOpciones } from './pedidos-estados'
 
-export type ExtraCarrito = { idExtra: number; nombre: string }
+// precioAdicional es solo para mostrar. Falta en carritos guardados antes de que se
+// guardara: se completa al volver a la carta.
+export type ExtraCarrito = { idExtra: number; nombre: string; precioAdicional?: number }
 
 export type ItemCarrito = {
   // idProducto|idVariacion o -|extras ordenados (ver claveCombinacion).
@@ -34,7 +42,15 @@ export type ItemCarrito = {
   idVariacion: number | null
   variacion: string | null
   extras: ExtraCarrito[]
+  // Aclaración para la cocina de este producto; falta si no se escribió.
+  aclaracion?: string
+  // Solo en combos: lo elegido (se manda a la API) y cómo mostrarlo.
+  combo?: EleccionCombo[]
+  componentes?: ComponenteCarrito[]
 }
+
+// `recargo` es el total que suma ese componente en un combo.
+export type ComponenteCarrito = { idProducto: number; parte: string; texto: string; recargo: number }
 
 type OpcionCarrito = { nombre: string; precioAdicional: number }
 
@@ -46,10 +62,16 @@ export type ProductoCarrito = {
   precio: number
   variaciones?: (OpcionCarrito & { idVariacion: number })[]
   extras?: (OpcionCarrito & { idExtra: number })[]
+  // Lo define la categoría. Falta donde no se conoce: ahí no se toca la aclaración.
+  permiteAclaraciones?: boolean
+  // Partes del combo; vacío o ausente si no es un combo.
+  combo?: GrupoCombo[]
 }
 
 // Lo que el cliente eligió en el modal del producto.
-export type EleccionProducto = { idVariacion: number | null; extras: number[]; cantidad: number }
+export type EleccionProducto = {
+  idVariacion: number | null; extras: number[]; cantidad: number; aclaracion?: string; combo?: EleccionCombo[]
+}
 
 // Resultado de agregar: 'limitado' = se agregó pero la línea quedó en el máximo.
 export type ResultadoAgregar = 'agregado' | 'limitado' | 'tope-cantidad' | 'tope-lineas' | 'invalido'
@@ -69,8 +91,10 @@ export function limitarCantidad(cantidad: number) {
   return Math.min(MAX_CANTIDAD_ITEM, Math.max(1, Math.trunc(cantidad)))
 }
 
-export function claveLinea(idProducto: number, idVariacion: number | null, extras: number[]) {
-  return claveCombinacion(idProducto, idVariacion, extras)
+export function claveLinea(
+  idProducto: number, idVariacion: number | null, extras: number[], aclaracion?: string, combo?: EleccionCombo[],
+) {
+  return claveCombinacion(idProducto, idVariacion, extras, aclaracion, combo)
 }
 
 // "Doble · + Cheddar, + Panceta" (vacío si la línea no tiene opciones).
@@ -96,19 +120,47 @@ export function armarLinea(producto: ProductoCarrito, eleccion: EleccionProducto
   if (eleccion.extras.length > MAX_EXTRAS_ITEM || new Set(eleccion.extras).size !== eleccion.extras.length) return null
   const extras = disponibles.filter((extra) => eleccion.extras.includes(extra.idExtra))
   if (extras.length !== eleccion.extras.length) return null
+  const aclaracion = normalizarAclaracionItem(eleccion.aclaracion ?? '')
+  if (aclaracion.length > MAX_ACLARACION_ITEM || (aclaracion && producto.permiteAclaraciones === false)) return null
+
+  // Combo: lo elegido tiene que completar cada parte con opciones vigentes. Lo guardado en
+  // la línea incluye las partes fijas.
+  const grupos = producto.combo ?? []
+  let combo: EleccionCombo[] = []
+  let componentes: ComponenteCarrito[] = []
+  let recargoCombo = 0
+  if (grupos.length > 0 || (eleccion.combo?.length ?? 0) > 0) {
+    try {
+      const armado = resolverCombo(grupos, eleccion.combo ?? [])
+      recargoCombo = armado.recargo
+      componentes = armado.componentes.map((c) => ({
+        idProducto: c.idProducto, parte: c.nombreGrupo,
+        texto: textoComponente(c.cantidad, c.nombre), recargo: redondear(c.recargo * c.cantidad),
+      }))
+      combo = grupos.flatMap((grupo) => (esParteFija(grupo)
+        ? [{ idOpcion: grupo.opciones[0].idOpcion, cantidad: grupo.cantidad }]
+        : (eleccion.combo ?? []).filter((e) => grupo.opciones.some((o) => o.idOpcion === e.idOpcion))))
+    } catch (error) {
+      if (error instanceof ErrorCombo) return null
+      throw error
+    }
+  }
 
   return {
-    clave: claveLinea(producto.idProducto, variacion?.idVariacion ?? null, eleccion.extras),
+    clave: claveLinea(producto.idProducto, variacion?.idVariacion ?? null, eleccion.extras, aclaracion, combo),
+    ...(aclaracion ? { aclaracion } : {}),
+    ...(combo.length > 0 ? { combo, componentes } : {}),
     idProducto: producto.idProducto,
     nombre: producto.nombre,
     precioBase: producto.precio,
     precioUnitario: redondear(
-      producto.precio + (variacion?.precioAdicional ?? 0) + extras.reduce((suma, extra) => suma + extra.precioAdicional, 0),
+      producto.precio + (variacion?.precioAdicional ?? 0) + extras.reduce((suma, extra) => suma + extra.precioAdicional, 0)
+        + recargoCombo,
     ),
     cantidad: limitarCantidad(eleccion.cantidad),
     idVariacion: variacion?.idVariacion ?? null,
     variacion: variacion?.nombre ?? null,
-    extras: extras.map(({ idExtra, nombre }) => ({ idExtra, nombre })),
+    extras: extras.map(({ idExtra, nombre, precioAdicional }) => ({ idExtra, nombre, precioAdicional })),
   }
 }
 
@@ -126,6 +178,21 @@ export function agregarLinea(items: ItemCarrito[], linea: ItemCarrito): { items:
   }
   if (items.length >= MAX_ITEMS_PEDIDO) return { items, resultado: 'tope-lineas' }
   return { items: [...items, { ...linea, cantidad: limitarCantidad(linea.cantidad) }], resultado: 'agregado' }
+}
+
+// "Editar": la línea nueva ocupa el lugar de la anterior. Si quedó igual a otra que ya
+// estaba, se juntan (hasta el máximo por línea).
+export function reemplazarLinea(
+  items: ItemCarrito[], claveAnterior: string, linea: ItemCarrito,
+): { items: ItemCarrito[]; resultado: ResultadoAgregar } {
+  if (!items.some((item) => item.clave === claveAnterior)) return agregarLinea(items, linea)
+  if (linea.clave !== claveAnterior && items.some((item) => item.clave === linea.clave)) {
+    return agregarLinea(items.filter((item) => item.clave !== claveAnterior), linea)
+  }
+  return {
+    items: items.map((item) => (item.clave === claveAnterior ? { ...linea, cantidad: limitarCantidad(linea.cantidad) } : item)),
+    resultado: 'agregado',
+  }
 }
 
 // Nunca baja de 1: quitar una línea es una acción aparte (el tacho, con "Deshacer").
@@ -198,7 +265,9 @@ export function reconciliarConMenu(items: ItemCarrito[], menu: ProductoCarrito[]
     if (
       nuevo.nombre !== item.nombre || nuevo.precioBase !== item.precioBase ||
       nuevo.precioUnitario !== item.precioUnitario || nuevo.variacion !== item.variacion ||
-      nuevo.extras.some((extra, indice) => extra.nombre !== item.extras[indice].nombre)
+      JSON.stringify(nuevo.componentes) !== JSON.stringify(item.componentes) ||
+      nuevo.extras.some((extra, indice) =>
+        extra.nombre !== item.extras[indice].nombre || extra.precioAdicional !== item.extras[indice].precioAdicional)
     ) {
       cambio = true
     }
@@ -220,6 +289,8 @@ function actualizarLinea(item: ItemCarrito, producto: ProductoCarrito): ItemCarr
     idVariacion: item.idVariacion,
     extras: item.extras.map((extra) => extra.idExtra),
     cantidad: item.cantidad,
+    aclaracion: item.aclaracion,
+    combo: item.combo,
   })
   // armarLinea devuelve los extras en el orden del menú; la clave no cambia.
   return linea && { ...linea, clave: item.clave }
@@ -235,23 +306,37 @@ export function normalizarGuardado(valor: unknown): ItemCarrito[] {
   for (const elemento of valor) {
     if (items.length >= MAX_ITEMS_PEDIDO) break
     if (typeof elemento !== 'object' || elemento === null) continue
-    const { idProducto, nombre, precioBase, precioUnitario, cantidad, idVariacion, variacion, extras } =
+    const { idProducto, nombre, precioBase, precioUnitario, cantidad, idVariacion, variacion, extras, aclaracion } =
       elemento as Record<string, unknown>
+    const nota = typeof aclaracion === 'string' ? normalizarAclaracionItem(aclaracion).slice(0, MAX_ACLARACION_ITEM) : ''
     if (!idPositivo(idProducto) || typeof nombre !== 'string' || typeof cantidad !== 'number') continue
     if (!precioValido(precioBase) || !precioValido(precioUnitario)) continue
     if (idVariacion !== null && !idPositivo(idVariacion)) continue
     if ((idVariacion === null) !== (variacion === null) || (variacion !== null && typeof variacion !== 'string')) continue
     const extrasValidos = normalizarExtras(extras)
     if (!extrasValidos) continue
-    const clave = claveLinea(idProducto, idVariacion, extrasValidos.map((extra) => extra.idExtra))
+    const delCombo = normalizarCombo((elemento as Record<string, unknown>).combo, (elemento as Record<string, unknown>).componentes)
+    if (delCombo === null) continue
+    const clave = claveLinea(idProducto, idVariacion, extrasValidos.map((extra) => extra.idExtra), nota, delCombo.combo)
     if (vistas.has(clave)) continue
     vistas.add(clave)
     items.push({
       clave, idProducto, nombre, precioBase, precioUnitario, cantidad: limitarCantidad(cantidad),
       idVariacion, variacion: variacion as string | null, extras: extrasValidos,
+      ...(nota ? { aclaracion: nota } : {}),
+      ...delCombo,
     })
   }
   return items
+}
+
+// Vacío si la línea no es un combo; null si lo guardado está roto (se descarta la línea).
+function normalizarCombo(combo: unknown, componentes: unknown): { combo?: EleccionCombo[]; componentes?: ComponenteCarrito[] } | null {
+  if (combo === undefined) return {}
+  if (!Array.isArray(combo) || !Array.isArray(componentes)) return null
+  if (!combo.every((e) => idPositivo(e?.idOpcion) && idPositivo(e?.cantidad))) return null
+  if (!componentes.every((c) => idPositivo(c?.idProducto) && typeof c.parte === 'string' && typeof c.texto === 'string' && precioValido(c.recargo))) return null
+  return { combo: combo as EleccionCombo[], componentes: componentes as ComponenteCarrito[] }
 }
 
 function idPositivo(valor: unknown): valor is number {
@@ -267,9 +352,9 @@ function normalizarExtras(valor: unknown): ExtraCarrito[] | null {
   const extras: ExtraCarrito[] = []
   for (const elemento of valor) {
     if (typeof elemento !== 'object' || elemento === null) return null
-    const { idExtra, nombre } = elemento as Record<string, unknown>
+    const { idExtra, nombre, precioAdicional } = elemento as Record<string, unknown>
     if (!idPositivo(idExtra) || typeof nombre !== 'string' || extras.some((extra) => extra.idExtra === idExtra)) return null
-    extras.push({ idExtra, nombre })
+    extras.push({ idExtra, nombre, ...(precioValido(precioAdicional) ? { precioAdicional } : {}) })
   }
   return extras
 }
@@ -421,6 +506,18 @@ export function useCarrito(slug: string) {
     },
     [slug],
   )
+  // Guarda los cambios de una línea que ya estaba. Devuelve también la clave con la que quedó.
+  const editar = useCallback(
+    (claveAnterior: string, producto: ProductoCarrito, eleccion: EleccionProducto) => {
+      const linea = armarLinea(producto, eleccion)
+      if (!linea) return { resultado: 'invalido' as const, clave: claveAnterior }
+      const actuales = leer(slug)
+      const { items: nuevos, resultado } = reemplazarLinea(actuales, claveAnterior, linea)
+      if (nuevos !== actuales) guardar(slug, nuevos)
+      return { resultado, clave: linea.clave }
+    },
+    [slug],
+  )
   const cambiarCantidad = useCallback(
     (claveItem: string, cantidad: number) =>
       void aplicar((actuales) => cambiarCantidadItem(actuales, claveItem, cantidad)),
@@ -477,7 +574,7 @@ export function useCarrito(slug: string) {
 
   return {
     items, cantidadTotal, total, productosQuitados, aclaracion,
-    agregar, cambiarCantidad, quitar, restaurar, vaciar, quitarProductos, reconciliar, descartarAviso, cambiarAclaracion,
+    agregar, editar, cambiarCantidad, quitar, restaurar, vaciar, quitarProductos, reconciliar, descartarAviso, cambiarAclaracion,
   }
 }
 

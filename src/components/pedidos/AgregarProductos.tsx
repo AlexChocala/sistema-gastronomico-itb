@@ -5,10 +5,16 @@
 // el servidor suma las líneas nuevas y recalcula el total. Si el pedido ya salió de ese
 // estado, el servidor lo rechaza y se avisa.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AclaracionLinea } from '@/components/pedidos/AclaracionLinea'
+import { itemsParaPedido } from '@/lib/pedidos/items-pedido'
+import { SelectorCombo, recargoElegido } from '@/components/combos/SelectorCombo'
+import {
+  eleccionesIniciales, esParteFija, partePendiente, textosCombo, type EleccionCombo, type GrupoCombo,
+} from '@/lib/combos/combos-reglas'
 import { Minus, Plus, Search, Trash2, X } from '@/components/icons'
 import { CampoPinCaja, claseBotonCaja } from '@/components/caja/CamposCaja'
-import { MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO } from '@/lib/pedidos/pedidos-validacion'
+import { MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO, claveCombinacion } from '@/lib/pedidos/pedidos-validacion'
 import type { ItemAgregado, PedidoPantalla } from '@/lib/pedidos/pedidos-pantallas'
 import { formatearPrecio } from '@/lib/utils/precio'
 
@@ -17,14 +23,19 @@ type Variacion = Opcion & { idVariacion: number }
 type Extra = Opcion & { idExtra: number }
 type Producto = {
   idProducto: number; nombre: string; categoria: string; precio: number
-  variaciones: Variacion[]; extras: Extra[]; disponible: boolean
+  variaciones: Variacion[]; extras: Extra[]; disponible: boolean; permiteAclaraciones: boolean
+  combo?: GrupoCombo[]
 }
-type Linea = { clave: string; producto: Producto; variacion: Variacion | null; extras: Extra[]; cantidad: number }
+// `id` fijo: la aclaración se escribe sin que la fila se vuelva a crear.
+type Linea = {
+  id: number; producto: Producto; variacion: Variacion | null; extras: Extra[]; combo: EleccionCombo[]; aclaracion: string; cantidad: number
+}
 
-const claveDe = (producto: Producto, variacion: Variacion | null, extras: Extra[]) =>
-  `${producto.idProducto}:${variacion?.idVariacion ?? 0}:${extras.map((e) => e.idExtra).sort((a, b) => a - b).join(',')}`
-const precioDe = (l: Pick<Linea, 'producto' | 'variacion' | 'extras'>) =>
+const claveDe = (producto: Producto, variacion: Variacion | null, extras: Extra[], combo: EleccionCombo[], aclaracion = '') =>
+  claveCombinacion(producto.idProducto, variacion?.idVariacion ?? null, extras.map((e) => e.idExtra), aclaracion, combo)
+const precioDe = (l: Pick<Linea, 'producto' | 'variacion' | 'extras' | 'combo'>) =>
   l.producto.precio + (l.variacion?.precioAdicional ?? 0) + l.extras.reduce((suma, e) => suma + e.precioAdicional, 0)
+    + recargoElegido(l.producto.combo ?? [], l.combo)
 
 export function AgregarProductos({
   pedido, onConfirmar, onCerrar,
@@ -41,9 +52,12 @@ export function AgregarProductos({
   const [eligiendo, setEligiendo] = useState<Producto | null>(null)
   const [idVariacion, setIdVariacion] = useState<number | null>(null)
   const [idExtras, setIdExtras] = useState<number[]>([])
+  const [elecciones, setElecciones] = useState<EleccionCombo[]>([])
+  const [faltaEn, setFaltaEn] = useState<number | null>(null)
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const siguienteId = useRef(1)
 
   useEffect(() => {
     let activo = true
@@ -64,16 +78,26 @@ export function AgregarProductos({
   )
   const totalNuevo = lineas.reduce((suma, l) => suma + precioDe(l) * l.cantidad, 0)
 
-  function sumar(producto: Producto, variacion: Variacion | null, extras: Extra[]) {
-    const clave = claveDe(producto, variacion, extras)
+  function sumar(producto: Producto, variacion: Variacion | null, extras: Extra[], combo: EleccionCombo[]) {
+    const clave = claveDe(producto, variacion, extras, combo)
+    const id = siguienteId.current++
     setError('')
-    setLineas((actuales) => actuales.some((l) => l.clave === clave)
-      ? actuales.map((l) => (l.clave === clave ? { ...l, cantidad: Math.min(MAX_CANTIDAD_ITEM, l.cantidad + 1) } : l))
-      : [...actuales, { clave, producto, variacion, extras, cantidad: 1 }])
+    setLineas((actuales) => {
+      // Solo se junta con una línea igual y sin aclaración.
+      const igual = actuales.find((l) => claveDe(l.producto, l.variacion, l.extras, l.combo, l.aclaracion) === clave)
+      return igual
+        ? actuales.map((l) => (l.id === igual.id ? { ...l, cantidad: Math.min(MAX_CANTIDAD_ITEM, l.cantidad + 1) } : l))
+        : [...actuales, { id, producto, variacion, extras, combo, aclaracion: '', cantidad: 1 }]
+    })
   }
 
   function elegir(producto: Producto) {
-    if (producto.variaciones.length === 0 && producto.extras.length === 0) return sumar(producto, null, [])
+    const grupos = producto.combo ?? []
+    if (producto.variaciones.length === 0 && producto.extras.length === 0 && grupos.every(esParteFija)) {
+      return sumar(producto, null, [], eleccionesIniciales(grupos))
+    }
+    setElecciones(eleccionesIniciales(grupos))
+    setFaltaEn(null)
     setEligiendo(producto)
     setIdVariacion(producto.variaciones[0]?.idVariacion ?? null)
     setIdExtras([])
@@ -82,14 +106,24 @@ export function AgregarProductos({
   function confirmarEleccion() {
     if (!eligiendo) return
     const variacion = eligiendo.variaciones.find((v) => v.idVariacion === idVariacion) ?? null
-    sumar(eligiendo, variacion, eligiendo.extras.filter((e) => idExtras.includes(e.idExtra)))
+    const grupos = eligiendo.combo ?? []
+    const falta = partePendiente(grupos, elecciones)
+    if (falta) {
+      setFaltaEn(falta.grupo.idGrupo)
+      return
+    }
+    sumar(eligiendo, variacion, eligiendo.extras.filter((e) => idExtras.includes(e.idExtra)), grupos.length > 0 ? elecciones : [])
     setEligiendo(null)
   }
 
-  function cambiarCantidad(clave: string, delta: number) {
+  function cambiarCantidad(id: number, delta: number) {
     setLineas((actuales) => actuales
-      .map((l) => (l.clave === clave ? { ...l, cantidad: Math.min(MAX_CANTIDAD_ITEM, l.cantidad + delta) } : l))
+      .map((l) => (l.id === id ? { ...l, cantidad: Math.min(MAX_CANTIDAD_ITEM, l.cantidad + delta) } : l))
       .filter((l) => l.cantidad > 0))
+  }
+
+  function cambiarAclaracion(id: number, aclaracion: string) {
+    setLineas((actuales) => actuales.map((l) => (l.id === id ? { ...l, aclaracion } : l)))
   }
 
   async function confirmar() {
@@ -99,11 +133,13 @@ export function AgregarProductos({
     setEnviando(true)
     setError('')
     const resultado = await onConfirmar(
-      lineas.map((l) => ({
+      itemsParaPedido(lineas.map((l) => ({
         idProducto: l.producto.idProducto, cantidad: l.cantidad,
         ...(l.variacion ? { idVariacion: l.variacion.idVariacion } : {}),
         ...(l.extras.length > 0 ? { extras: l.extras.map((e) => e.idExtra) } : {}),
-      })),
+        ...(l.combo.length > 0 ? { combo: l.combo } : {}),
+        ...(l.aclaracion.trim() ? { aclaracion: l.aclaracion.trim() } : {}),
+      }))),
       pin,
     )
     setEnviando(false)
@@ -142,6 +178,13 @@ export function AgregarProductos({
                 ))}
               </fieldset>
             )}
+            <SelectorCombo
+              grupos={eligiendo.combo ?? []}
+              elecciones={elecciones}
+              onCambiar={setElecciones}
+              nombreCampos="agregar-combo"
+              pendiente={partePendiente(eligiendo.combo ?? [], elecciones)?.grupo.idGrupo === faltaEn ? faltaEn : null}
+            />
             {eligiendo.extras.length > 0 && (
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-sm text-muted">Extras</legend>
@@ -194,19 +237,22 @@ export function AgregarProductos({
         {lineas.length > 0 && (
           <ul className="flex flex-col gap-2 border-t border-border pt-4">
             {lineas.map((l) => (
-              <li key={l.clave} className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0">
+              <li key={l.id} className="flex items-center justify-between gap-3 text-sm">
+                <span className="flex min-w-0 flex-1 flex-col">
                   {l.producto.nombre}
                   <span className="block text-xs text-muted">
-                    {[l.variacion?.nombre, ...l.extras.map((e) => `+ ${e.nombre}`)].filter(Boolean).join(' · ')}
+                    {[l.variacion?.nombre, ...textosCombo(l.producto.combo ?? [], l.combo), ...l.extras.map((e) => `+ ${e.nombre}`)].filter(Boolean).join(' · ')}
                   </span>
+                  {l.producto.permiteAclaraciones && (
+                    <AclaracionLinea producto={l.producto.nombre} valor={l.aclaracion} onCambiar={(texto) => cambiarAclaracion(l.id, texto)} />
+                  )}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
-                  <button type="button" onClick={() => cambiarCantidad(l.clave, -1)} aria-label="Restar" className="cursor-pointer rounded-full p-1.5 hover:bg-bg">
+                  <button type="button" onClick={() => cambiarCantidad(l.id, -1)} aria-label="Restar" className="cursor-pointer rounded-full p-1.5 hover:bg-bg">
                     {l.cantidad === 1 ? <Trash2 className="size-4" /> : <Minus className="size-4" />}
                   </button>
                   <span className="w-5 text-center">{l.cantidad}</span>
-                  <button type="button" onClick={() => cambiarCantidad(l.clave, 1)} aria-label="Sumar" className="cursor-pointer rounded-full p-1.5 hover:bg-bg">
+                  <button type="button" onClick={() => cambiarCantidad(l.id, 1)} aria-label="Sumar" className="cursor-pointer rounded-full p-1.5 hover:bg-bg">
                     <Plus className="size-4" />
                   </button>
                 </span>

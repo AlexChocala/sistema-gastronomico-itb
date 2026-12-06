@@ -36,8 +36,8 @@ export const hayVariasSucursales = cache(async () => (await listarSucursalesPubl
 export async function productosDelMenu(idSucursal: number) {
   const categorias = await obtenerMenu(idSucursal)
   return categorias.flatMap((categoria) =>
-    categoria.productos.map(({ idProducto, nombre, precio, variaciones, extras }) => ({
-      idProducto, nombre, precio, variaciones, extras,
+    categoria.productos.map(({ idProducto, nombre, precio, variaciones, extras, combo }) => ({
+      idProducto, nombre, precio, variaciones, extras, combo,
     })),
   )
 }

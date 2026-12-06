@@ -35,6 +35,8 @@ export type PedidoCreado = {
     subtotal: number
     variacion: string | null
     extras: string[]
+    aclaracion?: string | null
+    componentes?: string[]
   }[]
   subtotal: number
   recargoDelivery: number
@@ -118,7 +120,9 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
               <li key={indice} className="flex justify-between gap-3">
                 <span className="min-w-0 font-normal">
                   <span className="tabular-nums">{item.cantidad}×</span> {item.nombre}
+                  {item.componentes?.map((componente, i) => <span key={i} className="block break-words text-xs text-muted">{componente}</span>)}
                   {detalle && <span className="block break-words text-xs text-muted">{detalle}</span>}
+                  {item.aclaracion && <span className="block break-words text-xs">“{item.aclaracion}”</span>}
                 </span>
                 <span className="tabular-nums">{formatearPrecio(item.subtotal)}</span>
               </li>
@@ -127,11 +131,11 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
         </ul>
         {pedido.aclaracion && (
           <p className="rounded-2xl bg-bg px-3 py-2 text-sm font-normal break-words">
-            <span className="block text-xs text-muted">Aclaración para la cocina</span>
+            <span className="block text-xs text-muted">Aclaración para todo el pedido</span>
             {pedido.aclaracion}
           </p>
         )}
-        {pedido.recargoDelivery > 0 && <p className="text-sm">Subtotal: {formatearPrecio(pedido.subtotal)} · Recargo de envío: {formatearPrecio(pedido.recargoDelivery)}</p>}
+        {pedido.recargoDelivery > 0 && <p className="text-sm">Subtotal: {formatearPrecio(pedido.subtotal)} · Envío: {formatearPrecio(pedido.recargoDelivery)}</p>}
         <div className="flex items-baseline justify-between border-t border-border/60 pt-3">
           <span className="font-semibold">Total</span>
           <span className="text-xl font-semibold tabular-nums">{formatearPrecio(pedido.total)}</span>

@@ -84,7 +84,9 @@ function SeccionComanda({ pedido }: { pedido: PedidoPantalla }) {
           return (
             <li key={indice} className="text-[14px]">
               <strong>{item.cantidad}x</strong> {item.producto}
+              {item.componentes?.map((componente, i) => <p key={i} className="pl-4 font-bold break-words">- {componente}</p>)}
               {opciones && <p className="pl-4 font-bold">{opciones}</p>}
+              {item.aclaracion && <p className="pl-4 font-bold break-words">* {item.aclaracion}</p>}
             </li>
           )
         })}
@@ -146,9 +148,11 @@ export function TicketsPedido({ pedido, pagaCon }: { pedido: PedidoPantalla; pag
               <tr key={indice}>
                 <td className="pr-2 align-top">
                   {item.cantidad}x {item.producto}
+                  {item.componentes?.map((componente, i) => <span key={i} className="block pl-4 break-words">- {componente}</span>)}
                   {(item.variacion || item.extras.length > 0) && (
                     <span className="block pl-4">{textoOpciones(item.variacion, item.extras)}</span>
                   )}
+                  {item.aclaracion && <span className="block pl-4 break-words">* {item.aclaracion}</span>}
                 </td>
                 <td className="text-right align-top whitespace-nowrap">
                   {formatoPrecio.format(item.precioUnitario * item.cantidad)}
