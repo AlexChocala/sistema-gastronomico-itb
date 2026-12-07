@@ -1,8 +1,9 @@
 // Reglas de los combos. Un combo es un producto con partes ("Papas", "Bebidas", "Sabores");
-// en cada una hay que elegir exactamente `cantidad` unidades entre sus opciones:
+// por defecto hay que elegir exactamente `cantidad` unidades entre sus opciones:
 //   cantidad 1 y una sola opción   → viene incluida, no se elige.
 //   cantidad 1 y varias opciones   → se elige una.
 //   cantidad mayor que 1           → se reparten las unidades, y se puede repetir.
+//   permiteCombinar (cantidad 1)   → uno o varios productos, una unidad y un tamaño de cada uno.
 // Funciones puras, sin base ni servidor: las usan la carta, el carrito y la API, que es la
 // que decide.
 
@@ -26,7 +27,7 @@ export type OpcionCombo = {
   predeterminada: boolean
 }
 
-export type GrupoCombo = { idGrupo: number; nombre: string; cantidad: number; opciones: OpcionCombo[] }
+export type GrupoCombo = { idGrupo: number; nombre: string; cantidad: number; permiteCombinar?: boolean; opciones: OpcionCombo[] }
 
 // Lo elegido: cuántas unidades de cada opción. Las que no se eligen no van.
 export type EleccionCombo = { idOpcion: number; cantidad: number }
@@ -75,11 +76,23 @@ export function eleccionesIniciales(grupos: GrupoCombo[]): EleccionCombo[] {
   })
 }
 
+// Cambiar un tamaño conserva los otros productos elegidos cuando se permite combinar.
+export function cambiarEleccionCombo(grupo: GrupoCombo, elecciones: EleccionCombo[], idOpcion: number, seleccionar = true) {
+  const opcion = grupo.opciones.find(item => item.idOpcion === idOpcion)
+  if (!opcion) return elecciones
+  const reemplazadas = new Set(grupo.opciones
+    .filter(item => !grupo.permiteCombinar || item.idProducto === opcion.idProducto)
+    .map(item => item.idOpcion))
+  const resto = elecciones.filter(item => !reemplazadas.has(item.idOpcion))
+  return seleccionar ? [...resto, { idOpcion, cantidad: 1 }] : resto
+}
+
 // La primera parte que falta completar, o null si el combo está listo.
 export function partePendiente(grupos: GrupoCombo[], elecciones: EleccionCombo[]) {
   for (const grupo of grupos) {
     if (esParteFija(grupo)) continue
-    const faltan = grupo.cantidad - unidadesElegidas(grupo, elecciones)
+    const elegidas = unidadesElegidas(grupo, elecciones)
+    const faltan = grupo.permiteCombinar ? Math.max(0, 1 - elegidas) : grupo.cantidad - elegidas
     if (faltan !== 0) return { grupo, faltan }
   }
   return null
@@ -88,10 +101,18 @@ export function partePendiente(grupos: GrupoCombo[], elecciones: EleccionCombo[]
 // Valida lo elegido contra las partes vigentes y devuelve lo que se vende. Las partes fijas
 // se completan solas, vengan o no.
 export function resolverCombo(grupos: GrupoCombo[], elecciones: EleccionCombo[]) {
+  if (!Array.isArray(elecciones) || elecciones.length > MAX_GRUPOS_COMBO * MAX_OPCIONES_GRUPO) {
+    throw new ErrorCombo('Hay un combo del pedido con datos inválidos.')
+  }
   const vistas = new Set<number>()
   const conocidas = new Set(grupos.flatMap((grupo) => grupo.opciones.map((opcion) => opcion.idOpcion)))
-  for (const { idOpcion, cantidad } of elecciones) {
-    if (!conocidas.has(idOpcion) || vistas.has(idOpcion) || !Number.isInteger(cantidad) || cantidad < 1) {
+  for (const eleccion of elecciones) {
+    if (typeof eleccion !== 'object' || eleccion === null || Array.isArray(eleccion)
+      || Object.keys(eleccion).some(campo => !['idOpcion', 'cantidad'].includes(campo))) {
+      throw new ErrorCombo('Hay un combo del pedido con datos inválidos.')
+    }
+    const { idOpcion, cantidad } = eleccion
+    if (!conocidas.has(idOpcion) || vistas.has(idOpcion) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_UNIDADES_GRUPO) {
       throw new ErrorCombo('Alguna opción del combo ya no está disponible. Volvé a elegirlo.')
     }
     vistas.add(idOpcion)
@@ -99,6 +120,15 @@ export function resolverCombo(grupos: GrupoCombo[], elecciones: EleccionCombo[])
 
   const componentes: ComponenteCombo[] = grupos.flatMap((grupo) => {
     if (grupo.opciones.length === 0) throw new ErrorCombo(`El combo no tiene opciones disponibles en "${grupo.nombre}".`)
+    if (grupo.permiteCombinar && grupo.cantidad !== 1) {
+      throw new ErrorCombo('La selección de varios productos solo admite una unidad de cada uno.')
+    }
+    if (esParteFija(grupo)) {
+      const recibida = elecciones.find(item => item.idOpcion === grupo.opciones[0].idOpcion)
+      if (recibida && recibida.cantidad !== grupo.cantidad) {
+        throw new ErrorCombo(`En "${grupo.nombre}" hay que elegir ${grupo.cantidad}.`)
+      }
+    }
     const elegidas = grupo.opciones.map((opcion) => ({
       opcion,
       cantidad: esParteFija(grupo)
@@ -106,7 +136,13 @@ export function resolverCombo(grupos: GrupoCombo[], elecciones: EleccionCombo[])
         : elecciones.find((e) => e.idOpcion === opcion.idOpcion)?.cantidad ?? 0,
     })).filter((elegida) => elegida.cantidad > 0)
     const total = elegidas.reduce((suma, elegida) => suma + elegida.cantidad, 0)
-    if (total !== grupo.cantidad) {
+    if (grupo.permiteCombinar) {
+      const productos = new Set(elegidas.map(item => item.opcion.idProducto))
+      if (total === 0) throw new ErrorCombo(`En "${grupo.nombre}" elegí al menos un producto.`)
+      if (elegidas.some(item => item.cantidad !== 1) || productos.size !== elegidas.length) {
+        throw new ErrorCombo(`En "${grupo.nombre}" elegí una sola unidad y un solo tamaño de cada producto.`)
+      }
+    } else if (total !== grupo.cantidad) {
       throw new ErrorCombo(`En "${grupo.nombre}" hay que elegir ${grupo.cantidad}.`)
     }
     return elegidas.map(({ opcion, cantidad }) => ({
@@ -146,10 +182,11 @@ export type GrupoDefinido = {
   cantidad: number
   // Surtido: vale cualquier producto de esta categoría y no se cargan opciones.
   idCategoria?: number | null
+  permiteCombinar?: boolean
   opciones: { idProducto: number; idVariacion: number | null; recargo: number; predeterminada: boolean }[]
 }
 
-const idPositivo = (valor: unknown): valor is number => Number.isInteger(valor) && (valor as number) > 0
+const idPositivo = (valor: unknown): valor is number => typeof valor === 'number' && Number.isInteger(valor) && valor > 0 && valor <= 2147483647
 
 // Revisa la forma de las partes que manda el formulario de productos. Que los productos y
 // tamaños existan (y no sean otro combo) lo revisa el servidor contra la base.
@@ -159,6 +196,14 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
   }
   const nombres = new Set<string>()
   return valor.map((grupo) => {
+    if (typeof grupo !== 'object' || grupo === null || Array.isArray(grupo)
+      || Object.keys(grupo).some(campo => !['nombre', 'cantidad', 'permiteCombinar', 'idCategoria', 'opciones'].includes(campo))) {
+      throw new ErrorCombo('Hay una parte del combo con datos inválidos.')
+    }
+    if ('permiteCombinar' in grupo && typeof grupo.permiteCombinar !== 'boolean') {
+      throw new ErrorCombo('Permitir combinar debe ser verdadero o falso.')
+    }
+    const permiteCombinar = grupo.permiteCombinar === true
     const nombre = typeof grupo?.nombre === 'string' ? grupo.nombre.trim() : ''
     if (!nombre || nombre.length > MAX_NOMBRE_GRUPO) {
       throw new ErrorCombo(`Cada parte necesita un nombre de hasta ${MAX_NOMBRE_GRUPO} caracteres.`)
@@ -169,9 +214,12 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
     if (!idPositivo(cantidad) || cantidad > MAX_UNIDADES_GRUPO) {
       throw new ErrorCombo(`En "${nombre}", la cantidad a elegir va de 1 a ${MAX_UNIDADES_GRUPO}.`)
     }
+    if (permiteCombinar && cantidad !== 1) {
+      throw new ErrorCombo('Para elegir varios productos, la cantidad debe ser 1 por producto.')
+    }
     const idCategoria = grupo.idCategoria ?? null
     if (idCategoria !== null) {
-      if (!idPositivo(idCategoria) || (Array.isArray(opciones) && opciones.length > 0)) {
+      if (!idPositivo(idCategoria) || (Array.isArray(opciones) && opciones.length > 0) || permiteCombinar) {
         throw new ErrorCombo(`"${nombre}" tiene que ser de una categoría o de productos elegidos, no de las dos cosas.`)
       }
       return { nombre, cantidad, idCategoria, opciones: [] }
@@ -181,6 +229,11 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
     }
     const repetidas = new Set<string>()
     const limpias = opciones.map((opcion) => {
+      if (typeof opcion !== 'object' || opcion === null || Array.isArray(opcion)
+        || Object.keys(opcion).some(campo => !['idProducto', 'idVariacion', 'recargo', 'predeterminada'].includes(campo))
+        || ('predeterminada' in opcion && typeof opcion.predeterminada !== 'boolean')) {
+        throw new ErrorCombo('Hay una opción del combo con datos inválidos.')
+      }
       const idVariacion = opcion?.idVariacion ?? null
       const recargo = opcion?.recargo ?? 0
       if (!idPositivo(opcion?.idProducto) || (idVariacion !== null && !idPositivo(idVariacion))) {
@@ -200,6 +253,6 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
     if (limpias.filter((opcion) => opcion.predeterminada).length > 1) {
       throw new ErrorCombo(`En "${nombre}" solo puede haber una opción marcada de antemano.`)
     }
-    return { nombre, cantidad, opciones: limpias }
+    return { nombre, cantidad, ...(permiteCombinar ? { permiteCombinar: true } : {}), opciones: limpias }
   })
 }

@@ -43,7 +43,11 @@ function categoriaValida(datos: RespuestaListadoExtras, ...candidatas: (number |
   return candidatas.find((id) => id !== null && ids.includes(id)) ?? ids[0] ?? null
 }
 
-export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: number | null }) {
+export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = false }: {
+  idCategoriaInicial: number | null
+  // Supervisor: ve los extras activos y los marca agotados, sin tocar el catálogo.
+  soloDisponibilidad?: boolean
+}) {
   const [datos, setDatos] = useState(sinDatos)
   const [esEjemplo, setEsEjemplo] = useState(false)
   const [idCategoria, setIdCategoria] = useState<number | null>(idCategoriaInicial)
@@ -59,7 +63,8 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
   const disponibilidad = useExtrasAgotados(sucursal?.idSucursal ?? null, setError)
 
   const categoria = datos.categorias.find((actual) => actual.idCategoria === idCategoria)
-  const extrasDeCategoria = datos.extras.filter((extra) => extra.idCategoria === idCategoria)
+  const extrasVisibles = soloDisponibilidad ? datos.extras.filter((extra) => extra.activo) : datos.extras
+  const extrasDeCategoria = extrasVisibles.filter((extra) => extra.idCategoria === idCategoria)
   const productosDeCategoria = datos.productos.filter((producto) => producto.idCategoria === idCategoria)
   const [verProductos, setVerProductos] = useState(false)
   const productosMarcados = productosDeCategoria.filter((producto) => formulario.idProductos.includes(producto.idProducto)).length
@@ -187,13 +192,15 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
         <div>
           <h1 className="page-title">Extras</h1>
           <p className="mt-1 text-sm text-muted">
-            Agregados que el cliente puede sumar. Cada categoría tiene los suyos.
+            {soloDisponibilidad ? 'Marcá lo que se agotó en tu sucursal.' : 'Agregados que el cliente puede sumar. Cada categoría tiene los suyos.'}
           </p>
         </div>
-        <button type="button" className={`${claseBotonAcento} self-start`} onClick={abrirNuevo} disabled={cargando || !categoria}>
-          <Plus className="size-4" />
-          Nuevo extra
-        </button>
+        {!soloDisponibilidad && (
+          <button type="button" className={`${claseBotonAcento} self-start`} onClick={abrirNuevo} disabled={cargando || !categoria}>
+            <Plus className="size-4" />
+            Nuevo extra
+          </button>
+        )}
       </header>
 
       {esEjemplo && (
@@ -217,7 +224,7 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
           >
             {actual.nombre}
             <span className="rounded-full bg-bg px-2 text-xs text-muted tabular-nums">
-              {datos.extras.filter((extra) => extra.idCategoria === actual.idCategoria).length}
+              {extrasVisibles.filter((extra) => extra.idCategoria === actual.idCategoria).length}
             </span>
           </button>
         ))}
@@ -239,13 +246,15 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
         {categoria && extrasDeCategoria.length === 0 && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-10 text-center">
             <p>{categoria.nombre} no tiene extras.</p>
-            <p className="max-w-md text-sm text-muted">
-              Si sus productos no llevan agregados (como las bebidas), no hace falta cargar nada.
-            </p>
-            <button type="button" className={claseBotonSecundario} onClick={abrirNuevo} disabled={cargando}>
-              <Plus className="size-4" />
-              Agregar un extra a {categoria.nombre}
-            </button>
+            {!soloDisponibilidad && (<>
+              <p className="max-w-md text-sm text-muted">
+                Si sus productos no llevan agregados (como las bebidas), no hace falta cargar nada.
+              </p>
+              <button type="button" className={claseBotonSecundario} onClick={abrirNuevo} disabled={cargando}>
+                <Plus className="size-4" />
+                Agregar un extra a {categoria.nombre}
+              </button>
+            </>)}
           </div>
         )}
 
@@ -287,28 +296,30 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
                     )}
                   </span>
                 </p>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() => editar(extra)}
-                    disabled={cargando}
-                    aria-label={`Editar ${extra.nombre}`}
-                    title="Editar"
-                    className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
-                  >
-                    <Pencil className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void cambiarEstado(extra)}
-                    disabled={cargando}
-                    aria-label={`${extra.activo ? 'Desactivar' : 'Activar'} ${extra.nombre}`}
-                    title={extra.activo ? 'Desactivar' : 'Activar'}
-                    className={`${claseBotonIcono} ${extra.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
-                  >
-                    <Power className="size-4" />
-                  </button>
-                </div>
+                {!soloDisponibilidad && (
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => editar(extra)}
+                      disabled={cargando}
+                      aria-label={`Editar ${extra.nombre}`}
+                      title="Editar"
+                      className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
+                    >
+                      <Pencil className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void cambiarEstado(extra)}
+                      disabled={cargando}
+                      aria-label={`${extra.activo ? 'Desactivar' : 'Activar'} ${extra.nombre}`}
+                      title={extra.activo ? 'Desactivar' : 'Activar'}
+                      className={`${claseBotonIcono} ${extra.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                    >
+                      <Power className="size-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           )}

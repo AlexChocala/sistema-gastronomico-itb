@@ -12,7 +12,7 @@ export default async function ExtrasPage({ searchParams }: Props) {
     redirect('/acceso/login')
   }
 
-  // Crear y editar extras: admin y supervisor.
+  // El catálogo lo administra el admin; el supervisor solo marca lo agotado en su local.
   if (!['admin', 'supervisor'].includes(sesion.user.rol)) {
     redirect('/productos')
   }
@@ -23,7 +23,10 @@ export default async function ExtrasPage({ searchParams }: Props) {
 
   return (
     <main className="p-6" lang="es">
-      <GestionExtrasForm idCategoriaInicial={Number.isInteger(idCategoria) && idCategoria > 0 ? idCategoria : null} />
+      <GestionExtrasForm
+        idCategoriaInicial={Number.isInteger(idCategoria) && idCategoria > 0 ? idCategoria : null}
+        soloDisponibilidad={sesion.user.rol === 'supervisor'}
+      />
     </main>
   )
 }

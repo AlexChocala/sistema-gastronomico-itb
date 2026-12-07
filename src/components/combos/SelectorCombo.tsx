@@ -2,11 +2,13 @@
 
 // Elección de las partes de un combo, igual en la carta, en Caja y al agregar productos a
 // un pedido: la parte fija se muestra incluida; si se elige una, botones; si se eligen
-// varias, contadores (se puede repetir) con cuántas van.
+// varias, contadores (se puede repetir) con cuántas van. Cuando el administrador permite
+// combinar, se marca cada producto y se elige un solo tamaño de cada uno.
 
 import { Check, Minus, Plus } from '@/components/icons'
 import { Radio } from '@/components/ui/Radio'
-import { esParteFija, unidadesElegidas, type EleccionCombo, type GrupoCombo } from '@/lib/combos/combos-reglas'
+import { Casilla } from '@/components/ui/Casilla'
+import { cambiarEleccionCombo, esParteFija, unidadesElegidas, type EleccionCombo, type GrupoCombo } from '@/lib/combos/combos-reglas'
 import { formatearPrecio } from '@/lib/utils/precio'
 
 // Lo que suma al precio del combo lo elegido hasta ahora.
@@ -43,9 +45,8 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
     onCambiar(cantidad > 0 ? [...resto, { idOpcion, cantidad }] : resto)
   }
 
-  function elegirUna(grupo: GrupoCombo, idOpcion: number) {
-    const delGrupo = new Set(grupo.opciones.map((opcion) => opcion.idOpcion))
-    onCambiar([...elecciones.filter((e) => !delGrupo.has(e.idOpcion)), { idOpcion, cantidad: 1 }])
+  function elegirUna(grupo: GrupoCombo, idOpcion: number, seleccionar = true) {
+    onCambiar(cambiarEleccionCombo(grupo, elecciones, idOpcion, seleccionar))
   }
 
   const textoRecargo = (recargo: number) => (recargo > 0 ? `+ ${formatearPrecio(recargo)}` : 'Incluido')
@@ -54,7 +55,8 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
     <>
       {grupos.map((grupo) => {
         const elegidas = unidadesElegidas(grupo, elecciones)
-        const falta = pendiente === grupo.idGrupo
+        const completa = grupo.permiteCombinar ? elegidas >= 1 : elegidas === grupo.cantidad
+        const falta = !completa && pendiente === grupo.idGrupo
         if (esParteFija(grupo)) {
           const [opcion] = grupo.opciones
           return (
@@ -73,16 +75,16 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
             <legend className="mb-2 flex w-full flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span className="font-semibold">
                 {grupo.nombre}
-                <span className="ml-1.5 font-normal text-muted">Elegí {grupo.cantidad}</span>
+                <span className="ml-1.5 font-normal text-muted">{grupo.permiteCombinar ? 'Elegí uno o varios' : `Elegí ${grupo.cantidad}`}</span>
               </span>
-              <span aria-live="polite" className={`font-normal tabular-nums ${falta ? 'text-danger' : elegidas === grupo.cantidad ? 'text-success' : 'text-muted'}`}>
-                {falta ? `Te ${grupo.cantidad - elegidas === 1 ? 'falta' : 'faltan'} ${grupo.cantidad - elegidas}` : grupo.cantidad > 1 ? `Llevás ${elegidas} de ${grupo.cantidad}` : elegidas === 1 ? 'Listo' : 'Obligatorio'}
+              <span aria-live="polite" className={`font-normal tabular-nums ${falta ? 'text-danger' : completa ? 'text-success' : 'text-muted'}`}>
+                {grupo.permiteCombinar ? (falta ? 'Elegí al menos uno' : completa ? 'Listo' : 'Obligatorio') : falta ? `Te ${grupo.cantidad - elegidas === 1 ? 'falta' : 'faltan'} ${grupo.cantidad - elegidas}` : grupo.cantidad > 1 ? `Llevás ${elegidas} de ${grupo.cantidad}` : elegidas === 1 ? 'Listo' : 'Obligatorio'}
               </span>
             </legend>
             <div className={claseLista}>
               {grupo.cantidad === 1 && porProducto(grupo).map((opciones, _, productos) => {
                 // Si la parte es un solo producto, se eligen directamente sus tamaños.
-                if (productos.length === 1) {
+                if (!grupo.permiteCombinar && productos.length === 1) {
                   return opciones.map((opcion) => (
                     <label key={opcion.idOpcion} className={`${claseFila} cursor-pointer`}>
                       <Radio name={`${nombreCampos}-${grupo.idGrupo}`} checked={cantidadDe(opcion.idOpcion) === 1} onChange={() => elegirUna(grupo, opcion.idOpcion)} />
@@ -98,11 +100,18 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
                 return (
                   <div key={base.idProducto}>
                     <label className={`${claseFila} cursor-pointer`}>
-                      <Radio
-                        name={`${nombreCampos}-${grupo.idGrupo}`}
-                        checked={elegida !== undefined}
-                        onChange={() => elegirUna(grupo, (opciones.find((o) => o.predeterminada) ?? base).idOpcion)}
-                      />
+                      {grupo.permiteCombinar ? (
+                        <Casilla
+                          checked={elegida !== undefined}
+                          onChange={(evento) => elegirUna(grupo, (elegida ?? opciones.find((o) => o.predeterminada) ?? base).idOpcion, evento.target.checked)}
+                        />
+                      ) : (
+                        <Radio
+                          name={`${nombreCampos}-${grupo.idGrupo}`}
+                          checked={elegida !== undefined}
+                          onChange={() => elegirUna(grupo, (opciones.find((o) => o.predeterminada) ?? base).idOpcion)}
+                        />
+                      )}
                       <span className="min-w-0 flex-1">{base.producto ?? base.nombre}</span>
                       <span className="shrink-0 text-sm text-muted tabular-nums">{textoRecargo((elegida ?? base).recargo)}</span>
                     </label>

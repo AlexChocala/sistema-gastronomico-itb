@@ -16,7 +16,7 @@ export type ProductoParaCombo = {
 // `recargos`: solo los que se cambiaron a mano, por idVariacion (0 = producto sin tamaños).
 export type FilaProducto = { idProducto: number; recargos: Record<number, string> }
 export type FilaParte = {
-  id: number; nombre: string; cantidad: string; productos: FilaProducto[]
+  id: number; nombre: string; cantidad: string; permiteCombinar?: boolean; productos: FilaProducto[]
   // Parte surtida: toda la categoría, sin productos elegidos.
   idCategoria?: number
 }
@@ -66,6 +66,7 @@ export function resumenParte(parte: FilaParte, disponibles: ProductoParaCombo[])
   const productos = parte.productos.flatMap((fila) => disponibles.find((p) => p.idProducto === fila.idProducto) ?? [])
   const opciones = productos.reduce((suma, producto) => suma + tamanosDe(producto).length, 0)
   if (opciones <= 1) return cantidad === 1 ? 'Viene incluido.' : `Vienen ${cantidad}, incluidos.`
+  if (parte.permiteCombinar) return 'El cliente elige uno o varios, una unidad de cada uno.'
   if (productos.length === 1 && cantidad === 1) return 'El cliente elige el tamaño.'
   return `El cliente elige ${cantidad}${repetir}.`
 }
@@ -80,6 +81,7 @@ export function partesIniciales(grupos: GrupoDefinido[] = []): FilaParte[] {
     }
     return {
       id: nuevoId(), nombre: grupo.nombre, cantidad: String(grupo.cantidad), productos,
+      ...(grupo.permiteCombinar ? { permiteCombinar: true } : {}),
       ...(grupo.idCategoria ? { idCategoria: grupo.idCategoria } : {}),
     }
   })
@@ -103,6 +105,6 @@ export function partesParaGuardar(partes: FilaParte[], disponibles: ProductoPara
         predeterminada: parte.productos.length === 1 && tamano.idVariacion !== null && indice === 0,
       }))
     })
-    return { nombre: parte.nombre.trim(), cantidad: Number(parte.cantidad), opciones }
+    return { nombre: parte.nombre.trim(), cantidad: Number(parte.cantidad), ...(parte.permiteCombinar ? { permiteCombinar: true } : {}), opciones }
   })
 }

@@ -125,7 +125,7 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
     select: {
       idProducto: true, nombre: true, precio: true, activo: true,
       categoria: { select: { activa: true, permiteAclaraciones: true } },
-      sucursales: { where: { idSucursal }, select: { disponible: true } },
+      sucursales: { where: { idSucursal }, select: { disponible: true, pausadoLocal: true } },
       variaciones: { where: { disponible: true }, select: { idVariacion: true, nombre: true, precioAdicional: true } },
       extras: {
         where: { extra: extraDisponibleEn(idSucursal) },
@@ -143,7 +143,7 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
 
   const lineas = items.flatMap(({ idProducto, cantidad, idVariacion, extras, aclaracion, combo }) => {
     const producto = porId.get(idProducto)
-    if (!producto || !producto.activo || !producto.categoria.activa || !producto.sucursales[0]?.disponible) {
+    if (!producto || !producto.activo || !producto.categoria.activa || !producto.sucursales[0]?.disponible || producto.sucursales[0].pausadoLocal) {
       noDisponibles.add(idProducto)
       return []
     }

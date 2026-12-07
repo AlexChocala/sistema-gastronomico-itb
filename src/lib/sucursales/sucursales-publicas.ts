@@ -3,6 +3,7 @@
 
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { productoVendibleEn } from '@/lib/productos/disponibilidad-productos'
 import { comboDisponible, gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
 import type { GrupoCombo } from '@/lib/combos/combos-reglas'
 import { agotadosDelProducto, extraDisponibleEn, sinAgotados } from '@/lib/productos/extras-sucursal'
@@ -113,10 +114,7 @@ export type CategoriaMenu = {
 // productos no se incluyen. No revisa que la sucursal esté activa: se llama con el id que
 // devolvió obtenerSucursalPublica.
 export async function obtenerMenuSucursal(idSucursal: number): Promise<CategoriaMenu[]> {
-  const productoVisible = {
-    activo: true,
-    sucursales: { some: { idSucursal, disponible: true } },
-  } satisfies Prisma.ProductoWhereInput
+  const productoVisible = productoVendibleEn(idSucursal)
 
   const categorias = await prisma.categoria.findMany({
     where: { activa: true, productos: { some: productoVisible } },

@@ -99,7 +99,9 @@ function validarEleccionesCombo(valor: unknown): EleccionCombo[] {
   if (!Array.isArray(valor) || valor.length > MAX_GRUPOS_COMBO * MAX_OPCIONES_GRUPO) throw new ErrorPedido(400, mensaje)
   const vistas = new Set<number>()
   return valor.map((eleccion) => {
-    const { idOpcion, cantidad } = (eleccion ?? {}) as Record<string, unknown>
+    if (typeof eleccion !== 'object' || eleccion === null || Array.isArray(eleccion)
+      || Object.keys(eleccion).some(campo => !['idOpcion', 'cantidad'].includes(campo))) throw new ErrorPedido(400, mensaje)
+    const { idOpcion, cantidad } = eleccion as Record<string, unknown>
     if (!idValido(idOpcion) || vistas.has(idOpcion) || typeof cantidad !== 'number'
       || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_UNIDADES_GRUPO) {
       throw new ErrorPedido(400, mensaje)

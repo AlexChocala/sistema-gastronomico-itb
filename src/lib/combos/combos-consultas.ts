@@ -9,7 +9,7 @@ export function gruposComboDe(idSucursal: number) {
   return {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
-      idGrupo: true, nombre: true, cantidad: true,
+      idGrupo: true, nombre: true, cantidad: true, permiteCombinar: true,
       // Parte "surtida": las opciones son los productos de la categoría (no combos).
       categoria: {
         select: {
@@ -19,7 +19,7 @@ export function gruposComboDe(idSucursal: number) {
             orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
             select: {
               idProducto: true, nombre: true, precio: true,
-              sucursales: { where: { idSucursal }, select: { disponible: true } },
+              sucursales: { where: { idSucursal }, select: { disponible: true, pausadoLocal: true } },
               // La más barata es la unidad.
               variaciones: {
                 where: { disponible: true },
@@ -38,7 +38,7 @@ export function gruposComboDe(idSucursal: number) {
           producto: {
             select: {
               nombre: true, activo: true, categoria: { select: { activa: true } },
-              sucursales: { where: { idSucursal }, select: { disponible: true } },
+              sucursales: { where: { idSucursal }, select: { disponible: true, pausadoLocal: true } },
             },
           },
           variacion: { select: { nombre: true, disponible: true } },
@@ -57,9 +57,10 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
     idGrupo: grupo.idGrupo,
     nombre: grupo.nombre,
     cantidad: grupo.cantidad,
+    ...(grupo.permiteCombinar ? { permiteCombinar: true } : {}),
     opciones: grupo.categoria ? opcionesDeCategoria(grupo.categoria) : grupo.opciones
       .filter(({ producto, variacion }) => producto.activo && producto.categoria.activa
-        && producto.sucursales[0]?.disponible && (variacion === null || variacion.disponible))
+        && producto.sucursales[0]?.disponible && !producto.sucursales[0].pausadoLocal && (variacion === null || variacion.disponible))
       .map((opcion) => ({
         idOpcion: opcion.idOpcion,
         idProducto: opcion.idProducto,
@@ -83,7 +84,7 @@ export function opcionesDeCategoria(categoria: NonNullable<FilaGrupo['categoria'
   if (!categoria.activa || categoria.productos.length === 0) return []
   const base = Math.min(...categoria.productos.map((producto) => producto.precio))
   return categoria.productos
-    .filter((producto) => producto.sucursales[0]?.disponible)
+    .filter((producto) => producto.sucursales[0]?.disponible && !producto.sucursales[0].pausadoLocal)
     .map((producto) => ({
       idOpcion: BASE_OPCION_SURTIDA + producto.idProducto,
       idProducto: producto.idProducto,

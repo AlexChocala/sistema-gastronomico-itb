@@ -12,7 +12,7 @@ import {
 
 // subenlaces: las pantallas de una sección (ej. Productos → Categorías). Se ven como el
 // grupo Pantallas: desplegados mientras estás en la sección, y la flecha los contrae.
-type Subenlace = { href: string; texto: string; icono: LucideIcon }
+type Subenlace = { href: string; texto: string; icono: LucideIcon; roles?: string[] }
 type Enlace = { href: string; texto: string; icono: LucideIcon; roles?: string[]; subenlaces?: Subenlace[] }
 type Pendiente = { texto: string; icono: LucideIcon }
 
@@ -44,8 +44,8 @@ const secciones: Seccion[] = [
         icono: Package,
         subenlaces: [
           { href: '/productos', texto: 'Lista de productos', icono: List },
-          { href: '/productos/categorias', texto: 'Categorías', icono: Tags },
-          { href: '/productos/extras', texto: 'Extras', icono: Layers },
+          { href: '/productos/categorias', texto: 'Categorías', icono: Tags, roles: ['admin'] },
+          { href: '/productos/extras', texto: 'Extras', icono: Layers, roles: ['admin', 'supervisor'] },
         ],
       },
       { href: '/reportes', texto: 'Reportes', icono: ChartColumn },
@@ -127,7 +127,7 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null }: { rol: stri
                   </div>
                   {abierto && enlace.subenlaces && (
                     <div id={idSubenlaces} className="ml-5 flex flex-col gap-1 border-l border-border pl-1.5">
-                      {enlace.subenlaces.map((subenlace) => {
+                      {enlace.subenlaces.filter((subenlace) => esVisible(subenlace.roles, rol)).map((subenlace) => {
                         const subActivo = rutaActual === subenlace.href
                         const SubIcono = subenlace.icono
                         return (

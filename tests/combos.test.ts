@@ -93,7 +93,7 @@ test('al cargar se elige el producto: los tamaños y sus diferencias de precio s
 
 test('docena surtida: toma la categoría, solo lo disponible, y cobra la diferencia de los sabores caros', () => {
   const sabor = (idProducto: number, precio: number, disponible: boolean) => ({
-    idProducto, nombre: `Sabor ${idProducto}`, precio, sucursales: [{ disponible }], variaciones: [{ idVariacion: idProducto * 10 }],
+    idProducto, nombre: `Sabor ${idProducto}`, precio, sucursales: [{ disponible, pausadoLocal: false }], variaciones: [{ idVariacion: idProducto * 10 }],
   })
   const opciones = opcionesDeCategoria({ activa: true, productos: [sabor(1, 2000, true), sabor(2, 2200, true), sabor(3, 2000, false)] })
   assert.deepEqual(opciones.map((o) => [o.idOpcion - BASE_OPCION_SURTIDA, o.idVariacion, o.recargo]), [[1, 10, 0], [2, 20, 200]])
@@ -102,6 +102,10 @@ test('docena surtida: toma la categoría, solo lo disponible, y cobra la diferen
   assert.equal(recargo, 1200)
   assert.equal(componentes.reduce((suma, c) => suma + c.cantidad, 0), 12)
   assert.deepEqual(opcionesDeCategoria({ activa: false, productos: [sabor(1, 2000, true)] }), [])
+  // Un sabor pausado en el local no se ofrece.
+  const pausado = { ...sabor(4, 2000, true), sucursales: [{ disponible: true, pausadoLocal: true }] }
+  assert.deepEqual(opcionesDeCategoria({ activa: true, productos: [pausado] }), [])
+  assert.throws(() => validarDefinicionCombo([{ nombre: 'Empanadas', cantidad: 1, permiteCombinar: true, idCategoria: 6, opciones: [] }]))
   // Se carga y se vuelve a editar igual.
   const partes = [parteSurtida({ idCategoria: 6, nombre: 'Empanadas' }, [])]
   const guardado = partesParaGuardar(partes, [])

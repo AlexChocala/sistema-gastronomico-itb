@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/db/prisma'
+import { productoVendibleEn } from '@/lib/productos/disponibilidad-productos'
 
 // Consulta pública de productos disponibles. Ejemplo: /api/productos?idSucursal=1
 export async function GET(request: Request) {
@@ -35,8 +36,8 @@ export async function GET(request: Request) {
           // Debe estar disponible en esta sucursal, y tanto el producto como
           // su categoría deben estar activos para aparecer en la carta pública.
           where: {
-            disponible: true,
-            producto: { activo: true, categoria: { activa: true } },
+            disponible: true, pausadoLocal: false,
+            producto: productoVendibleEn(idSucursal),
           },
           // Primero respetamos el orden de categorías, luego el nombre del producto.
           // El identificador desempata nombres iguales y mantiene un orden estable.
