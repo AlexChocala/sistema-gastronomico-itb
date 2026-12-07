@@ -23,6 +23,7 @@ import {
   type PedidoPantalla, type TipoEntrega,
 } from './pedidos-estados'
 import { buscarTipoEntrega, calcularLineas, detallesDe, verificarLocalidadDelivery } from './pedidos-online'
+import { nombreOpcion, textoComponente } from '@/lib/combos/combos-reglas'
 import { identificarPorPin } from '@/lib/caja/pin'
 import { metodoPrincipal, repartirPagos } from '@/lib/caja/pagos'
 import { exigirTurnoAbierto } from '@/lib/caja/turnos'
@@ -55,10 +56,14 @@ const camposPedido = {
   localidad: { select: { nombre: true } },
   detalles: {
     select: {
-      idProducto: true, cantidad: true, precioUnitario: true,
+      idProducto: true, cantidad: true, precioUnitario: true, aclaracion: true,
       producto: { select: { nombre: true } },
       variacion: { select: { nombre: true } },
       extras: { select: { extra: { select: { nombre: true } } }, orderBy: { extra: { nombre: 'asc' } } },
+      componentes: {
+        select: { cantidad: true, producto: { select: { nombre: true } }, variacion: { select: { nombre: true } } },
+        orderBy: { idComponente: 'asc' },
+      },
     },
     orderBy: { idDetalle: 'asc' },
   },
@@ -105,6 +110,8 @@ function aPantalla(fila: FilaPedido): PedidoPantalla {
       precioUnitario: detalle.precioUnitario,
       variacion: detalle.variacion?.nombre ?? null,
       extras: detalle.extras.map(({ extra }) => extra.nombre),
+      aclaracion: detalle.aclaracion,
+      componentes: (detalle.componentes ?? []).map((c) => textoComponente(c.cantidad, nombreOpcion(c.producto.nombre, c.variacion?.nombre ?? null))),
     })),
     subtotal: fila.subtotal,
     recargoDelivery: fila.recargoDelivery,

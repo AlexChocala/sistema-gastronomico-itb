@@ -154,6 +154,8 @@ model Categoria {
   // Nombres de variaciones sugeridos para los productos de esta categoría
   // (ej: ["Chica", "Mediana", "Grande"]). Las variaciones reales, con precio, están en Variacion.
   nombresVariaciones String[] @default([])
+  // Si los productos de la categoría admiten una aclaración propia ("sin cebolla").
+  permiteAclaraciones Boolean @default(true)
 
   productos Producto[]
   extras    Extra[]
@@ -176,12 +178,19 @@ model Producto {
   extras           ProductoExtra[]
   detallesPedido   DetallePedido[]
   historialPrecios HistorialPrecioProducto[]
+
+  // Un producto es un combo cuando tiene partes (gruposCombo).
+  gruposCombo       ComboGrupo[]
+  opcionesCombo     ComboOpcion[]
+  componentesPedido DetallePedidoComponente[]
 }
 
 model SucursalProducto {
   idSucursal Int
   idProducto Int
   disponible Boolean @default(true)
+  // La asignación la controla el administrador; la pausa solo afecta a este local.
+  pausadoLocal Boolean @default(false)
 
   sucursal Sucursal @relation(fields: [idSucursal], references: [idSucursal])
   producto Producto @relation(fields: [idProducto], references: [idProducto])
@@ -200,6 +209,9 @@ model Variacion {
 
   detallesPedido    DetallePedido[]
   historialPrecios HistorialPrecioVariacion[]
+
+  opcionesCombo     ComboOpcion[]
+  componentesPedido DetallePedidoComponente[]
 }
 
 model Extra {
@@ -312,6 +324,8 @@ model DetallePedido {
   precioVariacionAplicado Float
   precioUnitario          Float
   subtotal                Float
+  // Aclaración para la cocina de este producto. La general del pedido está en Pedido.
+  aclaracion              String? @db.VarChar(100)
 
   idPedido Int
   pedido   Pedido @relation(fields: [idPedido], references: [idPedido])
@@ -322,7 +336,70 @@ model DetallePedido {
   idVariacion Int?
   variacion   Variacion? @relation(fields: [idVariacion], references: [idVariacion])
 
-  extras DetallePedidoExtra[]
+  extras      DetallePedidoExtra[]
+  componentes DetallePedidoComponente[]
+}
+
+// ---- Combos ----
+
+// Una parte de un combo ("Papas", "Bebidas", "Sabores") y cuántas unidades hay que elegir.
+model ComboGrupo {
+  idGrupo  Int    @id @default(autoincrement())
+  nombre   String @db.VarChar(60)
+  cantidad Int    @default(1)
+  permiteCombinar Boolean @default(false)
+  orden    Int    @default(0)
+
+  idCombo Int
+  combo   Producto @relation(fields: [idCombo], references: [idProducto])
+
+  opciones ComboOpcion[]
+
+  @@index([idCombo])
+}
+
+// Lo que se puede elegir en una parte: un producto del catálogo y, si corresponde, su tamaño.
+// Con una sola opción, la parte viene incluida y no se elige.
+model ComboOpcion {
+  idOpcion       Int     @id @default(autoincrement())
+  // Se suma al precio del combo por cada unidad elegida.
+  recargo        Float   @default(0)
+  predeterminada Boolean @default(false)
+
+  idGrupo Int
+  grupo   ComboGrupo @relation(fields: [idGrupo], references: [idGrupo], onDelete: Cascade)
+
+  idProducto Int
+  producto   Producto @relation(fields: [idProducto], references: [idProducto])
+
+  // Restrict: borrar un tamaño en uso tiene que fallar, no dejar la opción sin tamaño.
+  idVariacion Int?
+  variacion   Variacion? @relation(fields: [idVariacion], references: [idVariacion], onDelete: Restrict)
+
+  @@index([idGrupo])
+  @@index([idProducto])
+}
+
+// Lo elegido en un pedido. No apunta a la opción: así el combo se puede editar sin cambiar
+// el historial. La cantidad es por cada combo (se multiplica por DetallePedido.cantidad).
+model DetallePedidoComponente {
+  idComponente    Int    @id @default(autoincrement())
+  nombreGrupo     String @db.VarChar(60)
+  cantidad        Int
+  // Recargo por unidad al momento de la venta.
+  recargoAplicado Float
+
+  idDetalle Int
+  detalle   DetallePedido @relation(fields: [idDetalle], references: [idDetalle])
+
+  idProducto Int
+  producto   Producto @relation(fields: [idProducto], references: [idProducto])
+
+  idVariacion Int?
+  variacion   Variacion? @relation(fields: [idVariacion], references: [idVariacion], onDelete: Restrict)
+
+  @@index([idDetalle])
+  @@index([idProducto])
 }
 
 model DetallePedidoExtra {

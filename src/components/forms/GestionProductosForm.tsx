@@ -3,9 +3,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import {
-  ChevronLeft, ChevronRight, Clock, Package, Pencil, Plus, Power, Search, Store, X,
+  ChevronLeft, ChevronRight, Clock, Package, Pencil, Plus, Power, Search, Store, UtensilsCrossed,
 } from '@/components/icons'
-import { IconoCategoria } from '@/components/icons/IconoCategoria'
+import { IconoCategoria, iconoDeCategoria } from '@/components/icons/IconoCategoria'
+import { CampoCombo } from '@/components/productos/CampoCombo'
+import { partesIniciales, partesParaGuardar, type FilaParte, type ProductoParaCombo } from '@/lib/combos/combos-formulario'
+import type { GrupoDefinido } from '@/lib/combos/combos-reglas'
 import { CampoVariaciones } from '@/components/productos/CampoVariaciones'
 import { HistorialPreciosProducto } from '@/components/productos/HistorialPreciosProducto'
 import { CrearCategoriaRapida } from '@/components/productos/CrearCategoriaRapida'
@@ -14,7 +17,11 @@ import { CrearExtraRapido } from '@/components/productos/CrearExtraRapido'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { Aviso } from '@/components/ui/Aviso'
 import { Desplegable } from '@/components/ui/Desplegable'
+import { claseBotonAcento, claseCampo } from '@/components/ui/estilos-formulario'
 import { ExportarImportar } from '@/components/ui/ExportarImportar'
+import { ListaCasillas } from '@/components/ui/ListaCasillas'
+import { Modal } from '@/components/ui/Modal'
+import { SeccionResumen } from '@/components/ui/SeccionResumen'
 import type { CategoriaCreada } from '@/lib/productos/categorias-api'
 import { extrasDisponiblesDeEjemplo } from '@/lib/productos/extras-api'
 import type { ExtraAsignado, ExtraDisponible } from '@/lib/productos/extras-tipos'
@@ -34,19 +41,23 @@ type Producto = {
   descripcion: string | null
   precio: number
   activo: boolean
+  disponibleEnSucursal?: boolean
   idCategoria: number
-  categoria: { nombre: string }
+  categoria: { nombre: string; activa: boolean }
   // URL pública de la foto (Supabase Storage); null si no tiene.
   imagenUrl?: string | null
   sucursales: {
     idSucursal: number
     disponible: boolean
+    pausadoLocal: boolean
     sucursal: { nombre: string }
   }[]
   // Opcional hasta que la API de productos devuelva los extras (ver extras-tipos.ts).
   extras?: ExtraAsignado[]
   // Las vigentes, de la más barata a la más cara.
   variaciones: VariacionGuardada[]
+  // Partes si es un combo.
+  gruposCombo?: GrupoDefinido[]
 }
 
 type Categoria = { idCategoria: number; nombre: string; nombresVariaciones: string[] }
@@ -56,6 +67,7 @@ type RespuestaListado = {
   categorias: Categoria[]
   sucursales: Sucursal[]
   extras?: ExtraDisponible[]
+  productosParaCombo?: ProductoParaCombo[]
   total: number
   pagina: number
   limite: number
@@ -66,6 +78,10 @@ const OPCIONES_ESTADO: { valor: FiltroEstado; texto: string }[] = [
   { valor: 'activos', texto: 'Solo activos' },
   { valor: 'inactivos', texto: 'Solo inactivos' },
 ]
+const OPCIONES_DISPONIBILIDAD: { valor: FiltroEstado; texto: string }[] = [
+  { valor: 'activos', texto: 'Disponibles' },
+  { valor: 'inactivos', texto: 'No disponibles' },
+]
 
 const formatoPrecio = new Intl.NumberFormat('es-AR', {
   style: 'currency',
@@ -73,13 +89,6 @@ const formatoPrecio = new Intl.NumberFormat('es-AR', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 })
-
-const claseCampo =
-  'w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent disabled:opacity-60'
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50'
-const claseBotonAcento =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted'
 
 function claseChip(activo: boolean) {
   return `cursor-pointer rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
@@ -108,13 +117,16 @@ const formularioVacio = {
   idSucursales: [] as string[],
   idExtras: [] as string[],
   variaciones: [] as FilaVariacion[],
+  combo: [] as FilaParte[],
 }
 
 export function GestionProductosForm({ rol }: { rol: RolNombre }) {
+  const puedeAdministrar = rol === 'admin'
   const [productos, setProductos] = useState<Producto[]>([])
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [sucursales, setSucursales] = useState<Sucursal[]>([])
   const [extras, setExtras] = useState<ExtraDisponible[]>([])
+  const [productosParaCombo, setProductosParaCombo] = useState<ProductoParaCombo[]>([])
   // Mientras la API no devuelva `extras`, se muestran los de ejemplo y no se envían:
   // hoy la validación de productos rechaza campos desconocidos.
   const [extrasDeEjemplo, setExtrasDeEjemplo] = useState(false)
@@ -153,6 +165,27 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   // Con variaciones elegidas, el precio sale de ellas y la carta muestra la principal.
   const principal = filaPrincipal(formulario.variaciones)
 
+  // Extras y sucursales van resumidos; se abre una sección por vez.
+  const [seccionAbierta, setSeccionAbierta] = useState<'extras' | 'sucursales' | null>(null)
+  const extrasElegidos = extrasDeCategoria.filter((extra) => formulario.idExtras.includes(String(extra.idExtra))).length
+  const resumenExtras = extrasDeCategoria.length === 0
+    ? 'Todavía no hay extras en esta categoría'
+    : extrasElegidos === 0
+      ? 'Ninguno'
+      : extrasElegidos === extrasDeCategoria.length
+        ? `Todos (${extrasElegidos})`
+        : `${extrasElegidos} de ${extrasDeCategoria.length}`
+  const sucursalesElegidas = sucursales.filter((otra) => formulario.idSucursales.includes(String(otra.idSucursal)))
+  const resumenSucursales = sucursalesElegidas.length === 0
+    ? 'Elegí al menos una sucursal'
+    : sucursales.length > 1 && sucursalesElegidas.length === sucursales.length
+      ? `Todas las sucursales (${sucursales.length})`
+      : sucursalesElegidas.map((otra) => otra.nombre).join(', ')
+
+  function alternarSeccion(seccion: 'extras' | 'sucursales') {
+    setSeccionAbierta((actual) => (actual === seccion ? null : seccion))
+  }
+
   useEffect(() => {
     let paginaActiva = true
 
@@ -171,6 +204,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           setProductos(datos.productos)
           setCategorias(datos.categorias)
           setSucursales(datos.sucursales)
+          setProductosParaCombo(datos.productosParaCombo ?? [])
           setExtras(datos.extras ?? extrasDisponiblesDeEjemplo())
           setExtrasDeEjemplo(datos.extras === undefined)
           setTotal(datos.total)
@@ -196,21 +230,6 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
       paginaActiva = false
     }
   }, [busquedaAplicada, filtroCategoria, filtroEstado, idSucursalFiltro, limite, pagina, recarga])
-
-  // El modal del formulario se cierra con Escape (salvo mientras guarda).
-  useEffect(() => {
-    if (!mostrarFormulario) return
-    function alPresionarTecla(evento: KeyboardEvent) {
-      if (evento.key !== 'Escape' || cargando) return
-      setFormulario(formularioVacio)
-      setIdEdicion(null)
-      setCreandoCategoria(false)
-      reiniciarFoto(null)
-      setMostrarFormulario(false)
-    }
-    window.addEventListener('keydown', alPresionarTecla)
-    return () => window.removeEventListener('keydown', alPresionarTecla)
-  }, [mostrarFormulario, cargando])
 
   function buscar(evento: FormEvent) {
     evento.preventDefault()
@@ -255,23 +274,10 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     setCreandoCategoria(false)
   }
 
-  // Elegir una categoría que ya existe cancela la creación de una nueva.
-  function elegirCategoriaExistente(idCategoria: string) {
-    setCreandoCategoria(false)
-    cambiarCategoria(idCategoria)
-  }
-
   // Creado desde el formulario (CrearExtraRapido): se suma a los de la categoría y queda tildado.
   function agregarExtraCreado(extra: ExtraDisponible) {
     setExtras((actuales) => [...actuales, extra])
-    cambiarSeleccion('idExtras', String(extra.idExtra), true)
-  }
-
-  function cambiarSeleccion(campo: 'idSucursales' | 'idExtras', id: string, seleccionado: boolean) {
-    setFormulario((actual) => ({
-      ...actual,
-      [campo]: seleccionado ? [...actual[campo], id] : actual[campo].filter((otro) => otro !== id),
-    }))
+    setFormulario((actual) => ({ ...actual, idExtras: [...actual.idExtras, String(extra.idExtra)] }))
   }
 
   function reiniciarFoto(actual: string | null) {
@@ -305,10 +311,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     setMostrarFormulario(false)
   }
 
-  // Un producto nuevo arranca disponible en la sucursal en la que se está trabajando.
+  // Un producto nuevo arranca disponible en la sucursal en la que se está trabajando y, si
+  // el listado está filtrado por una categoría, con esa categoría ya elegida.
   function abrirNuevoProducto() {
+    if (!puedeAdministrar) return
     const enSucursalActiva = sucursales.some((otra) => otra.idSucursal === sucursal?.idSucursal)
     setFormulario({ ...formularioVacio, idSucursales: enSucursalActiva && sucursal ? [String(sucursal.idSucursal)] : [] })
+    if (filtroCategoria !== null) cambiarCategoria(String(filtroCategoria))
+    setSeccionAbierta(null)
     setIdEdicion(null)
     setMensaje('')
     setError('')
@@ -318,6 +328,8 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   }
 
   function cargarParaEditar(producto: Producto) {
+    if (!puedeAdministrar) return
+    setSeccionAbierta(null)
     setIdEdicion(producto.idProducto)
     setFormulario({
       nombre: producto.nombre,
@@ -330,6 +342,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
         categorias.find((categoria) => categoria.idCategoria === producto.idCategoria)?.nombresVariaciones ?? [],
         producto,
       ),
+      combo: partesIniciales(producto.gruposCombo),
     })
     setMensaje('')
     setError('')
@@ -340,7 +353,13 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault()
+    if (!puedeAdministrar) return
+    if (!formulario.idCategoria) {
+      setError('Elegí una categoría para el producto.')
+      return
+    }
     if (formulario.idSucursales.length === 0) {
+      setSeccionAbierta('sucursales')
       setError('Elegí al menos una sucursal para el producto.')
       return
     }
@@ -368,6 +387,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             idSucursales: formulario.idSucursales.map(Number),
             ...(extrasDeEjemplo ? {} : { idExtras: formulario.idExtras.map(Number) }),
             variaciones: resultadoVariaciones.variaciones,
+            combo: partesParaGuardar(formulario.combo, productosParaCombo),
           }),
         },
       )
@@ -400,6 +420,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     }
   }
 
+  function estadoParaExportar(producto: Producto) {
+    if (puedeAdministrar) return producto.activo ? 'Activo' : 'Inactivo'
+    if (!producto.activo) return 'Inactivo global'
+    if (!producto.categoria.activa) return 'Categoría inactiva'
+    if (producto.sucursales[0]?.pausadoLocal) return 'Pausado en esta sucursal'
+    return producto.disponibleEnSucursal ? 'Disponible' : 'Combo sin opciones disponibles'
+  }
+
   // Todas las páginas con los filtros que están elegidos, no solo la que se ve.
   async function obtenerProductosParaExportar(): Promise<DatosExportables> {
     const filtros = { estado: filtroEstado, busqueda: busquedaAplicada, idCategoria: filtroCategoria, idSucursal: idSucursalFiltro }
@@ -414,7 +442,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
     return {
       filas: todos.map((p) => [
-        p.idProducto, p.nombre, p.descripcion ?? '', p.categoria.nombre, p.precio, p.activo ? 'Activo' : 'Inactivo',
+        p.idProducto, p.nombre, p.descripcion ?? '', p.categoria.nombre, p.precio, estadoParaExportar(p),
         p.sucursales.map((s) => s.sucursal.nombre).join(', '),
       ]),
       json: todos.map((p) => ({
@@ -424,12 +452,13 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
         precio: p.precio,
         activo: p.activo,
         categoria: p.categoria.nombre,
-        sucursales: p.sucursales.map((s) => ({ idSucursal: s.idSucursal, nombre: s.sucursal.nombre, disponible: s.disponible })),
+        sucursales: p.sucursales.map((s) => ({ idSucursal: s.idSucursal, nombre: s.sucursal.nombre, disponible: s.disponible, pausadoLocal: s.pausadoLocal })),
       })),
     }
   }
 
   async function cambiarEstado(producto: Producto) {
+    if (!puedeAdministrar) return
     setCargando(true)
     setMensaje('')
     setError('')
@@ -451,12 +480,36 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     }
   }
 
+  async function cambiarDisponibilidad(producto: Producto) {
+    const asignacion = producto.sucursales[0]
+    if (puedeAdministrar || !asignacion || !producto.activo || !producto.categoria.activa) return
+    setCargando(true)
+    setMensaje('')
+    setError('')
+    try {
+      const respuesta = await fetch(`/api/productos/gestion/${producto.idProducto}/disponibilidad`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disponible: asignacion.pausadoLocal }),
+      })
+      const datos = await respuesta.json() as RespuestaError & { mensaje?: string }
+      if (!respuesta.ok) throw new Error(datos.error || 'No se pudo cambiar la disponibilidad del producto.')
+      setMensaje(datos.mensaje ?? 'Disponibilidad actualizada en tu sucursal.')
+      setRecarga((actual) => actual + 1)
+    } catch (errorDesconocido) {
+      setError(errorDesconocido instanceof Error ? errorDesconocido.message : 'No se pudo cambiar la disponibilidad.')
+    } finally {
+      setCargando(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="page-title">Productos</h1>
-          <p className="mt-1 text-sm text-muted">Cargá y editá lo que se vende en tu menú.</p>
+          <p className="mt-1 text-sm text-muted">
+            {puedeAdministrar ? 'Cargá y editá lo que se vende en tu menú.' : 'Habilitá o pausá los productos de tu sucursal.'}
+          </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {/* Importar es solo del admin: un supervisor podría cargar datos masivos por error. */}
@@ -470,10 +523,12 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             puedeImportar={rol === 'admin'}
             onImportado={() => setRecarga((actual) => actual + 1)}
           />
-          <button type="button" className={claseBotonAcento} onClick={abrirNuevoProducto} disabled={cargando}>
-            <Plus className="size-4" />
-            Nuevo producto
-          </button>
+          {puedeAdministrar && (
+            <button type="button" className={claseBotonAcento} onClick={abrirNuevoProducto} disabled={cargando}>
+              <Plus className="size-4" />
+              Nuevo producto
+            </button>
+          )}
         </div>
       </header>
 
@@ -494,7 +549,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           </form>
           <div className="flex flex-wrap items-center gap-2">
             {/* Toggle y no desplegable: se va y vuelve seguido entre la sucursal y el catálogo completo. */}
-            {puedeElegir && sucursal && (
+            {puedeAdministrar && puedeElegir && sucursal && (
               <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-muted/60 p-1 text-sm">
                 {[
                   { todas: false, texto: sucursal.nombre, descripcion: `Solo ${sucursal.nombre}` },
@@ -523,7 +578,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
               <Desplegable
                 etiqueta="Estado"
                 icono={Power}
-                opciones={OPCIONES_ESTADO}
+                opciones={puedeAdministrar ? OPCIONES_ESTADO : OPCIONES_DISPONIBILIDAD}
                 valor={filtroEstado}
                 onElegir={cambiarFiltroEstado}
                 textoVacio="Seleccionar estado"
@@ -568,7 +623,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando productos...</p>
         )}
         {/* Local recién empezado: sin categorías no hay productos. Se lo guía, sin cara de error. */}
-        {!cargando && productos.length === 0 && !error && categorias.length === 0 && (
+        {!cargando && productos.length === 0 && !error && categorias.length === 0 && puedeAdministrar && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-10 text-center">
             <span className="grid size-12 place-items-center rounded-full bg-accent-soft">
               <Package className="size-6 text-accent" />
@@ -585,7 +640,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             </Link>
           </div>
         )}
-        {!cargando && productos.length === 0 && !error && categorias.length > 0 && (
+        {!cargando && productos.length === 0 && !error && (categorias.length > 0 || !puedeAdministrar) && (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">
             No hay productos que coincidan con los filtros.
           </p>
@@ -596,10 +651,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             // Igual que en la carta: el precio de la variación principal (si tiene).
             const nombresCategoria = categorias.find((categoria) => categoria.idCategoria === producto.idCategoria)?.nombresVariaciones ?? []
             const principalProducto = variacionPrincipal(producto.variaciones, nombresCategoria)
+            const pausadoLocal = producto.sucursales[0]?.pausadoLocal ?? false
+            const disponibleLocal = producto.disponibleEnSucursal ?? false
+            const puedeCambiarDisponibilidad = producto.activo && producto.categoria.activa
+            const sucursalesPausadas = producto.sucursales.filter((asignacion) => asignacion.pausadoLocal).length
             return (
               <article
                 key={producto.idProducto}
-                className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${producto.activo ? '' : 'opacity-60'}`}
+                className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${(puedeAdministrar ? producto.activo : disponibleLocal) ? '' : 'opacity-60'}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   {/* Solo se marca el que está inactivo: si todos dicen "Activo", la etiqueta no informa. */}
@@ -608,6 +667,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                       <span className="size-1.5 rounded-full bg-muted" />
                       Inactivo
                     </span>
+                  )}
+                  {!puedeAdministrar && producto.activo && (
+                    <span className={`text-xs ${disponibleLocal ? 'text-success' : 'text-muted'}`}>
+                      {!producto.categoria.activa ? 'Categoría inactiva' : pausadoLocal ? 'Pausado en esta sucursal' : disponibleLocal ? 'Disponible en esta sucursal' : 'Combo sin opciones disponibles'}
+                    </span>
+                  )}
+                  {puedeAdministrar && sucursalesPausadas > 0 && (
+                    <span className="text-xs text-muted">Pausado en {sucursalesPausadas} {sucursalesPausadas === 1 ? 'sucursal' : 'sucursales'}</span>
                   )}
                   <span className="rounded-full bg-bg px-2.5 py-1 text-xs text-muted">
                     {producto.categoria.nombre}
@@ -636,7 +703,9 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 <p className="flex items-start gap-2 text-xs text-muted">
                   <Store className="size-4 shrink-0" />
                   <span title={producto.sucursales.map((sucursal) => sucursal.sucursal.nombre).join(', ')}>
-                    {producto.sucursales.length === 0
+                    {!puedeAdministrar
+                      ? producto.sucursales[0]?.sucursal.nombre ?? 'Sin sucursal asignada'
+                      : producto.sucursales.length === 0
                       ? 'Sin sucursales disponibles'
                       : producto.sucursales.length >= sucursales.length
                         ? 'Todas las sucursales'
@@ -651,11 +720,16 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 )}
 
                 <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
-                  <p className="text-lg font-bold">
-                    {formatoPrecio.format(producto.precio + (principalProducto?.precioAdicional ?? 0))}
-                    {principalProducto && <span className="ml-1.5 text-sm font-normal text-muted">{principalProducto.nombre}</span>}
+                  {/* La variación va debajo del precio: al lado, un nombre largo sacaba los botones de la tarjeta. */}
+                  <p className="flex min-w-0 flex-col">
+                    <span className="text-lg font-bold whitespace-nowrap">
+                      {formatoPrecio.format(producto.precio + (principalProducto?.precioAdicional ?? 0))}
+                    </span>
+                    {principalProducto && (
+                      <span className="truncate text-xs text-muted" title={principalProducto.nombre}>{principalProducto.nombre}</span>
+                    )}
                   </p>
-                  <div className="flex gap-1">
+                  <div className="flex shrink-0 gap-1">
                     <button
                       type="button"
                       onClick={() => setProductoHistorial({ idProducto: producto.idProducto, nombre: producto.nombre })}
@@ -665,23 +739,29 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                     >
                       <Clock className="size-4" aria-hidden="true" />
                     </button>
+                    {puedeAdministrar && (
+                      <button
+                        type="button"
+                        onClick={() => cargarParaEditar(producto)}
+                        disabled={cargando}
+                        aria-label={`Editar ${producto.nombre}`}
+                        title="Editar"
+                        className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => cargarParaEditar(producto)}
-                      disabled={cargando}
-                      aria-label={`Editar ${producto.nombre}`}
-                      title="Editar"
-                      className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Pencil className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void cambiarEstado(producto)}
-                      disabled={cargando}
-                      aria-label={`${producto.activo ? 'Desactivar' : 'Activar'} ${producto.nombre}`}
-                      title={producto.activo ? 'Desactivar' : 'Activar'}
-                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${producto.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                      onClick={() => void (puedeAdministrar ? cambiarEstado(producto) : cambiarDisponibilidad(producto))}
+                      disabled={cargando || (!puedeAdministrar && !puedeCambiarDisponibilidad)}
+                      aria-label={puedeAdministrar
+                        ? `${producto.activo ? 'Desactivar' : 'Activar'} ${producto.nombre}`
+                        : `${pausadoLocal ? 'Quitar pausa de' : 'Pausar'} ${producto.nombre} en esta sucursal`}
+                      title={puedeAdministrar
+                        ? producto.activo ? 'Desactivar en todas las sucursales' : 'Activar producto'
+                        : !puedeCambiarDisponibilidad ? 'El producto o su categoría están inactivos' : pausadoLocal ? 'Quitar pausa en esta sucursal' : 'Pausar en esta sucursal'}
+                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${(puedeAdministrar ? producto.activo : !pausadoLocal) ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
                     >
                       <Power className="size-4" />
                     </button>
@@ -721,238 +801,194 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
       {productoHistorial && <HistorialPreciosProducto key={productoHistorial.idProducto} producto={productoHistorial} onCerrar={() => setProductoHistorial(null)} />}
 
-      {mostrarFormulario && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
-          <form
-            onSubmit={guardar}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="titulo-formulario-producto"
-            className="flex max-h-[calc(100dvh-2rem)] w-full max-w-xl flex-col rounded-3xl bg-surface shadow-xl"
-          >
-            {/* Título y botones fijos; solo el contenido del medio tiene scroll. */}
-            <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
-              <div>
-                <h2 id="titulo-formulario-producto" className="text-lg">
-                  {idEdicion === null ? 'Nuevo producto' : 'Editar producto'}
-                </h2>
-                <p className="text-sm text-muted">
-                  {idEdicion === null ? 'Cargá los datos del producto.' : `Producto #${idEdicion}`}
-                </p>
-              </div>
-              <button type="button" onClick={cerrarFormulario} disabled={cargando} aria-label="Cerrar"
-                className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-bg hover:text-text">
-                <X className="size-4" />
-              </button>
+      {puedeAdministrar && mostrarFormulario && (
+        <Modal
+          titulo={idEdicion === null ? 'Nuevo producto' : 'Editar producto'}
+          subtitulo={idEdicion === null ? 'Cargá los datos del producto.' : `Producto #${idEdicion}`}
+          onCerrar={cerrarFormulario}
+          onGuardar={guardar}
+          textoGuardar={idEdicion === null ? 'Crear producto' : 'Guardar cambios'}
+          ocupado={cargando}
+          guardarDeshabilitado={bloqueadoPorCategoria || sucursales.length === 0}
+          error={error}
+        >
+          {/* En el orden en que se piensa: la categoría define el precio (variaciones) y los
+              extras. Una vez elegida ocupa una sola línea. */}
+          <div className="flex flex-col gap-2">
+            <span className="text-sm">Categoría</span>
+            {categorias.length === 0 ? (
+              <CrearCategoriaRapida nombresExistentes={[]} onCreada={agregarCategoriaCreada} />
+            ) : creandoCategoria ? (
+              <CrearCategoriaRapida
+                nombresExistentes={categorias.map((categoria) => categoria.nombre)}
+                onCreada={agregarCategoriaCreada}
+                onCancelar={() => setCreandoCategoria(false)}
+              />
+            ) : (
+              <>
+                <Desplegable
+                  etiqueta="Categoría"
+                  icono={UtensilsCrossed}
+                  opciones={categorias.map((categoria) => ({
+                    valor: String(categoria.idCategoria),
+                    texto: categoria.nombre,
+                    icono: iconoDeCategoria(categoria.nombre),
+                  }))}
+                  valor={formulario.idCategoria || null}
+                  onElegir={cambiarCategoria}
+                  textoVacio="Elegí una categoría"
+                  deshabilitado={cargando}
+                  accion={{ texto: 'Nueva categoría', onElegir: () => setCreandoCategoria(true) }}
+                />
+                {/* Se avisa antes: al cambiarla se pierde lo elegido de la categoría anterior. */}
+                {idEdicion !== null && (
+                  <p className="text-xs text-muted">Si la cambiás, se reemplazan los extras y las variaciones.</p>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Mientras se crea una categoría el resto se ve pero no se puede tocar: todavía no
+              hay categoría elegida, y sus variaciones y extras aparecen recién al crearla. */}
+          <div inert={bloqueadoPorCategoria} aria-hidden={bloqueadoPorCategoria}
+            className={`flex flex-col gap-5 transition-opacity motion-reduce:transition-none ${bloqueadoPorCategoria ? 'opacity-40 select-none' : ''}`}>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="nombre" className="text-sm">Nombre</label>
+              <input id="nombre" value={formulario.nombre} className={claseCampo}
+                onChange={(evento) => cambiarCampo('nombre', evento.target.value)} disabled={cargando} required />
             </div>
 
-            {/* En el orden en que se piensa: la categoría define el precio (variaciones) y los extras. */}
-            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6">
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-sm">Categoría</legend>
-                {categorias.length === 0 ? (
-                  <CrearCategoriaRapida
-                    nombresExistentes={[]}
-                    onCreada={agregarCategoriaCreada}
-                    abierta
-                    onAbrir={() => {}}
-                    onCerrar={() => {}}
-                    sinCategorias
-                    deshabilitado={cargando}
-                  />
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {categorias.map((categoria) => (
-                      <label
-                        key={categoria.idCategoria}
-                        className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-border px-4 py-2 text-sm text-muted transition-colors hover:text-text has-checked:border-accent has-checked:bg-accent-soft has-checked:text-text has-focus-visible:outline-2 has-focus-visible:outline-accent"
-                      >
-                        <input
-                          type="radio"
-                          name="categoria-producto"
-                          className="sr-only"
-                          checked={!creandoCategoria && formulario.idCategoria === String(categoria.idCategoria)}
-                          onChange={() => elegirCategoriaExistente(String(categoria.idCategoria))}
-                          disabled={cargando}
-                          required
-                        />
-                        <IconoCategoria categoria={categoria.nombre} className="size-4 text-accent" />
-                        {categoria.nombre}
-                      </label>
-                    ))}
-                    <CrearCategoriaRapida
-                      nombresExistentes={categorias.map((categoria) => categoria.nombre)}
-                      onCreada={agregarCategoriaCreada}
-                      abierta={creandoCategoria}
-                      onAbrir={() => setCreandoCategoria(true)}
-                      onCerrar={() => setCreandoCategoria(false)}
-                      sinCategorias={false}
-                      deshabilitado={cargando}
-                    />
+            {!categoriaElegida || creandoCategoria ? (
+              <p className="rounded-2xl bg-bg px-4 py-3 text-sm text-muted">
+                {creandoCategoria
+                  ? 'Al crear la categoría vas a cargar acá el precio.'
+                  : 'Elegí una categoría para cargar el precio.'}
+              </p>
+            ) : (
+              // El bloque gris aparece solo cuando hay variaciones que agrupar.
+              <div className={`flex flex-col gap-2 ${formulario.variaciones.length > 0 ? 'rounded-2xl bg-bg p-4' : ''}`}>
+                <div className="flex items-baseline justify-between gap-3">
+                  {principal ? (
+                    <span className="text-sm">Precio</span>
+                  ) : (
+                    <label htmlFor="precio" className="text-sm">Precio</label>
+                  )}
+                  {principal && (
+                    <p className="text-xs text-muted">
+                      En la carta:{' '}
+                      <span className="text-text">
+                        {principal.nombre}
+                        {Number(principal.precio) > 0 && ` · ${formatoPrecio.format(Number(principal.precio))}`}
+                      </span>
+                    </p>
+                  )}
+                </div>
+                {!principal && (
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">$</span>
+                    <input id="precio" type="number" inputMode="decimal" min="0.01" step="0.01"
+                      value={formulario.precio} className={`${claseCampo} pl-8`}
+                      onChange={(evento) => cambiarCampo('precio', evento.target.value)} disabled={cargando} required />
                   </div>
                 )}
-              </fieldset>
-
-              {/* Mientras se crea una categoría el resto se ve pero no se puede tocar: todavía no
-                  hay categoría elegida, y sus variaciones y extras aparecen recién al crearla. */}
-              <div inert={bloqueadoPorCategoria} aria-hidden={bloqueadoPorCategoria}
-                className={`flex flex-col gap-6 transition-opacity motion-reduce:transition-none ${bloqueadoPorCategoria ? 'opacity-40 select-none' : ''}`}>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="nombre" className="text-sm">Nombre</label>
-                <input id="nombre" value={formulario.nombre} className={claseCampo}
-                  onChange={(evento) => cambiarCampo('nombre', evento.target.value)} disabled={cargando} required />
+                <CampoVariaciones
+                  filas={formulario.variaciones}
+                  onCambiar={(variaciones) => setFormulario((actual) => ({ ...actual, variaciones }))}
+                  nombreCategoria={categoriaElegida.nombre}
+                  deshabilitado={cargando}
+                />
               </div>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="descripcion" className="text-sm">
-                  Descripción <span className="text-muted">(opcional)</span>
-                </label>
-                <input id="descripcion" value={formulario.descripcion} className={claseCampo}
-                  onChange={(evento) => cambiarCampo('descripcion', evento.target.value)} disabled={cargando} />
-              </div>
+            )}
 
-              <CampoFotoProducto
-                urlActual={fotoActual}
-                archivo={fotoNueva}
-                quitar={quitarFoto}
-                categoria={categoriaElegida?.nombre ?? ''}
-                onElegir={elegirFoto}
-                onQuitar={quitarFotoElegida}
-                error={errorFoto}
+            {categoriaElegida && !creandoCategoria && (
+              <CampoCombo
+                partes={formulario.combo}
+                productos={productosParaCombo.filter((producto) => producto.idProducto !== idEdicion)}
+                onCambiar={(combo) => setFormulario((actual) => ({ ...actual, combo }))}
                 deshabilitado={cargando}
               />
+            )}
 
-              {!categoriaElegida || creandoCategoria ? (
-                <p className="rounded-2xl bg-bg p-4 text-center text-sm text-muted">
-                  {creandoCategoria
-                    ? 'Al crear la categoría vas a cargar acá el precio, las variaciones y los extras.'
-                    : 'Elegí una categoría para cargar el precio, las variaciones y los extras.'}
-                </p>
-              ) : (
-                <>
-                  {/* El precio, destacado: único o por variación. */}
-                  <section aria-labelledby="titulo-precio" className="flex flex-col gap-3 rounded-2xl bg-bg p-4">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <h3 id="titulo-precio" className="font-semibold">Precio</h3>
-                      {principal && (
-                        <p className="text-xs text-muted">
-                          En la carta:{' '}
-                          <span className="text-text">
-                            {principal.nombre}
-                            {Number(principal.precio) > 0 && ` · ${formatoPrecio.format(Number(principal.precio))}`}
-                          </span>
-                        </p>
-                      )}
-                    </div>
-                    {!principal && (
-                      <div className="relative">
-                        <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">$</span>
-                        <input id="precio" type="number" inputMode="decimal" min="0.01" step="0.01"
-                          value={formulario.precio} aria-label="Precio" placeholder="Precio del producto"
-                          className={`${claseCampo} bg-surface pl-8 text-base`}
-                          onChange={(evento) => cambiarCampo('precio', evento.target.value)} disabled={cargando} required />
-                      </div>
-                    )}
-                    <CampoVariaciones
-                      filas={formulario.variaciones}
-                      onCambiar={(variaciones) => setFormulario((actual) => ({ ...actual, variaciones }))}
-                      nombreCategoria={categoriaElegida.nombre}
-                      deshabilitado={cargando}
-                    />
-                  </section>
-
-                  <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-2 text-sm">
-                      Extras que admite <span className="text-muted">(opcional)</span>
-                    </legend>
-                    {extrasDeEjemplo && extrasDeCategoria.length > 0 && (
-                      <Aviso tipo="info" titulo="Datos de ejemplo" className="mb-2">
-                        Los extras todavía no están conectados con la base: lo que elijas acá no se guarda.
-                      </Aviso>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {extrasDeCategoria.map((extra) => {
-                        const idExtra = String(extra.idExtra)
-                        return (
-                          <label
-                            key={extra.idExtra}
-                            className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-border px-4 py-2 text-sm text-muted transition-colors hover:text-text has-checked:border-accent has-checked:bg-accent-soft has-checked:text-text"
-                          >
-                            <input
-                              type="checkbox"
-                              className="sr-only"
-                              checked={formulario.idExtras.includes(idExtra)}
-                              onChange={(evento) => cambiarSeleccion('idExtras', idExtra, evento.target.checked)}
-                              disabled={cargando}
-                            />
-                            {extra.nombre}
-                            <span className="tabular-nums">
-                              {extra.precioAdicional > 0 ? `+${formatoPrecio.format(extra.precioAdicional)}` : 'Sin cargo'}
-                            </span>
-                          </label>
-                        )
-                      })}
-                      {/* Con datos de ejemplo no se crea: no se guardaría. */}
-                      {!extrasDeEjemplo && (
-                        <CrearExtraRapido
-                          idCategoria={categoriaElegida.idCategoria}
-                          nombreCategoria={categoriaElegida.nombre}
-                          onCreado={agregarExtraCreado}
-                          deshabilitado={cargando}
-                        />
-                      )}
-                    </div>
-                  </fieldset>
-
-                  <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-2 text-sm">Disponible en</legend>
-                    <div className="flex flex-wrap gap-2">
-                      {sucursales.map((sucursal) => {
-                        const idSucursal = String(sucursal.idSucursal)
-                        return (
-                          <label
-                            key={sucursal.idSucursal}
-                            className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-border px-4 py-2 text-sm text-muted transition-colors hover:text-text has-checked:border-accent has-checked:bg-accent-soft has-checked:text-text"
-                          >
-                            <input
-                              type="checkbox"
-                              className="sr-only"
-                              checked={formulario.idSucursales.includes(idSucursal)}
-                              onChange={(evento) => cambiarSeleccion('idSucursales', idSucursal, evento.target.checked)}
-                              disabled={cargando}
-                            />
-                            <Store className="size-4" />
-                            {sucursal.nombre}
-                          </label>
-                        )
-                      })}
-                    </div>
-                    {sucursales.length === 0 && (
-                      <p className="text-xs text-danger">No hay sucursales activas disponibles.</p>
-                    )}
-                  </fieldset>
-                </>
-              )}
-              </div>
-
-              {error && (
-                <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</p>
-              )}
+            <div className="flex flex-col gap-2">
+              <label htmlFor="descripcion" className="text-sm">
+                Descripción <span className="text-muted">(opcional)</span>
+              </label>
+              <input id="descripcion" value={formulario.descripcion} className={claseCampo}
+                onChange={(evento) => cambiarCampo('descripcion', evento.target.value)} disabled={cargando} />
             </div>
 
-            <div className="grid grid-cols-[auto_1fr] gap-2 border-t border-border px-6 py-4">
-              <button type="button" onClick={cerrarFormulario} disabled={cargando}
-                className={`${claseBotonSecundario} px-5 py-3`}>
-                Cancelar
-              </button>
-              <button type="submit" disabled={cargando || bloqueadoPorCategoria || sucursales.length === 0}
-                className={`${claseBotonAcento} py-3`}>
-                {cargando ? 'Guardando...' : idEdicion === null ? 'Crear producto' : 'Guardar cambios'}
-              </button>
-            </div>
-          </form>
-        </div>
+            <CampoFotoProducto
+              urlActual={fotoActual}
+              archivo={fotoNueva}
+              quitar={quitarFoto}
+              categoria={categoriaElegida?.nombre ?? ''}
+              onElegir={elegirFoto}
+              onQuitar={quitarFotoElegida}
+              error={errorFoto}
+              deshabilitado={cargando}
+            />
+
+            {/* Vienen con un valor por defecto: se muestran resumidos y se abren para cambiarlos. */}
+            {categoriaElegida && !creandoCategoria && (
+              <SeccionResumen
+                titulo="Extras"
+                resumen={resumenExtras}
+                abierta={seccionAbierta === 'extras'}
+                onAlternar={() => alternarSeccion('extras')}
+              >
+                {extrasDeEjemplo && extrasDeCategoria.length > 0 && (
+                  <Aviso tipo="info" titulo="Datos de ejemplo">
+                    Los extras todavía no están conectados con la base: lo que elijas acá no se guarda.
+                  </Aviso>
+                )}
+                {extrasDeCategoria.length > 0 && (
+                  <ListaCasillas
+                    etiqueta="Extras que admite"
+                    opciones={extrasDeCategoria.map((extra) => ({
+                      id: String(extra.idExtra),
+                      nombre: extra.nombre,
+                      detalle: extra.precioAdicional > 0 ? `+${formatoPrecio.format(extra.precioAdicional)}` : 'Sin cargo',
+                    }))}
+                    elegidas={formulario.idExtras}
+                    onCambiar={(idExtras) => setFormulario((actual) => ({ ...actual, idExtras }))}
+                    deshabilitado={cargando}
+                  />
+                )}
+                {/* Con datos de ejemplo no se crea: no se guardaría. */}
+                {!extrasDeEjemplo && (
+                  <CrearExtraRapido
+                    key={categoriaElegida.idCategoria}
+                    idCategoria={categoriaElegida.idCategoria}
+                    nombreCategoria={categoriaElegida.nombre}
+                    onCreado={agregarExtraCreado}
+                    deshabilitado={cargando}
+                  />
+                )}
+              </SeccionResumen>
+            )}
+
+            {sucursales.length === 0 ? (
+              <p className="text-sm text-danger">No hay sucursales activas disponibles.</p>
+            ) : (
+              <SeccionResumen
+                titulo="Disponible en"
+                resumen={resumenSucursales}
+                invalido={formulario.idSucursales.length === 0}
+                abierta={seccionAbierta === 'sucursales'}
+                onAlternar={() => alternarSeccion('sucursales')}
+              >
+                <ListaCasillas
+                  etiqueta="Sucursales donde está disponible"
+                  opciones={sucursales.map((otra) => ({ id: String(otra.idSucursal), nombre: otra.nombre }))}
+                  elegidas={formulario.idSucursales}
+                  onCambiar={(idSucursales) => setFormulario((actual) => ({ ...actual, idSucursales }))}
+                  deshabilitado={cargando}
+                />
+              </SeccionResumen>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   )
 }
-

@@ -1,12 +1,14 @@
 'use client'
 
 // Crear un extra de la categoría elegida sin salir del formulario de producto. Cerrado es
-// un chip "Nuevo extra" al lado de los demás; abierto pide nombre y precio. El extra queda
-// guardado en la categoría (aparece en sus próximos productos) y tildado en este. Editarlo
-// o desactivarlo sigue en Productos → Extras. Va dentro de un <form>: Enter crea el extra.
+// la acción "Nuevo extra"; abierto pide nombre y precio. El extra queda guardado en la
+// categoría (aparece en sus próximos productos) y tildado en este. Editarlo o
+// desactivarlo sigue en Productos → Extras. Va dentro de un <form>: Enter crea el extra.
 
 import { useState, type KeyboardEvent } from 'react'
 import { Plus } from '@/components/icons'
+import { claseBotonCrear, claseBotonTexto, claseCampoCompacto } from '@/components/ui/estilos-formulario'
+import { PanelCreacionRapida } from '@/components/ui/PanelCreacionRapida'
 import { crearExtra } from '@/lib/productos/extras-api'
 import type { ExtraDisponible } from '@/lib/productos/extras-tipos'
 
@@ -59,8 +61,7 @@ export function CrearExtraRapido({ idCategoria, nombreCategoria, onCreado, desha
 
   if (!abierto) {
     return (
-      <button type="button" onClick={() => setAbierto(true)} disabled={deshabilitado}
-        className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-dashed border-border px-4 py-2 text-sm text-muted transition-colors hover:border-accent hover:text-text focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+      <button type="button" onClick={() => setAbierto(true)} disabled={deshabilitado} className={claseBotonTexto}>
         <Plus className="size-4" />
         Nuevo extra
       </button>
@@ -68,7 +69,13 @@ export function CrearExtraRapido({ idCategoria, nombreCategoria, onCreado, desha
   }
 
   return (
-    <div className="flex w-full flex-col gap-3 rounded-2xl bg-bg p-4 text-sm">
+    <PanelCreacionRapida
+      titulo="Nuevo extra"
+      nota={`Queda disponible para todos los productos de ${nombreCategoria}. Precio vacío = sin cargo.`}
+      onCancelar={cerrar}
+      ocupado={creando}
+      error={error}
+    >
       <div className="flex flex-wrap gap-2">
         <input
           value={nombre}
@@ -79,7 +86,7 @@ export function CrearExtraRapido({ idCategoria, nombreCategoria, onCreado, desha
           maxLength={80}
           autoFocus
           disabled={creando}
-          className="min-w-0 flex-1 basis-40 rounded-full border border-border bg-surface px-4 py-2 outline-none focus:ring-2 focus:ring-accent"
+          className={`${claseCampoCompacto} min-w-0 flex-1 basis-40`}
         />
         <div className="relative w-32">
           <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted">+$</span>
@@ -94,22 +101,13 @@ export function CrearExtraRapido({ idCategoria, nombreCategoria, onCreado, desha
             placeholder="0"
             aria-label="Precio adicional del extra (vacío = sin cargo)"
             disabled={creando}
-            className="w-full rounded-full border border-border bg-surface py-2 pr-3 pl-9 outline-none focus:ring-2 focus:ring-accent"
+            className={`${claseCampoCompacto} w-full pl-9!`}
           />
         </div>
-        <button type="button" onClick={() => void crear()} disabled={!valido || creando}
-          className="shrink-0 cursor-pointer rounded-full bg-brand px-4 py-2 font-medium text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted">
+        <button type="button" onClick={() => void crear()} disabled={!valido || creando} className={claseBotonCrear}>
           {creando ? 'Creando…' : 'Crear'}
         </button>
       </div>
-      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-muted">Queda para todos los productos de {nombreCategoria}. Sin precio = sin cargo.</p>
-        <button type="button" onClick={cerrar} disabled={creando}
-          className="shrink-0 cursor-pointer text-xs font-medium text-muted underline underline-offset-2 hover:text-text">
-          Cancelar
-        </button>
-      </div>
-    </div>
+    </PanelCreacionRapida>
   )
 }

@@ -41,17 +41,21 @@ export function CampoFotoProducto({
         Foto <span className="text-muted">(opcional)</span>
       </span>
       <div className="flex items-center gap-4">
-        <div className="size-20 shrink-0 overflow-hidden rounded-2xl bg-bg">
+        {/* La miniatura también abre el selector: es el objetivo más grande del campo.
+            Fuera del orden de tabulación porque el botón de al lado hace lo mismo. */}
+        <button type="button" onClick={() => input.current?.click()} disabled={deshabilitado}
+          tabIndex={-1} aria-hidden="true"
+          className="size-20 shrink-0 cursor-pointer overflow-hidden rounded-2xl bg-bg transition-opacity hover:opacity-80 disabled:cursor-not-allowed">
           {visible ? (
             // URL del bucket o vista previa local: no pasan por next/image.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={visible} alt="Foto del producto" className="size-full object-contain p-1" />
+            <img src={visible} alt="" className="size-full object-contain p-1" />
           ) : (
-            <div className="flex size-full items-center justify-center text-muted/50" aria-hidden="true">
+            <span className="flex size-full items-center justify-center text-muted/50">
               <IconoCategoria categoria={categoria} className="size-8" strokeWidth={1.25} />
-            </div>
+            </span>
           )}
-        </div>
+        </button>
         <div className="flex flex-col gap-2">
           <input
             ref={input} type="file" accept={TIPOS_IMAGEN.join(',')} className="sr-only" tabIndex={-1}
@@ -76,8 +80,7 @@ export function CampoFotoProducto({
               </button>
             )}
           </div>
-          <p className="text-xs text-muted">{TEXTO_FORMATOS_IMAGEN}. Se guarda al guardar el producto.</p>
-          <p className="text-xs text-muted">Se ve mejor en PNG o WebP con fondo transparente.</p>
+          <p className="text-xs text-muted">{TEXTO_FORMATOS_IMAGEN}</p>
           {error && <p role="alert" className="text-xs text-danger">{error}</p>}
         </div>
       </div>

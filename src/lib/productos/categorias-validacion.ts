@@ -7,6 +7,8 @@ export type DatosCategoria = {
   activa?: boolean
   // Nombres sugeridos para las variaciones de sus productos (ej: Chica, Mediana, Grande).
   nombresVariaciones?: string[]
+  // Si sus productos admiten una aclaración propia. Solo lo define el administrador.
+  permiteAclaraciones?: boolean
 }
 
 export function validarCategoria(cuerpo: unknown, parcial: boolean): DatosCategoria {
@@ -15,7 +17,7 @@ export function validarCategoria(cuerpo: unknown, parcial: boolean): DatosCatego
   }
 
   const datos = cuerpo as Record<string, unknown>
-  const permitidos = ['nombre', 'descripcion', 'orden', 'nombresVariaciones', ...(parcial ? ['activa'] : [])]
+  const permitidos = ['nombre', 'descripcion', 'orden', 'nombresVariaciones', 'permiteAclaraciones', ...(parcial ? ['activa'] : [])]
   if (Object.keys(datos).length === 0 || Object.keys(datos).some((campo) => !permitidos.includes(campo))) {
     throw new ErrorProducto(400, 'Enviá al menos un campo válido de la categoría.')
   }
@@ -48,6 +50,13 @@ export function validarCategoria(cuerpo: unknown, parcial: boolean): DatosCatego
       throw new ErrorProducto(400, 'Activa debe ser true o false.')
     }
     salida.activa = datos.activa
+  }
+
+  if ('permiteAclaraciones' in datos) {
+    if (typeof datos.permiteAclaraciones !== 'boolean') {
+      throw new ErrorProducto(400, 'Permite aclaraciones debe ser true o false.')
+    }
+    salida.permiteAclaraciones = datos.permiteAclaraciones
   }
 
   if ('nombresVariaciones' in datos) {

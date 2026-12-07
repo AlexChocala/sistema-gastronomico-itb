@@ -3,6 +3,9 @@
 
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
+import { productoVendibleEn } from '@/lib/productos/disponibilidad-productos'
+import { comboDisponible, gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
+import type { GrupoCombo } from '@/lib/combos/combos-reglas'
 import { ordenarVariaciones } from '@/lib/productos/variacion-principal'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
 import { coberturaConfigurada } from './radio-delivery'
@@ -93,6 +96,10 @@ export type ProductoMenu = {
   variaciones: VariacionMenu[]
   // Solo los extras activos asociados al producto, por nombre.
   extras: ExtraMenu[]
+  // Lo define la categoría: si se puede escribir una aclaración para este producto.
+  permiteAclaraciones: boolean
+  // Partes del combo con lo que hoy se puede elegir; vacío o ausente si no es un combo.
+  combo?: GrupoCombo[]
 }
 
 export type CategoriaMenu = {
@@ -106,10 +113,7 @@ export type CategoriaMenu = {
 // productos no se incluyen. No revisa que la sucursal esté activa: se llama con el id que
 // devolvió obtenerSucursalPublica.
 export async function obtenerMenuSucursal(idSucursal: number): Promise<CategoriaMenu[]> {
-  const productoVisible = {
-    activo: true,
-    sucursales: { some: { idSucursal, disponible: true } },
-  } satisfies Prisma.ProductoWhereInput
+  const productoVisible = productoVendibleEn(idSucursal)
 
   const categorias = await prisma.categoria.findMany({
     where: { activa: true, productos: { some: productoVisible } },
@@ -118,6 +122,7 @@ export async function obtenerMenuSucursal(idSucursal: number): Promise<Categoria
       idCategoria: true,
       nombre: true,
       nombresVariaciones: true,
+      permiteAclaraciones: true,
       productos: {
         where: productoVisible,
         orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
@@ -133,17 +138,24 @@ export async function obtenerMenuSucursal(idSucursal: number): Promise<Categoria
             orderBy: { extra: { nombre: 'asc' } },
             select: { extra: { select: { idExtra: true, nombre: true, precioAdicional: true } } },
           },
+          gruposCombo: gruposComboDe(idSucursal),
         },
       },
     },
   })
-  return categorias.map(({ nombresVariaciones, ...categoria }) => ({
+  return categorias.map(({ nombresVariaciones, permiteAclaraciones, ...categoria }) => ({
     ...categoria,
-    productos: categoria.productos.map(({ extras, variaciones, imagenPath, ...producto }) => ({
+    productos: categoria.productos.map(({ extras, variaciones, imagenPath, gruposCombo, ...producto }) => ({
       ...producto,
+      permiteAclaraciones,
       imagenUrl: urlImagenPublica(imagenPath),
       variaciones: ordenarVariaciones(variaciones, nombresVariaciones),
       extras: extras.map(({ extra }) => extra),
-    })),
-  }))
+      combo: gruposVigentes(gruposCombo),
+    }))
+      // Un combo con una parte sin opciones en esta sucursal no se ofrece.
+      .filter((producto) => comboDisponible(producto.combo))
+      // Primero los combos; el orden entre ellos y entre los demás se mantiene.
+      .sort((a, b) => Number(b.combo.length > 0) - Number(a.combo.length > 0)),
+  })).filter((categoria) => categoria.productos.length > 0)
 }

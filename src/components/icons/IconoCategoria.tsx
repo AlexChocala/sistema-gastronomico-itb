@@ -16,6 +16,11 @@ const iconoPorCategoria: Record<string, LucideIcon> = {
   Postres: IceCreamCone,
 }
 
+// Para donde se pide el componente y no el elemento (ej. opciones de un Desplegable).
+export function iconoDeCategoria(categoria: string): LucideIcon {
+  return iconoPorCategoria[categoria] ?? UtensilsCrossed
+}
+
 export function IconoCategoria({ categoria, ...props }: LucideProps & { categoria: string }) {
   const Icono = iconoPorCategoria[categoria] ?? UtensilsCrossed
   return <Icono {...props} />

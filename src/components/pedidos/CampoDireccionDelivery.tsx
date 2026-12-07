@@ -17,7 +17,9 @@ const claseCampo =
 
 type OpcionDireccion = OpcionSugerida & { direccion: string; ubicacion?: string }
 
-export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, onCambiar, onElegir }: {
+export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, confirmada = false, onCambiar, onElegir }: {
+  // La dirección ya se validó: la ayuda para escribirla deja de hacer falta.
+  confirmada?: boolean
   id: string
   // Con slug consulta el menú público; sin slug, con la sesión de Caja.
   slug?: string
@@ -118,7 +120,7 @@ export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, onCa
         />
         {error
           ? <span className="text-sm text-danger">{error}</span>
-          : zona && <span className="text-xs text-muted">Escribí calle y número y elegí tu dirección de la lista.</span>}
+          : zona && !confirmada && <span className="text-xs text-muted">Escribí calle y número y elegí tu dirección de la lista.</span>}
       </div>
     </div>
   )

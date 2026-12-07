@@ -11,10 +11,10 @@ import { CampoDireccionDelivery } from '@/components/pedidos/CampoDireccionDeliv
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Banknote, Bike, Info, Landmark, ShoppingBag } from '@/components/icons'
+import { Banknote, Bike, ChevronDown, Info, Landmark, Plus, ShoppingBag } from '@/components/icons'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { detalleLinea, useCarrito, useHidratado, type ItemCarrito, type ProductoCarrito } from '@/lib/pedidos/carrito'
+import { useCarrito, useHidratado, type ItemCarrito, type ProductoCarrito } from '@/lib/pedidos/carrito'
 import {
   DIGITOS_TELEFONO, ErrorPedido, MAX_DIRECCION, MAX_NOMBRE_CLIENTE, MAX_REFERENCIAS, MENSAJE_DIRECCION,
   MENSAJE_ELEGIR_DIRECCION, MENSAJE_NOMBRE, MENSAJE_REFERENCIAS, MENSAJE_TELEFONO, MIN_DIRECCION,
@@ -74,6 +74,7 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
   )
   const [direccion, setDireccion] = useState('')
   const [referencias, setReferencias] = useState('')
+  const [conIndicaciones, setConIndicaciones] = useState(false)
   const cotizador = useCotizacionDelivery(direccion, slug)
   const recargoDelivery = tipoEntrega === 'delivery' ? cotizador.cotizacion?.recargoDelivery ?? null : 0
   const totalConEnvio = Math.round((carrito.total + (recargoDelivery ?? 0)) * 100) / 100
@@ -181,9 +182,11 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
       // La aclaración para la cocina se escribe en el carrito; vacía no se manda.
       ...(carrito.aclaracion.trim() ? { aclaracion: carrito.aclaracion.trim() } : {}),
       // Una línea por combinación; sin variación no se manda idVariacion.
-      items: carrito.items.map(({ idProducto, cantidad, idVariacion, extras }) => ({
+      items: carrito.items.map(({ idProducto, cantidad, idVariacion, extras, aclaracion, combo }) => ({
         idProducto,
         cantidad,
+        ...(combo ? { combo } : {}),
+        ...(aclaracion ? { aclaracion } : {}),
         ...(idVariacion !== null ? { idVariacion } : {}),
         ...(extras.length > 0 ? { extras: extras.map((extra) => extra.idExtra) } : {}),
       })),
@@ -330,17 +333,30 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
                 valor={direccion}
                 error={errores.direccion}
                 maxLength={MAX_DIRECCION}
+                confirmada={cotizador.cotizacion !== null}
                 onCambiar={(texto) => { setDireccion(texto); limpiarError('direccion') }}
                 onElegir={(elegida, ubicacion) => void cotizador.calcular(elegida, ubicacion)}
               />
               <CotizadorDelivery cotizador={cotizador} disabled={enviando || !direccion.trim()} />
-              <div className="flex flex-col gap-1">
+              {/* Es opcional: arranca cerrado para no alargar el delivery. */}
+              {!conIndicaciones && !referencias && !errores.referencias ? (
+                <button
+                  type="button"
+                  onClick={() => setConIndicaciones(true)}
+                  className="flex min-h-12 cursor-pointer items-center gap-3 text-left text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <Plus className="size-5 shrink-0" aria-hidden="true" />
+                  Agregar indicaciones para el repartidor
+                </button>
+              ) : <div className="flex flex-col gap-1">
                 <label htmlFor="checkout-referencias" className="text-sm font-medium text-text">
                   Indicaciones para el repartidor (opcional)
                 </label>
                 <textarea
                   id="checkout-referencias"
                   data-campo="referencias"
+                  autoFocus={conIndicaciones}
+                  onFocus={() => setConIndicaciones(true)}
                   rows={2}
                   placeholder="Ej: casa de 2 pisos, puerta blanca y ventanas verdes"
                   maxLength={MAX_REFERENCIAS}
@@ -353,7 +369,7 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
                 {errores.referencias && (
                   <span id="checkout-referencias-error" className="text-sm text-danger">{errores.referencias}</span>
                 )}
-              </div>
+              </div>}
             </div>
           )}
         </Seccion>
@@ -395,10 +411,11 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
               PedidoConfirmado, desde la respuesta del POST): así nadie paga un pedido que
               después falla al confirmarse. */}
           {metodoPago === 'transferencia' && aceptaTransferencia && (
-            <div className="flex gap-3 rounded-2xl bg-accent-soft p-4 text-sm font-normal">
-              <Info className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
-              <p>Al confirmar tu pedido te mostramos los datos para hacer la transferencia.</p>
-            </div>
+            // Es una ayuda, no una advertencia: sin caja ni color.
+            <p className="flex items-start gap-2 text-sm font-normal text-muted">
+              <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              Después de confirmar te mostramos los datos para transferir.
+            </p>
           )}
         </Seccion>
 
@@ -410,8 +427,11 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
 
         {/* Se puede tocar aunque falte calcular el envío: así la validación marca en rojo el campo que falta. */}
         <Button type="submit" variant="acento" tamano="grande" disabled={enviando} className="shadow-lg">
-          {enviando ? 'Enviando tu pedido…' : recargoDelivery === null ? 'Calculá el envío para confirmar' : `Confirmar pedido · ${formatearPrecio(totalConEnvio)}`}
+          {enviando ? 'Enviando tu pedido…' : recargoDelivery === null ? 'Confirmar pedido' : `Confirmar pedido · ${formatearPrecio(totalConEnvio)}`}
         </Button>
+        {recargoDelivery === null && (
+          <p className="-mt-3 text-center text-sm font-normal text-muted">Elegí tu dirección para saber el costo del envío.</p>
+        )}
       </form>
     </div>
   )
@@ -505,43 +525,71 @@ function ResumenPedido({ items, total, cantidadTotal, aclaracion, slug, recargoD
   aclaracion: string
   slug: string
 }) {
+  // En celular arranca plegado, para que el formulario quede a la vista. En pantallas
+  // anchas va al costado, siempre abierto.
+  const [abierto, setAbierto] = useState(false)
+  const textoTotal = recargoDelivery === null ? `${formatearPrecio(total)} + envío` : formatearPrecio(total + recargoDelivery)
   return (
     <aside aria-labelledby="titulo-resumen" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm lg:sticky lg:top-20">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="titulo-resumen" className="font-semibold">Tu pedido</h2>
-        <Link href={`/${slug}/carrito`} className="rounded-full px-2 py-1 text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent">
-          Editar
-        </Link>
-      </div>
-      <ul className="flex flex-col gap-2 text-sm">
-        {items.map((item) => {
-          const detalle = detalleLinea(item)
-          return (
+      <button
+        type="button"
+        onClick={() => setAbierto((valor) => !valor)}
+        aria-expanded={abierto}
+        className="flex cursor-pointer items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent lg:hidden"
+      >
+        <span className="flex min-w-0 flex-col">
+          <span className="font-semibold">Tu pedido</span>
+          <span className="text-sm font-normal text-accent">{abierto ? 'Ocultar detalle' : 'Ver detalle'} · {textoProductos(cantidadTotal)}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="font-semibold tabular-nums">{textoTotal}</span>
+          <ChevronDown className={`size-5 text-muted ${abierto ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </span>
+      </button>
+
+      <div className={`${abierto ? 'flex' : 'hidden'} flex-col gap-3 lg:flex`}>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 id="titulo-resumen" className="font-semibold max-lg:sr-only">Tu pedido</h2>
+          <Link href={`/${slug}/carrito`} className="ml-auto rounded-full px-2 py-1 text-sm text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent">
+            Editar
+          </Link>
+        </div>
+        <ul className="flex flex-col gap-2 text-sm">
+          {items.map((item) => (
             <li key={item.clave} className="flex justify-between gap-3">
               <span className="min-w-0 font-normal">
                 <span className="tabular-nums">{item.cantidad}×</span> {item.nombre}
-                {detalle && <span className="block break-words text-xs text-muted">{detalle}</span>}
+                {/* Uno por renglón: en una sola frase los extras se cortan y cuesta leerlos. */}
+                {[item.variacion, ...(item.componentes ?? []).map((c) => c.texto), ...item.extras.map((extra) => `+ ${extra.nombre}`)].filter(Boolean).map((opcion, indice) => (
+                  <span key={indice} className="block break-words text-xs text-muted">{opcion}</span>
+                ))}
+                {item.aclaracion && <span className="block break-words text-xs">“{item.aclaracion}”</span>}
               </span>
               <span className="tabular-nums">{formatearPrecio(item.precioUnitario * item.cantidad)}</span>
             </li>
-          )
-        })}
-      </ul>
-      {aclaracion && (
-        <p className="rounded-2xl bg-bg px-3 py-2 text-sm font-normal break-words">
-          <span className="block text-xs text-muted">Aclaración para la cocina</span>
-          {aclaracion}
-        </p>
-      )}
-      {delivery && (
-        <div className="flex flex-col gap-1 text-sm" aria-live="polite">
-          <p className="flex justify-between"><span>Subtotal</span><span>{formatearPrecio(total)}</span></p>
-          <p className="flex justify-between"><span>Recargo de envío</span><span>{recargoDelivery === null ? 'Por calcular' : formatearPrecio(recargoDelivery)}</span></p>
+          ))}
+        </ul>
+        {aclaracion && (
+          <p className="rounded-2xl bg-bg px-3 py-2 text-sm font-normal break-words">
+            <span className="block text-xs text-muted">Aclaración para todo el pedido</span>
+            {aclaracion}
+          </p>
+        )}
+        {delivery && (
+          <div className="flex flex-col gap-1 text-sm" aria-live="polite">
+            <p className="flex justify-between"><span>Subtotal</span><span>{formatearPrecio(total)}</span></p>
+            <p className="flex justify-between">
+              <span>Envío</span>
+              {recargoDelivery === 0
+                ? <span className="font-semibold text-success">Gratis</span>
+                : <span>{recargoDelivery === null ? 'Por calcular' : formatearPrecio(recargoDelivery)}</span>}
+            </p>
+          </div>
+        )}
+        <div className="flex items-baseline justify-between border-t border-border/60 pt-3">
+          <span className="text-sm text-muted">Total · {textoProductos(cantidadTotal)}</span>
+          <span className="text-xl font-semibold tabular-nums">{textoTotal}</span>
         </div>
-      )}
-      <div className="flex items-baseline justify-between border-t border-border/60 pt-3">
-        <span className="text-sm text-muted">Total · {textoProductos(cantidadTotal)}</span>
-        <span className="text-xl font-semibold tabular-nums">{recargoDelivery === null ? 'Por calcular' : formatearPrecio(total + recargoDelivery)}</span>
       </div>
     </aside>
   )

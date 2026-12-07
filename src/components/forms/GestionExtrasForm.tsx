@@ -1,20 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Package, Pencil, Plus, Power, X } from '@/components/icons'
+import { Package, Pencil, Plus, Power } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
+import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
+import { ListaCasillas } from '@/components/ui/ListaCasillas'
+import { Modal } from '@/components/ui/Modal'
+import { SeccionResumen } from '@/components/ui/SeccionResumen'
 import { crearExtra, desactivarExtra, editarExtra, listarExtras } from '@/lib/productos/extras-api'
 import type { Extra, RespuestaListadoExtras } from '@/lib/productos/extras-tipos'
-
-const claseCampo =
-  'w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent disabled:opacity-60'
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50'
-const claseBotonAcento =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted'
-const claseBotonIcono =
-  'flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50'
 
 function claseChip(activo: boolean) {
   return `inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
@@ -59,7 +54,13 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
   const categoria = datos.categorias.find((actual) => actual.idCategoria === idCategoria)
   const extrasDeCategoria = datos.extras.filter((extra) => extra.idCategoria === idCategoria)
   const productosDeCategoria = datos.productos.filter((producto) => producto.idCategoria === idCategoria)
-  const todosMarcados = productosDeCategoria.every((producto) => formulario.idProductos.includes(producto.idProducto))
+  const [verProductos, setVerProductos] = useState(false)
+  const productosMarcados = productosDeCategoria.filter((producto) => formulario.idProductos.includes(producto.idProducto)).length
+  const resumenProductos = productosMarcados === 0
+    ? 'Ninguno'
+    : productosMarcados === productosDeCategoria.length
+      ? `Todos (${productosMarcados})`
+      : `${productosMarcados} de ${productosDeCategoria.length}`
 
   async function listar() {
     setCargando(true)
@@ -96,19 +97,6 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
     return () => { paginaActiva = false }
   }, [idCategoriaInicial])
 
-  // El modal del formulario se cierra con Escape (salvo mientras guarda).
-  useEffect(() => {
-    if (!mostrarFormulario) return
-    function alPresionarTecla(evento: KeyboardEvent) {
-      if (evento.key !== 'Escape' || cargando) return
-      setFormulario(formularioVacio)
-      setIdEdicion(null)
-      setMostrarFormulario(false)
-    }
-    window.addEventListener('keydown', alPresionarTecla)
-    return () => window.removeEventListener('keydown', alPresionarTecla)
-  }, [mostrarFormulario, cargando])
-
   function elegirCategoria(id: number) {
     setIdCategoria(id)
     // En la URL, para que al recargar se quede en la misma categoría. history nativo y no
@@ -126,6 +114,7 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
   function abrirNuevo() {
     // Lo normal es que un extra nuevo sirva para toda la categoría: se desmarcan las excepciones.
     setFormulario({ ...formularioVacio, idProductos: productosDeCategoria.map((producto) => producto.idProducto) })
+    setVerProductos(false)
     setIdEdicion(null)
     setMensaje('')
     setError('')
@@ -133,6 +122,7 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
   }
 
   function editar(extra: Extra) {
+    setVerProductos(false)
     setIdEdicion(extra.idExtra)
     setFormulario({
       nombre: extra.nombre,
@@ -142,20 +132,6 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
     setMensaje('')
     setError('')
     setMostrarFormulario(true)
-  }
-
-  function cambiarProducto(idProducto: number, marcado: boolean) {
-    setFormulario((actual) => ({
-      ...actual,
-      idProductos: marcado ? [...actual.idProductos, idProducto] : actual.idProductos.filter((id) => id !== idProducto),
-    }))
-  }
-
-  function marcarTodos() {
-    setFormulario((actual) => ({
-      ...actual,
-      idProductos: todosMarcados ? [] : productosDeCategoria.map((producto) => producto.idProducto),
-    }))
   }
 
   async function guardar(evento: FormEvent) {
@@ -323,91 +299,57 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
       </section>
 
       {mostrarFormulario && categoria && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4">
-          <form
-            onSubmit={guardar}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="titulo-formulario-extra"
-            className="flex max-h-[calc(100vh-2rem)] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-3xl bg-surface p-6 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="titulo-formulario-extra" className="text-lg">
-                  {idEdicion === null ? 'Nuevo extra' : 'Editar extra'}
-                </h2>
-                <p className="text-sm text-muted">Para {categoria.nombre}</p>
-              </div>
-              <button type="button" onClick={limpiarFormulario} disabled={cargando} aria-label="Cerrar"
-                className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}>
-                <X className="size-4" />
-              </button>
+        <Modal
+          titulo={idEdicion === null ? 'Nuevo extra' : 'Editar extra'}
+          subtitulo={`Para ${categoria.nombre}`}
+          onCerrar={limpiarFormulario}
+          onGuardar={guardar}
+          textoGuardar={idEdicion === null ? 'Crear extra' : 'Guardar cambios'}
+          ocupado={cargando}
+          error={error}
+        >
+          <div className="flex flex-col gap-2">
+            <label htmlFor="nombre-extra" className="text-sm">Nombre</label>
+            <input id="nombre-extra" value={formulario.nombre} maxLength={80} className={claseCampo}
+              placeholder="Ej: Cheddar"
+              onChange={(evento) => setFormulario((actual) => ({ ...actual, nombre: evento.target.value }))}
+              disabled={cargando} required />
+          </div>
+          {/* Vacío = sin cargo, igual que en la creación rápida desde el producto. */}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="precio-extra" className="text-sm">
+              Precio adicional <span className="text-muted">(vacío = sin cargo)</span>
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">+$</span>
+              <input id="precio-extra" type="number" inputMode="decimal" min="0" step="0.01"
+                value={formulario.precioAdicional} placeholder="0" className={`${claseCampo} pl-10`}
+                onChange={(evento) => setFormulario((actual) => ({ ...actual, precioAdicional: evento.target.value }))}
+                disabled={cargando} />
             </div>
+          </div>
 
-            <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="nombre-extra" className="text-sm">Nombre</label>
-                <input id="nombre-extra" value={formulario.nombre} maxLength={80} className={claseCampo}
-                  onChange={(evento) => setFormulario((actual) => ({ ...actual, nombre: evento.target.value }))}
-                  disabled={cargando} required />
-              </div>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="precio-extra" className="text-sm">Precio adicional</label>
-                <input id="precio-extra" type="number" inputMode="decimal" min="0" step="0.01"
-                  value={formulario.precioAdicional} className={claseCampo}
-                  onChange={(evento) => setFormulario((actual) => ({ ...actual, precioAdicional: evento.target.value }))}
-                  disabled={cargando} required />
-              </div>
-              <p className="text-xs text-muted sm:col-span-2">Poné 0 si el extra no tiene cargo.</p>
-            </div>
-
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 flex w-full items-center justify-between gap-3 text-sm">
-                ¿Qué productos lo admiten?
-                {productosDeCategoria.length > 1 && (
-                  <button type="button" onClick={marcarTodos} disabled={cargando}
-                    className="cursor-pointer text-accent hover:underline disabled:cursor-not-allowed">
-                    {todosMarcados ? 'Quitar todos' : 'Marcar todos'}
-                  </button>
-                )}
-              </legend>
-              <div className="flex flex-wrap gap-2">
-                {productosDeCategoria.map((producto) => (
-                  <label
-                    key={producto.idProducto}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded-full border-2 border-border px-4 py-2 text-sm text-muted transition-colors hover:text-text has-checked:border-accent has-checked:bg-accent-soft has-checked:text-text"
-                  >
-                    <input
-                      type="checkbox"
-                      className="sr-only"
-                      checked={formulario.idProductos.includes(producto.idProducto)}
-                      onChange={(evento) => cambiarProducto(producto.idProducto, evento.target.checked)}
-                      disabled={cargando}
-                    />
-                    {producto.nombre}
-                  </label>
-                ))}
-              </div>
-              {productosDeCategoria.length === 0 && (
-                <p className="text-xs text-muted">
-                  {categoria.nombre} todavía no tiene productos activos. Podés asignarlo después desde cada producto.
-                </p>
-              )}
-            </fieldset>
-
-            {error && <Aviso tipo="error">{error}</Aviso>}
-
-            <div className="grid grid-cols-[auto_1fr] gap-2">
-              <button type="button" onClick={limpiarFormulario} disabled={cargando}
-                className={`${claseBotonSecundario} px-5 py-3`}>
-                Cancelar
-              </button>
-              <button type="submit" disabled={cargando} className={`${claseBotonAcento} py-3`}>
-                {cargando ? 'Guardando...' : idEdicion === null ? 'Crear extra' : 'Guardar cambios'}
-              </button>
-            </div>
-          </form>
-        </div>
+          {productosDeCategoria.length === 0 ? (
+            <p className="border-t border-border pt-4 text-sm text-muted">
+              {categoria.nombre} todavía no tiene productos activos. Podés asignarlo después desde cada producto.
+            </p>
+          ) : (
+            <SeccionResumen
+              titulo="Productos que lo admiten"
+              resumen={resumenProductos}
+              abierta={verProductos}
+              onAlternar={() => setVerProductos((actual) => !actual)}
+            >
+              <ListaCasillas
+                etiqueta="Productos que lo admiten"
+                opciones={productosDeCategoria.map((producto) => ({ id: String(producto.idProducto), nombre: producto.nombre }))}
+                elegidas={formulario.idProductos.map(String)}
+                onCambiar={(ids) => setFormulario((actual) => ({ ...actual, idProductos: ids.map(Number) }))}
+                deshabilitado={cargando}
+              />
+            </SeccionResumen>
+          )}
+        </Modal>
       )}
 
       {mensaje && <AvisoFlotante mensaje={mensaje} onCerrar={cerrarMensaje} />}

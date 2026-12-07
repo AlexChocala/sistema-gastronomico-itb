@@ -20,8 +20,12 @@ function escenario() {
   const doble = {
     usuario: { findUnique: async ({ where }: { where: { idUsuario: number } }) => {
       const rol = where.idUsuario === 10 ? 'admin' : where.idUsuario === 11 ? 'supervisor' : 'empleado'
-      return { activo: where.idUsuario !== 13, debeCambiarContrasena: where.idUsuario === 14, rol: { nombre: rol } }
+      return { activo: where.idUsuario !== 13, debeCambiarContrasena: where.idUsuario === 14, rol: { nombre: rol }, idSucursal: 1, sucursal: { activa: true } }
     } },
+    sucursalProducto: { findUnique: async ({ where }: { where: { idSucursal_idProducto: { idSucursal: number; idProducto: number } } }) => (
+      where.idSucursal_idProducto.idSucursal === 1 && where.idSucursal_idProducto.idProducto === producto.idProducto
+        ? { disponible: true } : null
+    ) },
     categoria: { findUnique: async () => ({ activa: true }) },
     sucursal: { count: async () => 1 },
     producto: {

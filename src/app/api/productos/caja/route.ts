@@ -2,6 +2,7 @@ import { getServerSession } from 'next-auth'
 import { NextResponse } from 'next/server'
 import { authOptions } from '@/lib/auth/auth'
 import { prisma } from '@/lib/db/prisma'
+import { comboDisponible, gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
 import { ordenarVariaciones } from '@/lib/productos/variacion-principal'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
 import { obtenerSucursalActiva } from '@/lib/sucursales/sucursal-activa'
@@ -48,14 +49,14 @@ export async function GET() {
             { idProducto: 'asc' },
           ],
           select: {
-            disponible: true,
+            disponible: true, pausadoLocal: true,
             producto: {
               select: {
                 idProducto: true,
                 nombre: true,
                 precio: true,
                 imagenPath: true,
-                categoria: { select: { nombre: true, nombresVariaciones: true } },
+                categoria: { select: { nombre: true, nombresVariaciones: true, permiteAclaraciones: true } },
                 // Si tiene, Caja pide elegir una (igual que la carta): la API de pedidos la exige.
                 variaciones: {
                   where: { disponible: true },
@@ -68,6 +69,7 @@ export async function GET() {
                   orderBy: { extra: { nombre: 'asc' } },
                   select: { extra: { select: { idExtra: true, nombre: true, precioAdicional: true } } },
                 },
+                gruposCombo: gruposComboDe(activa.idSucursal),
               },
             },
           },
@@ -80,7 +82,7 @@ export async function GET() {
 
     return NextResponse.json({
       sucursal: { idSucursal: sucursal.idSucursal, nombre: sucursal.nombre },
-      productos: sucursal.productos.map(({ producto, disponible }) => ({
+      productos: sucursal.productos.map(({ producto, disponible, pausadoLocal }) => ({
         idProducto: producto.idProducto,
         nombre: producto.nombre,
         categoria: producto.categoria.nombre,
@@ -89,7 +91,10 @@ export async function GET() {
         // En el orden de su categoría: la primera es la principal.
         variaciones: ordenarVariaciones(producto.variaciones, producto.categoria.nombresVariaciones),
         extras: producto.extras.map(({ extra }) => extra),
-        disponible,
+        permiteAclaraciones: producto.categoria.permiteAclaraciones,
+        combo: gruposVigentes(producto.gruposCombo),
+        // Un combo con una parte sin opciones figura sin stock.
+        disponible: disponible && !pausadoLocal && comboDisponible(gruposVigentes(producto.gruposCombo)),
       })),
       localidadesDelivery: sucursal.localidadesDelivery.map((zona) => zona.localidad),
     }, { headers: { 'Cache-Control': 'no-store' } })

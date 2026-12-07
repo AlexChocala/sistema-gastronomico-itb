@@ -4,7 +4,12 @@
 // La primera variación es la principal (ver lib/productos/variacion-principal.ts): la que
 // más se pide, no la más barata (en pizzas, la entera).
 
-export type CategoriaSugerida = { nombre: string; nombresVariaciones: string[] }
+export type CategoriaSugerida = {
+  nombre: string
+  nombresVariaciones: string[]
+  // Solo se indica en las que arrancan sin aclaraciones; el resto las admite.
+  permiteAclaraciones?: false
+}
 
 export const CATEGORIAS_SUGERIDAS: readonly CategoriaSugerida[] = [
   { nombre: 'Hamburguesas', nombresVariaciones: [] },
@@ -15,8 +20,14 @@ export const CATEGORIAS_SUGERIDAS: readonly CategoriaSugerida[] = [
   { nombre: 'Sándwiches', nombresVariaciones: [] },
   { nombre: 'Platos', nombresVariaciones: [] },
   { nombre: 'Ensaladas', nombresVariaciones: [] },
-  { nombre: 'Bebidas', nombresVariaciones: [] },
+  { nombre: 'Bebidas', nombresVariaciones: [], permiteAclaraciones: false },
   { nombre: 'Cafetería', nombresVariaciones: ['Chico', 'Grande'] },
   { nombre: 'Helados', nombresVariaciones: ['1/4 kg', '1/2 kg', '1 kg'] },
   { nombre: 'Postres', nombresVariaciones: [] },
 ]
+
+// Con qué arranca una categoría nueva según su nombre.
+export function aclaracionesPorDefecto(nombre: string) {
+  const limpio = nombre.trim().toLowerCase()
+  return CATEGORIAS_SUGERIDAS.find((sugerida) => sugerida.nombre.toLowerCase() === limpio)?.permiteAclaraciones ?? true
+}

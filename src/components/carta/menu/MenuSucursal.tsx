@@ -5,7 +5,7 @@
 // para ir al carrito. Los datos llegan del servidor (app/[sucursal]/page.tsx); acá solo
 // vive la interacción.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, UtensilsCrossed } from '@/components/icons'
 import { cantidadDeProducto, nombreLinea, useCarrito, type EleccionProducto } from '@/lib/pedidos/carrito'
 import { MAX_CANTIDAD_ITEM, MAX_ITEMS_PEDIDO } from '@/lib/pedidos/pedidos-validacion'
@@ -47,33 +47,26 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
     temporizador.current = setTimeout(() => setAviso(null), 4000)
   }
 
-  // El modal puede mandar varias opciones juntas (ej: 2 enteras y 1 media): una línea cada una.
-  function agregar(producto: ProductoMenu, elecciones: EleccionProducto[]) {
-    const agregadas: string[] = []
-    let problema: string | null = null
-    for (const eleccion of elecciones) {
-      const resultado = carrito.agregar(producto, eleccion)
-      if (resultado === 'agregado' || resultado === 'limitado') {
-        const variacion = producto.variaciones.find((opcion) => opcion.idVariacion === eleccion.idVariacion)
-        const nombre = nombreLinea({
-          nombre: producto.nombre,
-          variacion: variacion?.nombre ?? null,
-          extras: producto.extras.filter((extra) => eleccion.extras.includes(extra.idExtra)),
-        })
-        agregadas.push(`${eleccion.cantidad > 1 ? `${eleccion.cantidad} × ` : ''}${nombre}`)
-        if (resultado === 'limitado') {
-          problema = `Podés pedir hasta ${MAX_CANTIDAD_ITEM} unidades de cada combinación: dejamos ${MAX_CANTIDAD_ITEM}.`
-        }
-      } else if (resultado === 'tope-cantidad') {
-        problema = `Podés pedir hasta ${MAX_CANTIDAD_ITEM} unidades de cada combinación.`
-      } else if (resultado === 'tope-lineas') {
-        problema = `Tu pedido puede tener hasta ${MAX_ITEMS_PEDIDO} productos distintos.`
-      } else {
-        problema = 'No pudimos agregar ese producto. Intentá de nuevo.'
+  function agregar(producto: ProductoMenu, eleccion: EleccionProducto) {
+    const resultado = carrito.agregar(producto, eleccion)
+    if (resultado === 'agregado' || resultado === 'limitado') {
+      const variacion = producto.variaciones.find((opcion) => opcion.idVariacion === eleccion.idVariacion)
+      const nombre = nombreLinea({
+        nombre: producto.nombre,
+        variacion: variacion?.nombre ?? null,
+        extras: producto.extras.filter((extra) => eleccion.extras.includes(extra.idExtra)),
+      })
+      setAnuncio(`Agregaste ${eleccion.cantidad > 1 ? `${eleccion.cantidad} × ` : ''}${nombre} al carrito.`)
+      if (resultado === 'limitado') {
+        mostrarAviso(`Podés pedir hasta ${MAX_CANTIDAD_ITEM} unidades de cada combinación: dejamos ${MAX_CANTIDAD_ITEM}.`)
       }
+    } else if (resultado === 'tope-cantidad') {
+      mostrarAviso(`Podés pedir hasta ${MAX_CANTIDAD_ITEM} unidades de cada combinación.`)
+    } else if (resultado === 'tope-lineas') {
+      mostrarAviso(`Tu pedido puede tener hasta ${MAX_ITEMS_PEDIDO} productos distintos.`)
+    } else {
+      mostrarAviso('No pudimos agregar ese producto. Intentá de nuevo.')
     }
-    if (agregadas.length > 0) setAnuncio(`Agregaste ${agregadas.join(' y ')} al carrito.`)
-    if (problema) mostrarAviso(problema)
   }
 
   if (categorias.length === 0) {
@@ -111,18 +104,29 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
               {categoria.nombre}
             </h2>
             <ul className="divide-y divide-border/60 rounded-3xl bg-surface px-4 shadow-sm">
-              {categoria.productos.map((producto) => {
+              {categoria.productos.map((producto, posicion) => {
+                // Los combos vienen primero. Los subtítulos aparecen solo si la categoría
+                // mezcla combos con productos sueltos.
+                const esCombo = (producto.combo?.length ?? 0) > 0
+                const mezcla = categoria.productos.some((p) => (p.combo?.length ?? 0) > 0)
+                  && categoria.productos.some((p) => (p.combo?.length ?? 0) === 0)
+                const anterior = categoria.productos[posicion - 1]
+                const subtitulo = mezcla && (anterior === undefined || (anterior.combo?.length ?? 0) > 0 !== esCombo)
+                  ? (esCombo ? 'Combos' : 'Individuales')
+                  : null
                 const enCarrito = cantidadDeProducto(carrito.items, producto.idProducto)
                 // La primera variación es la principal (la que más se pide): su precio final.
                 const [principal, ...otras] = producto.variaciones
                 return (
                   // Toda la tarjeta abre el modal: el botón "+" se estira sobre ella.
-                  <li key={producto.idProducto} className="relative flex items-center gap-3 py-4">
+                  <Fragment key={producto.idProducto}>
+                  {subtitulo && <li className="pt-4 pb-1 text-sm font-semibold text-muted">{subtitulo}</li>}
+                  <li className="relative flex items-center gap-3 py-4">
                     <FotoProducto nombre={producto.nombre} categoria={categoria.nombre} imagenUrl={producto.imagenUrl} className="size-20 shrink-0" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      {/* Nombre y descripción con tope de líneas: todas las tarjetas miden parecido
-                          y el texto completo se lee en el modal al tocar la tarjeta. */}
-                      <h3 className="line-clamp-2 leading-snug font-semibold">{producto.nombre}</h3>
+                      {/* El nombre va entero: cortado, dos combos parecidos no se distinguen. La
+                          descripción sí tiene tope y se lee completa en el modal. */}
+                      <h3 className="leading-snug font-semibold break-words">{producto.nombre}</h3>
                       {producto.descripcion && (
                         <p className="line-clamp-2 text-sm font-normal text-muted">{producto.descripcion}</p>
                       )}
@@ -157,6 +161,7 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
                       <Plus className="size-5" aria-hidden="true" />
                     </button>
                   </li>
+                  </Fragment>
                 )
               })}
             </ul>
@@ -172,7 +177,7 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
           key={elegido.producto.idProducto}
           producto={elegido.producto}
           categoria={elegido.categoria}
-          onAgregar={(elecciones) => agregar(elegido.producto, elecciones)}
+          onAgregar={(eleccion) => agregar(elegido.producto, eleccion)}
           onCerrar={() => setElegido(null)}
         />
       )}

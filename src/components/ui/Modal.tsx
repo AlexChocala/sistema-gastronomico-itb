@@ -1,0 +1,90 @@
+'use client'
+
+// Modal de formulario: título y botones fijos, y scroll solo en el medio. Usa <dialog>
+// con showModal(), que ya encierra el foco adentro y lo devuelve al cerrar. El error va
+// arriba de los botones para que se vea aunque el contenido esté desplazado.
+
+import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react'
+import { X } from '@/components/icons'
+import { Aviso } from '@/components/ui/Aviso'
+import { claseBotonAcento, claseBotonIcono, claseBotonSecundario } from '@/components/ui/estilos-formulario'
+
+interface ModalProps {
+  titulo: string
+  subtitulo: string
+  onCerrar: () => void
+  onGuardar: (evento: FormEvent) => void
+  textoGuardar: string
+  // Mientras guarda no se puede cerrar ni volver a enviar.
+  ocupado: boolean
+  guardarDeshabilitado?: boolean
+  error?: string
+  children: ReactNode
+}
+
+export function Modal({
+  titulo, subtitulo, onCerrar, onGuardar, textoGuardar, ocupado, guardarDeshabilitado = false, error, children,
+}: ModalProps) {
+  const dialogo = useRef<HTMLDialogElement>(null)
+  const idTitulo = useId()
+
+  useEffect(() => {
+    const elemento = dialogo.current
+    if (!elemento) return
+    if (!elemento.open) elemento.showModal()
+    // El foco arranca en el modal y no en la X, que quedaría resaltada al abrir.
+    elemento.focus()
+    return () => elemento.close()
+  }, [])
+
+  // En window para que corra al final: si un desplegable o un panel interno ya usó el
+  // Escape (preventDefault), el modal queda abierto.
+  useEffect(() => {
+    function alPresionarTecla(evento: KeyboardEvent) {
+      if (evento.key !== 'Escape' || evento.defaultPrevented) return
+      evento.preventDefault()
+      if (!ocupado) onCerrar()
+    }
+    window.addEventListener('keydown', alPresionarTecla)
+    return () => window.removeEventListener('keydown', alPresionarTecla)
+  }, [ocupado, onCerrar])
+
+  return (
+    <dialog
+      ref={dialogo}
+      tabIndex={-1}
+      aria-labelledby={idTitulo}
+      // El cierre lo decide React: se evita que el navegador lo cierre por su cuenta.
+      onCancel={(evento) => evento.preventDefault()}
+      className="m-auto outline-none max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden rounded-3xl border-0 bg-surface p-0 text-text shadow-xl backdrop:bg-overlay open:flex"
+    >
+      <form onSubmit={onGuardar} className="flex min-h-0 flex-col">
+        <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
+          <div>
+            <h2 id={idTitulo} className="text-lg">{titulo}</h2>
+            <p className="text-sm text-muted">{subtitulo}</p>
+          </div>
+          <button type="button" onClick={onCerrar} disabled={ocupado} aria-label="Cerrar"
+            className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}>
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pt-1 pb-6">{children}</div>
+
+        <div className="flex flex-col gap-3 border-t border-border px-6 py-4">
+          {error && <Aviso tipo="error">{error}</Aviso>}
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <button type="button" onClick={onCerrar} disabled={ocupado}
+              className={`${claseBotonSecundario} px-5 py-3`}>
+              Cancelar
+            </button>
+            <button type="submit" disabled={ocupado || guardarDeshabilitado} className={`${claseBotonAcento} py-3`}>
+              {ocupado ? 'Guardando...' : textoGuardar}
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+  )
+}
