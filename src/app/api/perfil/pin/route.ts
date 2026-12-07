@@ -1,13 +1,12 @@
-// La persona elige o cambia su PIN de caja (solo el suyo: sale de la sesión).
+// La persona genera un PIN de caja nuevo (solo el suyo: sale de la sesión). El sistema lo elige
+// al azar y lo devuelve una sola vez; después no se puede volver a ver.
 import { prisma } from '@/lib/db/prisma'
-import { guardarPin } from '@/lib/caja/pin'
+import { generarPin } from '@/lib/caja/pin'
 import { conPersonal, responder } from '@/lib/caja/http'
-import { leerCuerpo } from '@/lib/sucursales/sucursales-validacion'
 
-export async function PUT(request: Request) {
+export async function POST(request: Request) {
   return conPersonal(request, { escritura: true }, async ({ idUsuario }) => {
-    const cuerpo = await leerCuerpo(request)
-    await guardarPin(prisma, idUsuario, (cuerpo as { pin?: unknown })?.pin)
-    return responder({ mensaje: 'PIN guardado.' })
+    const pin = await generarPin(prisma, idUsuario)
+    return responder({ pin })
   })
 }

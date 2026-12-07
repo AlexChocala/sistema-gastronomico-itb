@@ -137,6 +137,10 @@ model Usuario {
   bloqueadoHasta      DateTime?
   pinIntentosFallidos Int       @default(0)
   pinBloqueadoHasta   DateTime?
+  // Límite de "Cambiar PIN": cuántos PIN generó en la ventana actual y desde cuándo cuenta
+  // esa ventana (1 hora). Pasados 5 cambios, hay que esperar a que termine la hora.
+  pinCambios          Int       @default(0)
+  pinCambiosDesde     DateTime?
 
   pedidosCargados   Pedido[]
   turnosAbiertos    TurnoCaja[]    @relation("TurnoApertura")
