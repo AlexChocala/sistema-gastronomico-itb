@@ -7,6 +7,7 @@ import { IconoCategoria } from '@/components/icons/IconoCategoria'
 import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
 import { Modal } from '@/components/ui/Modal'
 import { Casilla } from '@/components/ui/Casilla'
+import { GrillaPorEstado } from '@/components/ui/GrillaPorEstado'
 import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES } from '@/lib/productos/productos-validacion'
 import { CATEGORIAS_SUGERIDAS, type CategoriaSugerida } from '@/lib/productos/sugerencias-categorias'
 import type { RolNombre } from '@/types'
@@ -355,20 +356,13 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay categorías cargadas.</p>
         )}
 
-        <div className="grid-cards [--card-min:15rem]">
-          {categorias.map((categoria) => (
-            <article
-              key={categoria.idCategoria}
-              className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${categoria.activa ? '' : 'opacity-60'}`}
-            >
-              {/* Solo se marca la inactiva. El orden en el menú se ve por el lugar de la tarjeta. */}
-              {!categoria.activa && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                  <span className="size-1.5 rounded-full bg-muted" />
-                  Inactiva
-                </span>
-              )}
-
+        {/* El orden en el menú se ve por el lugar de la tarjeta. */}
+        <GrillaPorEstado
+          elementos={categorias} clave={(categoria) => categoria.idCategoria}
+          activo={(categoria) => categoria.activa} tituloInactivos="No activas"
+        >
+          {(categoria) => (
+            <article className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${categoria.activa ? '' : 'opacity-60'}`}>
               <div className="flex items-center gap-3">
                 <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                   <IconoCategoria categoria={categoria.nombre} className="size-7" strokeWidth={1.5} />
@@ -429,8 +423,8 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
                 </div>
               </div>
             </article>
-          ))}
-        </div>
+          )}
+        </GrillaPorEstado>
       </section>
 
       {mostrarFormulario && (

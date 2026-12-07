@@ -38,7 +38,7 @@ const camposProducto = {
   gruposCombo: {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
-      nombre: true, cantidad: true,
+      nombre: true, cantidad: true, idCategoria: true,
       opciones: {
         orderBy: { idOpcion: 'asc' },
         select: { idProducto: true, idVariacion: true, recargo: true, predeterminada: true },
@@ -67,6 +67,12 @@ async function guardarCombo(tx: Prisma.TransactionClient, idProducto: number, gr
     })
     const porId = new Map(productos.map((producto) => [producto.idProducto, producto]))
     for (const grupo of grupos) {
+      if (grupo.idCategoria) {
+        const cuantos = await tx.producto.count({
+          where: { idCategoria: grupo.idCategoria, activo: true, gruposCombo: { none: {} }, idProducto: { not: idProducto }, categoria: { activa: true } },
+        })
+        if (cuantos === 0) throw new ErrorProducto(400, `La categoría de "${grupo.nombre}" no tiene productos para elegir.`)
+      }
       for (const opcion of grupo.opciones) {
         const producto = porId.get(opcion.idProducto)
         if (!producto) throw new ErrorProducto(400, `Hay una opción en "${grupo.nombre}" que ya no está activa.`)
@@ -85,6 +91,7 @@ async function guardarCombo(tx: Prisma.TransactionClient, idProducto: number, gr
     await tx.comboGrupo.create({
       data: {
         idCombo: idProducto, nombre: grupo.nombre, cantidad: grupo.cantidad, orden,
+        idCategoria: grupo.idCategoria ?? null,
         opciones: { create: grupo.opciones },
       },
     })
@@ -455,7 +462,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
         productosParaCombo: await tx.producto.findMany({
           where: { activo: true, gruposCombo: { none: {} } },
           select: {
-            idProducto: true, nombre: true, categoria: { select: { nombre: true } },
+            idProducto: true, nombre: true, categoria: { select: { idCategoria: true, nombre: true } },
             variaciones: {
               where: { disponible: true },
               select: { idVariacion: true, nombre: true, precioAdicional: true },

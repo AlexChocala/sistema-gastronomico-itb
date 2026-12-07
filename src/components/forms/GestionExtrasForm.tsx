@@ -5,11 +5,15 @@ import { Package, Pencil, Plus, Power } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
 import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
+import { GrillaPorEstado } from '@/components/ui/GrillaPorEstado'
 import { ListaCasillas } from '@/components/ui/ListaCasillas'
 import { Modal } from '@/components/ui/Modal'
 import { SeccionResumen } from '@/components/ui/SeccionResumen'
 import { crearExtra, desactivarExtra, editarExtra, listarExtras } from '@/lib/productos/extras-api'
 import type { Extra, RespuestaListadoExtras } from '@/lib/productos/extras-tipos'
+import { useExtrasAgotados } from '@/lib/productos/useExtrasAgotados'
+import { ExtraEnSucursal } from '@/components/productos/ExtraEnSucursal'
+import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 
 function claseChip(activo: boolean) {
   return `inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
@@ -50,6 +54,9 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
   const [error, setError] = useState('')
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const cerrarMensaje = useCallback(() => setMensaje(''), [])
+  // Qué hay en la sucursal activa (la del supervisor, o la que eligió el administrador).
+  const { sucursal } = useSucursalActiva()
+  const disponibilidad = useExtrasAgotados(sucursal?.idSucursal ?? null, setError)
 
   const categoria = datos.categorias.find((actual) => actual.idCategoria === idCategoria)
   const extrasDeCategoria = datos.extras.filter((extra) => extra.idCategoria === idCategoria)
@@ -217,6 +224,10 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
       </div>
 
       <section className="flex flex-col gap-4" aria-busy={cargando}>
+        {/* Se dice una sola vez, y no en cada tarjeta, a qué local corresponden. */}
+        {sucursal && extrasDeCategoria.length > 0 && (
+          <p className="text-sm text-muted">Los interruptores indican qué hay hoy en <span className="font-semibold text-text">{sucursal.nombre}</span>.</p>
+        )}
         {cargando && datos.categorias.length === 0 && (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando extras...</p>
         )}
@@ -238,24 +249,30 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
           </div>
         )}
 
-        <div className="grid-cards [--card-min:15rem]">
-          {extrasDeCategoria.map((extra) => (
-            <article
-              key={extra.idExtra}
-              className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${extra.activo ? '' : 'opacity-60'}`}
-            >
-              {/* Solo se marca el inactivo: si todos dicen "Activo", la etiqueta no informa. */}
-              {!extra.activo && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                  <span className="size-1.5 rounded-full bg-muted" />
-                  Inactivo
-                </span>
-              )}
-
+        <GrillaPorEstado
+          elementos={extrasDeCategoria} clave={(extra) => extra.idExtra}
+          activo={(extra) => extra.activo} tituloInactivos="No activos"
+        >
+          {(extra) => (
+            <article className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${extra.activo ? '' : 'opacity-60'}`}>
               <div className="min-w-0">
                 <h3 className="leading-tight">{extra.nombre}</h3>
                 <p className="mt-0.5 text-lg font-bold tabular-nums">{textoPrecio(extra.precioAdicional)}</p>
               </div>
+
+              {extra.activo && sucursal && disponibilidad.cargado && (
+                <ExtraEnSucursal
+                  idExtra={extra.idExtra}
+                  nombre={extra.nombre}
+                  sucursal={sucursal.nombre}
+                  productos={productosDeCategoria.filter((producto) => (
+                    disponibilidad.idProductos.includes(producto.idProducto)
+                    && extra.productos.some((p) => p.idProducto === producto.idProducto)
+                  ))}
+                  agotados={disponibilidad.agotados}
+                  onMarcar={disponibilidad.marcar}
+                />
+              )}
 
               <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
                 <p className="inline-flex items-center gap-2 text-sm text-muted">
@@ -294,8 +311,8 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
                 </div>
               </div>
             </article>
-          ))}
-        </div>
+          )}
+        </GrillaPorEstado>
       </section>
 
       {mostrarFormulario && categoria && (

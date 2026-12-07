@@ -44,9 +44,9 @@ export class ErrorCombo extends Error {}
 
 const redondear = (valor: number) => Math.round(valor * 100) / 100
 
-// "Papas fritas (Chicas)".
+// "Papas fritas (Chicas)". "Unidad" no se aclara: "6 × Humita".
 export function nombreOpcion(producto: string, variacion: string | null) {
-  return variacion ? `${producto} (${variacion})` : producto
+  return variacion && variacion.trim().toLowerCase() !== 'unidad' ? `${producto} (${variacion})` : producto
 }
 
 // Un componente de un pedido, para Cocina, tickets y la confirmación: "6 × Empanada de carne".
@@ -144,6 +144,8 @@ export function claveElecciones(elecciones: EleccionCombo[]) {
 export type GrupoDefinido = {
   nombre: string
   cantidad: number
+  // Surtido: vale cualquier producto de esta categoría y no se cargan opciones.
+  idCategoria?: number | null
   opciones: { idProducto: number; idVariacion: number | null; recargo: number; predeterminada: boolean }[]
 }
 
@@ -166,6 +168,13 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
     const { cantidad, opciones } = grupo
     if (!idPositivo(cantidad) || cantidad > MAX_UNIDADES_GRUPO) {
       throw new ErrorCombo(`En "${nombre}", la cantidad a elegir va de 1 a ${MAX_UNIDADES_GRUPO}.`)
+    }
+    const idCategoria = grupo.idCategoria ?? null
+    if (idCategoria !== null) {
+      if (!idPositivo(idCategoria) || (Array.isArray(opciones) && opciones.length > 0)) {
+        throw new ErrorCombo(`"${nombre}" tiene que ser de una categoría o de productos elegidos, no de las dos cosas.`)
+      }
+      return { nombre, cantidad, idCategoria, opciones: [] }
     }
     if (!Array.isArray(opciones) || opciones.length === 0 || opciones.length > MAX_OPCIONES_GRUPO) {
       throw new ErrorCombo(`"${nombre}" necesita entre 1 y ${MAX_OPCIONES_GRUPO} opciones.`)

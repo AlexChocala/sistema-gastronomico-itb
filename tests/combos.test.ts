@@ -4,7 +4,8 @@ import {
   claveElecciones, eleccionesIniciales, partePendiente, resolverCombo, validarDefinicionCombo,
   type GrupoCombo, type OpcionCombo,
 } from '../src/lib/combos/combos-reglas'
-import { parteNueva, partesIniciales, partesParaGuardar } from '../src/lib/combos/combos-formulario'
+import { BASE_OPCION_SURTIDA, opcionesDeCategoria } from '../src/lib/combos/combos-consultas'
+import { parteNueva, parteSurtida, partesIniciales, partesParaGuardar, resumenParte } from '../src/lib/combos/combos-formulario'
 import { armarLinea, normalizarGuardado, reconciliarConMenu } from '../src/lib/pedidos/carrito'
 import { validarAccionPedido } from '../src/lib/pedidos/pedidos-validacion'
 
@@ -84,6 +85,29 @@ test('al cargar se elige el producto: los tamaños y sus diferencias de precio s
   // Al volver a editar queda igual.
   assert.deepEqual(partesParaGuardar(partesIniciales(guardado), todos), guardado)
   assert.equal(parteNueva(lima, partes).nombre, 'Bebidas 2')
+  // Cada parte dice en una línea qué va a pasar.
+  assert.deepEqual(partes.map((parte) => resumenParte(parte, todos)), ['El cliente elige el tamaño.', 'El cliente elige 1.'])
+  assert.equal(resumenParte(parteNueva(cola, []), todos), 'Viene incluido.')
+  assert.equal(resumenParte({ ...partes[1], cantidad: '2' }, todos), 'El cliente elige 2 y puede repetir.')
+})
+
+test('docena surtida: toma la categoría, solo lo disponible, y cobra la diferencia de los sabores caros', () => {
+  const sabor = (idProducto: number, precio: number, disponible: boolean) => ({
+    idProducto, nombre: `Sabor ${idProducto}`, precio, sucursales: [{ disponible }], variaciones: [{ idVariacion: idProducto * 10 }],
+  })
+  const opciones = opcionesDeCategoria({ activa: true, productos: [sabor(1, 2000, true), sabor(2, 2200, true), sabor(3, 2000, false)] })
+  assert.deepEqual(opciones.map((o) => [o.idOpcion - BASE_OPCION_SURTIDA, o.idVariacion, o.recargo]), [[1, 10, 0], [2, 20, 200]])
+  const docena: GrupoCombo = { idGrupo: 9, nombre: 'Empanadas', cantidad: 12, opciones }
+  const { recargo, componentes } = resolverCombo([docena], [{ idOpcion: BASE_OPCION_SURTIDA + 1, cantidad: 6 }, { idOpcion: BASE_OPCION_SURTIDA + 2, cantidad: 6 }])
+  assert.equal(recargo, 1200)
+  assert.equal(componentes.reduce((suma, c) => suma + c.cantidad, 0), 12)
+  assert.deepEqual(opcionesDeCategoria({ activa: false, productos: [sabor(1, 2000, true)] }), [])
+  // Se carga y se vuelve a editar igual.
+  const partes = [parteSurtida({ idCategoria: 6, nombre: 'Empanadas' }, [])]
+  const guardado = partesParaGuardar(partes, [])
+  assert.deepEqual(guardado, [{ nombre: 'Empanadas', cantidad: 12, idCategoria: 6, opciones: [] }])
+  assert.deepEqual(validarDefinicionCombo(guardado), guardado)
+  assert.deepEqual(partesParaGuardar(partesIniciales(guardado), []), guardado)
 })
 
 test('la API recibe lo elegido con forma válida', () => {

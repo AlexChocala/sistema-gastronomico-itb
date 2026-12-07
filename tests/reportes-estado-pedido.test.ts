@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import ts from 'typescript'
+import { nombreOpcion } from '../src/lib/combos/combos-reglas'
 import { ESTADOS_PEDIDO } from '../src/lib/pedidos/pedidos-estados'
 import { PESTANAS, estaVacia } from '../src/lib/reportes/pestanas'
 import { buscarPedidos } from '../src/lib/reportes/buscar-pedidos'
@@ -19,7 +20,7 @@ function pedido(estadoPedido: string, idPedido = 1, estadoPago = 'pagado'): Pedi
     estadoPedido, estadoPago, metodoPago: 'efectivo', subtotal: 1000, recargoDelivery: 0, total: 1000,
     eventos: [], cliente: { nombre: 'Juan', apellido: null },
     sucursal: { nombre: 'Avellaneda' }, tipoEntrega: { nombre: 'retiro' },
-    detalles: [{ idProducto: 1, cantidad: 1, subtotal: 1000, producto: { nombre: 'Hamburguesa' } }],
+    detalles: [{ idProducto: 1, cantidad: 1, subtotal: 1000, producto: { nombre: 'Hamburguesa' }, componentes: [] }],
     pagos: [{ metodo: 'efectivo', monto: 1000, usuario: null }],
   }
 }
@@ -31,6 +32,7 @@ function consultas(pedidos: Pedido[] = []) {
   const codigo = ts.transpileModule(fuente, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
   const dependencias: Record<string, unknown> = {
     '@/lib/pedidos/pedidos-estados': { ESTADOS_PEDIDO },
+    '@/lib/combos/combos-reglas': { nombreOpcion },
     '@/lib/db/prisma': { prisma: {
       sucursal: { findMany: async () => [{ idSucursal: 1, nombre: 'Avellaneda' }] },
       turnoCaja: { findMany: async () => [] },
@@ -113,6 +115,19 @@ test('quién cobró, canceló o modificó cada pedido, y el filtro por empleado'
 
   const homonimos = [7, 8].map((idUsuario) => ({ ...buscar(1), cobradoPor: [{ idUsuario, nombre: 'Ana Pérez' }] }))
   assert.deepEqual(empleadosDe(homonimos).map((p) => p.nombre), ['Ana Pérez (usuario 7)', 'Ana Pérez (usuario 8)'])
+})
+
+test('dentro de los combos: unidades por combos vendidos, sin pendientes y sin aclarar "Unidad"', () => {
+  const sabor = (idProducto: number, nombre: string, cantidad: number) =>
+    ({ idProducto, idVariacion: idProducto, cantidad, producto: { nombre }, variacion: { nombre: 'Unidad' } })
+  const docena = (idPedido: number, estadoPago = 'pagado'): Pedido => ({
+    ...pedido('entregado', idPedido, estadoPago),
+    detalles: [{ idProducto: 9, cantidad: 2, subtotal: 1000, producto: { nombre: 'Docena' }, componentes: [sabor(1, 'Carne', 4), sabor(2, 'Humita', 8)] }],
+  })
+  const datos = consultas().calcularReportes(filtros, [docena(1), docena(2), docena(3, 'pendiente')], [])
+  const combos = PESTANAS.find((p) => p.id === 'combos')!
+  assert.deepEqual(JSON.parse(JSON.stringify(combos.filas(datos, 'dia'))), [['Docena', 'Humita', 32], ['Docena', 'Carne', 16]])
+  assert.equal(estaVacia('combos', datos), false)
 })
 
 test('una caja abierta sin ventas se muestra en Cajas y turnos', () => {

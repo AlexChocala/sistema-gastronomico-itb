@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from '@/components/icons'
 import { CampoHora } from '@/components/ui/CampoHora'
+import { Interruptor } from '@/components/ui/Interruptor'
 import {
   DIAS_CORTOS, ORDEN_DIAS, bloqueVacio, bloquesAFranjas, franjasABloques, textoHorario, type Bloque,
 } from '@/lib/sucursales/horario-bloques'
@@ -43,22 +44,6 @@ export function useHorarioForm() {
 export function horarioParaGuardar(estado: EstadoHorario): { franjas: Franja[]; pausa: boolean } | { error: string } {
   const resultado = bloquesAFranjas(estado.bloques)
   return 'error' in resultado ? resultado : { franjas: resultado.franjas, pausa: estado.pausa }
-}
-
-// Interruptor (en vez de una casilla): se entiende de un vistazo si está encendido.
-function Interruptor({ activo, onCambiar, etiqueta }: { activo: boolean; onCambiar: (activo: boolean) => void; etiqueta: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={activo}
-      aria-label={etiqueta}
-      onClick={() => onCambiar(!activo)}
-      className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${activo ? 'bg-brand' : 'bg-border'}`}
-    >
-      <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow transition-transform motion-reduce:transition-none ${activo ? 'translate-x-5' : ''}`} />
-    </button>
-  )
 }
 
 export function HorarioSucursalForm({ estado, onCambiar }: { estado: EstadoHorario; onCambiar: (estado: EstadoHorario) => void }) {

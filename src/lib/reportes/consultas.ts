@@ -1,7 +1,8 @@
 import type { Prisma } from '@prisma/client'
+import { nombreOpcion } from '@/lib/combos/combos-reglas'
 import { ESTADOS_PEDIDO } from '@/lib/pedidos/pedidos-estados'
 import { prisma } from '@/lib/db/prisma'
-import type { Agrupacion, CambioPedido, DatosReportes, FiltrosReportes, PedidoReporte, Persona, ProductoMasVendido, TurnoReporte, VentaPorPeriodo } from './tipos'
+import type { Agrupacion, CambioPedido, ComponenteVendido,DatosReportes, FiltrosReportes, PedidoReporte, Persona, ProductoMasVendido, TurnoReporte, VentaPorPeriodo } from './tipos'
 
 export class ErrorReporte extends Error {
   constructor(public status: number, mensaje: string) {
@@ -90,6 +91,10 @@ const camposPedido = {
   detalles: { select: {
     idProducto: true, cantidad: true, subtotal: true,
     producto: { select: { nombre: true } },
+    componentes: { select: {
+      idProducto: true, idVariacion: true, cantidad: true,
+      producto: { select: { nombre: true } }, variacion: { select: { nombre: true } },
+    } },
   } },
 } satisfies Prisma.PedidoSelect
 
@@ -130,7 +135,8 @@ export function calcularReportes(
   const ventasPorOrigen = (['mostrador', 'online'] as const).map((origen) => ({ origen, totalVendido: 0, cantidadPedidos: 0 }))
   const ventasPorEntrega = (['retiro', 'delivery'] as const).map((tipoEntrega) => ({ tipoEntrega, totalVendido: 0, cantidadPedidos: 0 }))
   const productos = new Map<number, ProductoMasVendido>()
-  const franjas = new Map<string, { diaSemana: number; hora: number; cantidad: number }>()
+  const componentes = new Map<string, ComponenteVendido>()
+  const franjas = new Map<string,{ diaSemana: number; hora: number; cantidad: number }>()
   const filas: PedidoReporte[] = []
   let totalVendido = 0
   let cantidadPedidosPagados = 0
@@ -187,6 +193,15 @@ export function calcularReportes(
       fila.cantidad += detalle.cantidad
       fila.totalVendido += detalle.subtotal
       productos.set(detalle.idProducto, fila)
+      // La cantidad del componente es por combo: se multiplica por los combos vendidos.
+      for (const parte of detalle.componentes) {
+        const clave = `${detalle.idProducto}-${parte.idProducto}-${parte.idVariacion ?? 0}`
+        const vendida = componentes.get(clave) ?? {
+          combo: detalle.producto.nombre, producto: nombreOpcion(parte.producto.nombre, parte.variacion?.nombre ?? null), unidades: 0,
+        }
+        vendida.unidades += parte.cantidad * detalle.cantidad
+        componentes.set(clave, vendida)
+      }
     }
     const diaSemana = new Date(dia + 'T00:00:00Z').getUTCDay()
     const clave = `${diaSemana}-${hora}`
@@ -204,6 +219,8 @@ export function calcularReportes(
     ventasPorPeriodo: redondear([...periodos.values()]),
     ventasPorHora: redondear(ventasPorHora),
     productosMasVendidos: redondear([...productos.values()].sort((a, b) => b.cantidad - a.cantidad || a.idProducto - b.idProducto).slice(0, 10)),
+    componentesVendidos: [...componentes.values()].sort((a, b) =>
+      a.combo.localeCompare(b.combo, 'es') || b.unidades - a.unidades || a.producto.localeCompare(b.producto, 'es')),
     ventasPorSucursal: filtros.sucursal === 'todas' ? redondear([...porSucursal.values()]) : null,
     ventasPorMetodoPago: redondear(ventasPorMetodoPago),
     ventasPorOrigen: redondear(ventasPorOrigen),

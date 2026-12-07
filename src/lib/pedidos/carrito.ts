@@ -19,7 +19,7 @@ import {
   ErrorCombo, esParteFija, resolverCombo, textoComponente, type EleccionCombo, type GrupoCombo,
 } from '@/lib/combos/combos-reglas'
 import {
-  MAX_ACLARACION, MAX_ACLARACION_ITEM, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO,
+  MAX_ACLARACION_ITEM, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO,
   claveCombinacion, normalizarAclaracionItem,
 } from './pedidos-validacion'
 import { textoOpciones } from './pedidos-estados'
@@ -402,6 +402,36 @@ function avisar() {
   window.dispatchEvent(new Event(EVENTO_LOCAL))
 }
 
+// El carrito vence a los 30 minutos sin usarse (agregar, cambiar o volver a la carta, al
+// carrito o al pago): así nadie encuentra el pedido de otro día.
+export const MINUTOS_VIGENCIA_CARRITO = 30
+
+// Sin hora guardada (carritos de antes de esta regla) cuenta como vencido.
+export function carritoVencido(ultimoUso: number | null, ahora = Date.now()) {
+  return ultimoUso === null || ahora - ultimoUso > MINUTOS_VIGENCIA_CARRITO * 60_000
+}
+
+const claveUso = (slug: string) => `carrito-uso-v1:${slug}`
+// Sucursales cuyo carrito se vació por vencido, para avisar una vez.
+const vencidos = new Set<string>()
+
+function leerUltimoUso(slug: string) {
+  try {
+    const valor = Number(localStorage.getItem(claveUso(slug)))
+    return valor > 0 ? valor : null
+  } catch {
+    return null
+  }
+}
+
+function marcarUso(slug: string) {
+  try {
+    localStorage.setItem(claveUso(slug), String(Date.now()))
+  } catch {
+    // Sin storage no hay carrito que vencer.
+  }
+}
+
 function guardar(slug: string, items: ItemCarrito[]) {
   try {
     if (items.length === 0) localStorage.removeItem(clave(slug))
@@ -409,31 +439,7 @@ function guardar(slug: string, items: ItemCarrito[]) {
   } catch {
     // Sin storage disponible (modo privado estricto): el carrito no persiste.
   }
-  avisar()
-}
-
-// Aclaración para la cocina de todo el pedido ("2 sin cebolla, la otra completa"). Se
-// guarda aparte del carrito, por sucursal, para que no se pierda al volver a la carta.
-// Es texto (no un objeto), así que useSyncExternalStore la compara sin cache.
-function claveAclaracion(slug: string) {
-  return `carrito-aclaracion-v1:${slug}`
-}
-
-function leerAclaracion(slug: string): string {
-  try {
-    return localStorage.getItem(claveAclaracion(slug)) ?? ''
-  } catch {
-    return ''
-  }
-}
-
-function guardarAclaracion(slug: string, texto: string) {
-  try {
-    if (texto) localStorage.setItem(claveAclaracion(slug), texto)
-    else localStorage.removeItem(claveAclaracion(slug))
-  } catch {
-    // Sin storage disponible: la aclaración no persiste.
-  }
+  marcarUso(slug)
   avisar()
 }
 
@@ -474,10 +480,10 @@ export function useCarrito(slug: string) {
     () => SIN_NOMBRES,
   )
 
-  const aclaracion = useSyncExternalStore(
+  const vencio = useSyncExternalStore(
     suscribir,
-    useCallback(() => leerAclaracion(slug), [slug]),
-    () => '',
+    useCallback(() => vencidos.has(slug), [slug]),
+    () => false,
   )
 
   const { cantidadTotal, total } = useMemo(() => calcularTotales(items), [items])
@@ -546,19 +552,18 @@ export function useCarrito(slug: string) {
     },
     [aplicar, slug],
   )
-  // Después de confirmar el pedido: se vacía el carrito y se borra su aclaración.
-  const vaciar = useCallback(() => {
-    guardarAclaracion(slug, '')
-    guardar(slug, [])
-  }, [slug])
-  const cambiarAclaracion = useCallback(
-    (texto: string) => guardarAclaracion(slug, texto.slice(0, MAX_ACLARACION)),
-    [slug],
-  )
+  // Después de confirmar el pedido.
+  const vaciar = useCallback(() => guardar(slug, []), [slug])
 
   // Se llama al cargar una página que trae el menú vigente (no en cada lectura).
   const reconciliar = useCallback(
     (menu: ProductoCarrito[]) => {
+      if (leer(slug).length > 0 && carritoVencido(leerUltimoUso(slug))) {
+        vencidos.add(slug)
+        guardar(slug, [])
+        return
+      }
+      marcarUso(slug)
       const resultado = reconciliarConMenu(leer(slug), menu)
       if (!resultado.cambio) return
       registrarQuitados(slug, resultado.quitados.map(nombreLinea))
@@ -568,13 +573,14 @@ export function useCarrito(slug: string) {
   )
 
   const descartarAviso = useCallback(() => {
-    if (!quitadosPorSucursal.delete(slug)) return
+    const habiaQuitados = quitadosPorSucursal.delete(slug)
+    if (!vencidos.delete(slug) && !habiaQuitados) return
     avisar()
   }, [slug])
 
   return {
-    items, cantidadTotal, total, productosQuitados, aclaracion,
-    agregar, editar, cambiarCantidad, quitar, restaurar, vaciar, quitarProductos, reconciliar, descartarAviso, cambiarAclaracion,
+    items, cantidadTotal, total, productosQuitados, vencio,
+    agregar, editar, cambiarCantidad, quitar, restaurar, vaciar, quitarProductos, reconciliar, descartarAviso,
   }
 }
 

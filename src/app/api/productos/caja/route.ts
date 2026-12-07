@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { authOptions } from '@/lib/auth/auth'
 import { prisma } from '@/lib/db/prisma'
 import { comboDisponible, gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
+import { agotadosDelProducto, extraDisponibleEn, sinAgotados } from '@/lib/productos/extras-sucursal'
 import { ordenarVariaciones } from '@/lib/productos/variacion-principal'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
 import { obtenerSucursalActiva } from '@/lib/sucursales/sucursal-activa'
@@ -65,10 +66,11 @@ export async function GET() {
                 },
                 // Los extras activos que admite, igual que en la carta.
                 extras: {
-                  where: { extra: { activo: true } },
+                  where: { extra: extraDisponibleEn(activa.idSucursal) },
                   orderBy: { extra: { nombre: 'asc' } },
                   select: { extra: { select: { idExtra: true, nombre: true, precioAdicional: true } } },
                 },
+                extrasAgotados: agotadosDelProducto(activa.idSucursal),
                 gruposCombo: gruposComboDe(activa.idSucursal),
               },
             },
@@ -90,7 +92,7 @@ export async function GET() {
         imagenUrl: urlImagenPublica(producto.imagenPath),
         // En el orden de su categoría: la primera es la principal.
         variaciones: ordenarVariaciones(producto.variaciones, producto.categoria.nombresVariaciones),
-        extras: producto.extras.map(({ extra }) => extra),
+        extras: sinAgotados(producto.extras, producto.extrasAgotados).map(({ extra }) => extra),
         permiteAclaraciones: producto.categoria.permiteAclaraciones,
         combo: gruposVigentes(producto.gruposCombo),
         // Un combo con una parte sin opciones figura sin stock.

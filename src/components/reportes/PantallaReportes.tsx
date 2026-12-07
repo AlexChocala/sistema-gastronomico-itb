@@ -320,7 +320,8 @@ function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: Pestana
           <p className="text-sm text-muted">
             {actual.id === 'pedidos'
               ? datos.pedidos.length > 0 ? 'No hay pedidos que coincidan con los filtros.' : 'No hay pedidos registrados en este período.'
-              : actual.id === 'turnos' ? 'No se abrió ninguna caja en este período.' : 'No hay pedidos pagados en este período.'}
+              : actual.id === 'turnos' ? 'No se abrió ninguna caja en este período.'
+                : actual.id === 'combos' ? 'No se vendieron combos en este período.' : 'No hay pedidos pagados en este período.'}
           </p>
         ) : (
           <>

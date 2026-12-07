@@ -243,9 +243,12 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
             className={`${estilosBoton({ tamano: 'grande' })} min-w-0 flex-1 justify-between! px-4!`}
           >
             {/* En celular se acorta para que el total entre al lado. */}
-            {inicial
-              ? <span>Guardar<span className="max-sm:sr-only"> cambios</span></span>
-              : <span>Agregar<span className="max-sm:sr-only"> al pedido</span></span>}
+            {falta && falta.grupo.cantidad > 1
+              // En un surtido se dice cuántas faltan antes de tocar el botón.
+              ? <span>{falta.faltan === 1 ? 'Te falta 1' : `Te faltan ${falta.faltan}`}</span>
+              : inicial
+                ? <span>Guardar<span className="max-sm:sr-only"> cambios</span></span>
+                : <span>Agregar<span className="max-sm:sr-only"> al pedido</span></span>}
             <span className="font-bold whitespace-nowrap tabular-nums">{formatearPrecio(total)}</span>
           </button>
         </div>

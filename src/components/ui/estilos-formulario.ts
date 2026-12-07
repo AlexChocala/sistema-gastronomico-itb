@@ -22,4 +22,4 @@ export const claseBotonCrear =
 
 // Acción de texto dentro de un formulario ("Agregar tamaños", "Nuevo extra", "Editar").
 export const claseBotonTexto =
-  'inline-flex w-fit cursor-pointer items-center gap-1.5 text-sm text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-md text-sm text-accent hover:underline focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50'

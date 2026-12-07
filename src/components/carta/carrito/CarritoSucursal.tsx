@@ -13,7 +13,7 @@ import { ModalProducto } from '@/components/carta/menu/ModalProducto'
 import type { ProductoMenu } from '@/lib/sucursales/sucursales-publicas'
 import { estilosBoton } from '@/components/ui/Button'
 import { nombreLinea, useCarrito, useHidratado, type EleccionProducto, type ItemCarrito, type ProductoCarrito } from '@/lib/pedidos/carrito'
-import { MAX_ACLARACION, MAX_CANTIDAD_ITEM } from '@/lib/pedidos/pedidos-validacion'
+import { MAX_CANTIDAD_ITEM } from '@/lib/pedidos/pedidos-validacion'
 import { formatearPrecio } from '@/lib/utils/precio'
 import { AvisoDeshacer } from '@/components/carta/compartidos/AvisoDeshacer'
 import { AvisoQuitados } from '@/components/carta/compartidos/AvisoQuitados'
@@ -117,7 +117,7 @@ export function CarritoSucursal({ slug, productos, sugerencias = [], catalogo = 
 
   const cerrarAviso = useCallback(() => setQuitada(null), [])
 
-  const aviso = <AvisoQuitados nombres={carrito.productosQuitados} onCerrar={carrito.descartarAviso} />
+  const aviso = <AvisoQuitados nombres={carrito.productosQuitados} vencio={carrito.vencio} onCerrar={carrito.descartarAviso} />
   const avisoDeshacer = quitada && (
     <AvisoDeshacer key={quitada.id} nombre={nombreLinea(quitada.linea)} onDeshacer={deshacer} onCerrar={cerrarAviso} />
   )
@@ -265,26 +265,6 @@ export function CarritoSucursal({ slug, productos, sugerencias = [], catalogo = 
         idsEnCarrito={carrito.items.flatMap((item) => [item.idProducto, ...(item.componentes ?? []).map((c) => c.idProducto)])}
         onAgregar={(sugerencia, eleccion) => void carrito.agregar(sugerencia.producto, eleccion)}
       />
-
-      {/* Para lo que vale para todo el pedido; lo de cada producto se escribe al agregarlo. */}
-      <div className="flex flex-col gap-2 rounded-3xl bg-surface p-4 shadow-sm">
-        <label htmlFor="aclaracion-pedido" className="font-semibold">
-          Aclaración para todo el pedido <span className="text-sm font-normal text-muted">(opcional)</span>
-        </label>
-        <textarea
-          id="aclaracion-pedido"
-          rows={2}
-          maxLength={MAX_ACLARACION}
-          value={carrito.aclaracion}
-          onChange={(evento) => carrito.cambiarAclaracion(evento.target.value)}
-          placeholder="Ej: mandar cubiertos"
-          aria-describedby="aclaracion-pedido-largo"
-          className="w-full resize-none rounded-2xl border border-border bg-bg px-4 py-3 text-sm font-normal outline-none transition-colors placeholder:text-muted focus:border-accent"
-        />
-        <p id="aclaracion-pedido-largo" className="self-end text-xs font-normal text-muted tabular-nums">
-          {carrito.aclaracion.length}/{MAX_ACLARACION}
-        </p>
-      </div>
 
       <Link
         href={`/${slug}`}

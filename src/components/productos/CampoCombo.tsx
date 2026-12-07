@@ -6,25 +6,51 @@
 
 import { Trash2, X } from '@/components/icons'
 import { claseBotonIcono, claseCampo } from '@/components/ui/estilos-formulario'
-import { parteNueva, tamanosDe, type FilaParte, type ProductoParaCombo } from '@/lib/combos/combos-formulario'
+import { parteNueva, parteSurtida, resumenParte, tamanosDe, type FilaParte, type ProductoParaCombo } from '@/lib/combos/combos-formulario'
 import { MAX_GRUPOS_COMBO, MAX_NOMBRE_GRUPO, MAX_UNIDADES_GRUPO } from '@/lib/combos/combos-reglas'
 
-// Desplegable que solo sirve para agregar: vuelve a quedar sin nada elegido.
-function AgregarProducto({ etiqueta, productos, onAgregar }: {
+type Categoria = { idCategoria: number; nombre: string }
+
+// Las categorías que tienen productos para ofrecer como surtido.
+function categoriasDe(productos: ProductoParaCombo[]): Categoria[] {
+  const porId = new Map<number, Categoria>()
+  for (const { categoria } of productos) {
+    if (categoria.idCategoria) porId.set(categoria.idCategoria, { idCategoria: categoria.idCategoria, nombre: categoria.nombre })
+  }
+  return [...porId.values()]
+}
+
+// Desplegable que solo sirve para agregar: vuelve a quedar sin nada elegido. Con
+// `onSurtido` ofrece además "todos los de una categoría" (docenas, sándwiches).
+function AgregarProducto({ etiqueta, productos, onAgregar, onSurtido }: {
   etiqueta: string
   productos: ProductoParaCombo[]
   onAgregar: (producto: ProductoParaCombo) => void
+  onSurtido?: (categoria: Categoria) => void
 }) {
   const categorias = [...new Set(productos.map((producto) => producto.categoria.nombre))]
   return (
     <select
       value="" aria-label={etiqueta} className={`${claseCampo} cursor-pointer text-accent`}
       onChange={(evento) => {
+        const [tipo, id] = evento.target.value.split(':')
+        if (tipo === 'surtido') {
+          const categoria = categoriasDe(productos).find((c) => String(c.idCategoria) === id)
+          if (categoria) onSurtido?.(categoria)
+          return
+        }
         const producto = productos.find((p) => String(p.idProducto) === evento.target.value)
         if (producto) onAgregar(producto)
       }}
     >
       <option value="">{etiqueta}</option>
+      {onSurtido && (
+        <optgroup label="Surtido a elección (docenas)">
+          {categoriasDe(productos).map((categoria) => (
+            <option key={categoria.idCategoria} value={`surtido:${categoria.idCategoria}`}>Todos los de {categoria.nombre}</option>
+          ))}
+        </optgroup>
+      )}
       {categorias.map((categoria) => (
         <optgroup key={categoria} label={categoria}>
           {productos.filter((p) => p.categoria.nombre === categoria).map((p) => (
@@ -66,7 +92,7 @@ export function CampoCombo({ partes, productos, onCambiar, deshabilitado }: {
 
   return (
     <fieldset className="flex flex-col gap-3" disabled={deshabilitado}>
-      <legend className="mb-1 text-sm">Combo <span className="text-muted">(opcional)</span></legend>
+      <legend className="mb-1 text-sm">Qué incluye <span className="text-muted">(solo combos y docenas)</span></legend>
 
       {partes.map((parte) => (
         <div key={parte.id} className="flex flex-col gap-3 rounded-2xl bg-bg p-3">
@@ -91,6 +117,9 @@ export function CampoCombo({ partes, productos, onCambiar, deshabilitado }: {
             </button>
           </div>
 
+          <p className="px-1 text-xs text-muted">{resumenParte(parte, productos)}</p>
+
+          {!parte.idCategoria && (<>
           <ul className="divide-y divide-border/60 rounded-2xl bg-surface px-3 text-sm">
             {parte.productos.map((fila) => {
               const producto = productos.find((p) => p.idProducto === fila.idProducto)
@@ -143,6 +172,7 @@ export function CampoCombo({ partes, productos, onCambiar, deshabilitado }: {
             productos={productos.filter((p) => !parte.productos.some((f) => f.idProducto === p.idProducto))}
             onAgregar={(producto) => cambiarParte(parte.id, { productos: [...parte.productos, { idProducto: producto.idProducto, recargos: {} }] })}
           />
+          </>)}
         </div>
       ))}
 
@@ -151,6 +181,7 @@ export function CampoCombo({ partes, productos, onCambiar, deshabilitado }: {
           etiqueta={partes.length === 0 ? '+ Agregar lo que incluye' : '+ Agregar otra cosa que incluye'}
           productos={productos}
           onAgregar={(producto) => onCambiar([...partes, parteNueva(producto, partes)])}
+          onSurtido={(categoria) => onCambiar([...partes, parteSurtida(categoria, partes)])}
         />
       )}
     </fieldset>

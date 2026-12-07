@@ -230,6 +230,7 @@ export function generarDatosDeEjemplo(filtros: FiltrosReportes): DatosReportes {
     ventasPorPeriodo: [...periodos.values()],
     ventasPorHora,
     productosMasVendidos,
+    componentesVendidos: [],
     ventasPorSucursal: filtros.sucursal === 'todas' ? [...porSucursal.values()] : null,
     ventasPorMetodoPago,
     ventasPorOrigen,

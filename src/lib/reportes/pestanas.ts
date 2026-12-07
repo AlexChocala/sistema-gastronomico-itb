@@ -7,7 +7,7 @@ import { formatearPrecio } from '@/lib/utils/precio'
 import { textoCambios, textoCobradoPor } from './participacion'
 import type { Agrupacion, DatosReportes } from './tipos'
 
-export type IdPestana = 'periodo' | 'horario' | 'productos' | 'sucursales' | 'pago' | 'origen' | 'entrega' | 'demanda' | 'pedidos' | 'turnos'
+export type IdPestana = 'periodo' | 'horario' | 'productos' | 'combos' |'sucursales' | 'pago' | 'origen' | 'entrega' | 'demanda' | 'pedidos' | 'turnos'
 export type TipoGrafico = 'linea' | 'barras' | 'barrasHorizontales' | 'torta' | 'mapa'
 export type Formato = 'texto' | 'numero' | 'precio'
 export type Valor = string | number
@@ -88,6 +88,14 @@ export const PESTANAS: Pestana[] = [
     columnas: [{ titulo: 'Producto', formato: 'texto' }, { titulo: 'Cantidad', formato: 'numero' }, TOTAL],
     filas: (datos) => datos.productosMasVendidos.map((f) => [f.nombre, f.cantidad, f.totalVendido]),
     grafico: { tipo: 'barrasHorizontales', etiqueta: 0, valor: 1 },
+  },
+  {
+    // Los sabores y bebidas que salieron dentro de combos y docenas. No llevan precio propio.
+    id: 'combos',
+    titulo: 'Dentro de los combos',
+    columnas: [{ titulo: 'Combo', formato: 'texto' }, { titulo: 'Llevó', formato: 'texto' }, { titulo: 'Unidades', formato: 'numero' }],
+    filas: (datos) => datos.componentesVendidos.map((f) => [f.combo, f.producto, f.unidades]),
+    grafico: null,
   },
   {
     id: 'sucursales',
@@ -191,5 +199,6 @@ export const PESTANAS: Pestana[] = [
 export function estaVacia(id: IdPestana, datos: DatosReportes) {
   if (id === 'pedidos') return datos.pedidos.length === 0
   if (id === 'turnos') return datos.turnos.length === 0
+  if (id === 'combos') return datos.componentesVendidos.length === 0
   return datos.resumen.cantidadPedidos === 0
 }

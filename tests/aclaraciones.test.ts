@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { MAX_ACLARACION_ITEM, claveCombinacion, validarAccionPedido } from '../src/lib/pedidos/pedidos-validacion'
-import { agregarLinea, armarLinea, normalizarGuardado, reconciliarConMenu, reemplazarLinea } from '../src/lib/pedidos/carrito'
+import { agregarLinea, armarLinea, normalizarGuardado, reconciliarConMenu, reemplazarLinea, carritoVencido } from '../src/lib/pedidos/carrito'
 import { itemsParaPedido } from '../src/lib/pedidos/items-pedido'
 import { aclaracionesPorDefecto } from '../src/lib/productos/sugerencias-categorias'
 
@@ -61,4 +61,11 @@ test('Bebidas arranca sin aclaraciones y el resto con ellas', () => {
   assert.equal(aclaracionesPorDefecto(' bebidas '), false)
   assert.equal(aclaracionesPorDefecto('Hamburguesas'), true)
   assert.equal(aclaracionesPorDefecto('Wraps'), true)
+})
+
+test('el carrito vence a los 30 minutos sin uso, y los de antes de la regla también', () => {
+  const ahora = 10_000_000
+  assert.equal(carritoVencido(ahora - 29 * 60_000, ahora), false)
+  assert.equal(carritoVencido(ahora - 31 * 60_000, ahora), true)
+  assert.equal(carritoVencido(null, ahora), true)
 })

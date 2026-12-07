@@ -86,7 +86,7 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
       {categorias.length > 1 && <NavCategorias categorias={categorias} />}
 
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-4 pt-6 pb-32">
-        <AvisoQuitados nombres={carrito.productosQuitados} onCerrar={carrito.descartarAviso} />
+        <AvisoQuitados nombres={carrito.productosQuitados} vencio={carrito.vencio} onCerrar={carrito.descartarAviso} />
 
         {categorias.map((categoria) => (
           <section

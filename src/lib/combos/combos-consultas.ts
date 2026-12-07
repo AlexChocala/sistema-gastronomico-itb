@@ -10,6 +10,27 @@ export function gruposComboDe(idSucursal: number) {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
       idGrupo: true, nombre: true, cantidad: true,
+      // Parte "surtida": las opciones son los productos de la categoría (no combos).
+      categoria: {
+        select: {
+          activa: true,
+          productos: {
+            where: { activo: true, gruposCombo: { none: {} } },
+            orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
+            select: {
+              idProducto: true, nombre: true, precio: true,
+              sucursales: { where: { idSucursal }, select: { disponible: true } },
+              // La más barata es la unidad.
+              variaciones: {
+                where: { disponible: true },
+                orderBy: [{ precioAdicional: 'asc' }, { idVariacion: 'asc' }],
+                take: 1,
+                select: { idVariacion: true },
+              },
+            },
+          },
+        },
+      },
       opciones: {
         orderBy: { idOpcion: 'asc' },
         select: {
@@ -36,7 +57,7 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
     idGrupo: grupo.idGrupo,
     nombre: grupo.nombre,
     cantidad: grupo.cantidad,
-    opciones: grupo.opciones
+    opciones: grupo.categoria ? opcionesDeCategoria(grupo.categoria) : grupo.opciones
       .filter(({ producto, variacion }) => producto.activo && producto.categoria.activa
         && producto.sucursales[0]?.disponible && (variacion === null || variacion.disponible))
       .map((opcion) => ({
@@ -50,6 +71,29 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
         predeterminada: opcion.predeterminada,
       })),
   }))
+}
+
+// Estas opciones no tienen fila en ComboOpcion: su identificador se arma con el producto,
+// en un rango que los ids reales no alcanzan.
+export const BASE_OPCION_SURTIDA = 1_000_000_000
+
+// Un producto más caro que el más barato de la categoría suma la diferencia por unidad. Se
+// compara contra todos, para que el precio no cambie según lo que haya en cada sucursal.
+export function opcionesDeCategoria(categoria: NonNullable<FilaGrupo['categoria']>): GrupoCombo['opciones'] {
+  if (!categoria.activa || categoria.productos.length === 0) return []
+  const base = Math.min(...categoria.productos.map((producto) => producto.precio))
+  return categoria.productos
+    .filter((producto) => producto.sucursales[0]?.disponible)
+    .map((producto) => ({
+      idOpcion: BASE_OPCION_SURTIDA + producto.idProducto,
+      idProducto: producto.idProducto,
+      idVariacion: producto.variaciones[0]?.idVariacion ?? null,
+      nombre: producto.nombre,
+      producto: producto.nombre,
+      tamano: null,
+      recargo: Math.round((producto.precio - base) * 100) / 100,
+      predeterminada: false,
+    }))
 }
 
 export function comboDisponible(grupos: GrupoCombo[]) {

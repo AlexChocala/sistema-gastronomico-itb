@@ -32,7 +32,10 @@ export type VentaPorHora = Totales & { hora: number }
 // Top 10 por cantidad.
 export type ProductoMasVendido = { idProducto: number; nombre: string; cantidad: number; totalVendido: number }
 
-export type VentaPorSucursal = Totales & { idSucursal: number; nombre: string }
+// Unidades que salieron dentro de cada combo, por producto y tamaño.
+export type ComponenteVendido = { combo: string; producto: string; unidades: number }
+
+export type VentaPorSucursal =Totales & { idSucursal: number; nombre: string }
 export type VentaPorMetodoPago = Totales & { metodoPago: MetodoPago }
 export type VentaPorOrigen = Totales & { origen: OrigenPedido }
 export type VentaPorEntrega = Totales & { tipoEntrega: TipoEntrega }
@@ -92,6 +95,7 @@ export type DatosReportes = {
   ventasPorPeriodo: VentaPorPeriodo[]
   ventasPorHora: VentaPorHora[]
   productosMasVendidos: ProductoMasVendido[]
+  componentesVendidos: ComponenteVendido[] // por combo, y dentro de cada uno de más a menos
   ventasPorSucursal: VentaPorSucursal[] | null // null si se filtró una sucursal
   ventasPorMetodoPago: VentaPorMetodoPago[]
   ventasPorOrigen: VentaPorOrigen[]
