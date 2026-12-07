@@ -43,6 +43,7 @@ import { Casilla } from '@/components/ui/Casilla'
 import { Radio } from '@/components/ui/Radio'
 import { AperturaCaja, CierreCaja } from '@/components/caja/TurnoCaja'
 import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
+import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
 const TODAS = 'Todos'
 // Billetes que circulan en Argentina: atajos del panel de cobro.
@@ -476,7 +477,8 @@ function PanelCobro({
   const faltante = total - montoRecibido
   const efectivoParte = Number(efectivoDividido)
   const divididoValido = efectivoDividido !== '' && efectivoParte > 0 && efectivoParte < total
-  const pagoValido = /^\d{4}$/.test(pin) && (dividido
+  const sinPin = useCobroSinPin()
+  const pagoValido = (sinPin || /^\d{4}$/.test(pin)) && (dividido
     ? divididoValido
     : metodoPago === 'transferencia' || (pagaCon !== '' && faltante <= 0))
 
@@ -586,7 +588,7 @@ function PanelCobro({
       )}
 
       <div className="mt-auto flex flex-col gap-2">
-        <CampoPinCaja id="cobro-pin" valor={pin} onCambiar={onCambiarPin} etiqueta="Tu PIN (quién cobra)" />
+        {!sinPin && <CampoPinCaja id="cobro-pin" valor={pin} onCambiar={onCambiarPin} etiqueta="Tu PIN (quién cobra)" />}
       </div>
 
       {error && (
@@ -651,6 +653,8 @@ export default function CajaPage() {
   const [metodoPago, setMetodoPago] = useState<MetodoPagoPantalla>('efectivo')
   const [pagaCon, setPagaCon] = useState('')
   const [pin, setPin] = useState('')
+  // Emprendedor: no hay pantalla del mostrador, así que el ticket no la menciona.
+  const sinMostrador = useCobroSinPin()
   const [dividido, setDividido] = useState(false)
   const [efectivoDividido, setEfectivoDividido] = useState('')
   const turnos = useTurnoCaja()
@@ -1121,7 +1125,7 @@ export default function CajaPage() {
         />
       )}
 
-      {ultimoCobrado && <TicketsPedido pedido={ultimoCobrado.pedido} pagaCon={ultimoCobrado.pagaCon} />}
+      {ultimoCobrado && <TicketsPedido pedido={ultimoCobrado.pedido} pagaCon={ultimoCobrado.pagaCon} sinMostrador={sinMostrador} />}
     </>
   )
 }

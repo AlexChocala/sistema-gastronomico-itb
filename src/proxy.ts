@@ -42,13 +42,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL('/dashboard', request.url))
   }
 
-  // Caja y Cocina son para quien opera la sucursal: el admin solo ve los pedidos, para
-  // que no cargue ni mueva uno por error (por ejemplo, con otra sucursal activa). La API
-  // de pedidos también lo valida.
-  const esPantallaOperativa = ['/pantallas/caja', '/pantallas/cocina', '/pantallas/entregas'].some((ruta) => pathname === ruta || pathname.startsWith(ruta + '/'))
-  if (esPantallaOperativa && token.rol === 'admin') {
-    return NextResponse.redirect(new URL('/dashboard', request.url))
-  }
+  // Caja, Cocina y Entregas: si el administrador puede entrar depende del modo del sistema,
+  // que está en la base. Lo decide el layout de cada pantalla (ProveedorSucursalServidor) y,
+  // además, la API de pedidos y de caja.
 
   return NextResponse.next()
 }

@@ -8,6 +8,16 @@ import { createHmac, randomInt } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
 import { LARGO_PIN, MENSAJE_PIN, pinValido } from './pin-formato'
+import { obtenerReglas } from '@/lib/negocio/modo'
+
+// A quién se busca cuando alguien escribe un PIN: empleados y supervisores de la sucursal y,
+// en equipo chico, también el administrador (que no tiene sucursal asignada).
+function duenosPosibles(idSucursal: number, adminUsaPin: boolean) {
+  return [
+    { idSucursal, rol: { nombre: { in: ['empleado', 'supervisor'] } } },
+    ...(adminUsaPin ? [{ rol: { nombre: 'admin' } }] : []),
+  ]
+}
 
 export const MAX_PIN_FALLIDOS = 5
 export const MINUTOS_BLOQUEO_PIN = 5
@@ -82,11 +92,11 @@ export async function generarPin(db: PrismaClient, idUsuario: number): Promise<s
 // inexistentes).
 const fallosPorSucursal = new Map<number, { fallos: number; bloqueadoHasta: number }>()
 
-async function identificarSinSesion(db: PrismaClient, idSucursal: number, pin: string): Promise<number> {
+async function identificarSinSesion(db: PrismaClient, idSucursal: number, pin: string, adminUsaPin: boolean): Promise<number> {
   const registro = fallosPorSucursal.get(idSucursal) ?? { fallos: 0, bloqueadoHasta: 0 }
   if (registro.bloqueadoHasta > Date.now()) throw new ErrorPedido(429, `Demasiados PIN incorrectos. Esperá ${MINUTOS_BLOQUEO_PIN} minutos.`)
   const dueno = await db.usuario.findFirst({
-    where: { pinClave: clavePin(pin), activo: true, idSucursal, rol: { nombre: { in: ['empleado', 'supervisor'] } } },
+    where: { pinClave: clavePin(pin), activo: true, OR: duenosPosibles(idSucursal, adminUsaPin) },
     select: { idUsuario: true },
   })
   if (!dueno) {
@@ -105,8 +115,14 @@ export async function identificarPorPin(
   sesion: { idUsuario: number | null; idSucursal: number },
   pin: unknown,
 ): Promise<number> {
+  const reglas = await obtenerReglas(db)
+  // Emprendedor: el administrador trabaja solo y cobra sin PIN; el responsable es él.
+  if (sesion.idUsuario !== null && reglas.adminCobra && !reglas.adminUsaPin) {
+    const quien = await db.usuario.findUnique({ where: { idUsuario: sesion.idUsuario }, select: { rol: { select: { nombre: true } } } })
+    if (quien?.rol.nombre === 'admin') return sesion.idUsuario
+  }
   if (!pinValido(pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-  if (sesion.idUsuario === null) return identificarSinSesion(db, sesion.idSucursal, pin)
+  if (sesion.idUsuario === null) return identificarSinSesion(db, sesion.idSucursal, pin, reglas.adminUsaPin)
   const idSesion = sesion.idUsuario
 
   const sesionActual = await db.usuario.findUnique({ where: { idUsuario: idSesion }, select: { pinBloqueadoHasta: true } })
@@ -116,8 +132,7 @@ export async function identificarPorPin(
 
   const dueno = await db.usuario.findFirst({
     where: {
-      pinClave: clavePin(pin), activo: true, idSucursal: sesion.idSucursal,
-      rol: { nombre: { in: ['empleado', 'supervisor'] } },
+      pinClave: clavePin(pin), activo: true, OR: duenosPosibles(sesion.idSucursal, reglas.adminUsaPin),
     },
     select: { idUsuario: true },
   })

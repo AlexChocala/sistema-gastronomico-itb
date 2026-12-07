@@ -150,6 +150,8 @@ async function renderizarConfiguracion(rol: string | null) {
     '@/lib/negocio/negocio': { urlLogoNegocio: () => null },
     '@/components/forms/ConfiguracionNegocioForm': { ConfiguracionNegocioForm: Negocio },
     '@/components/tema/ConfiguracionApariencia': { ConfiguracionApariencia: Apariencia },
+    '@/components/configuracion/SelectorModo': { SelectorModo: () => null },
+    '@/lib/negocio/modos': { esModo: () => false, MODO_POR_DEFECTO: 'grande' },
   }
   runInNewContext(codigo, { exports, require: (nombre: string) => {
     assert.ok(nombre in dependencias, `Dependencia inesperada: ${nombre}`)
@@ -211,9 +213,11 @@ test('el proxy sigue reservando Usuarios al administrador', async () => {
     assert.deepEqual(await pasarPorProxy('/usuarios', rol), { permitido: false, destino: '/dashboard' })
   }
 })
-test('el proxy conserva las restricciones de las pantallas operativas', async () => {
+// Si el admin entra a Caja, Cocina y Entregas depende del modo (está en la base): lo decide
+// el layout de cada pantalla, no el proxy. El proxy solo exige sesión.
+test('el proxy deja pasar a las pantallas operativas con sesión; el modo lo decide el layout', async () => {
   for (const ruta of ['/pantallas/caja', '/pantallas/cocina', '/pantallas/entregas']) {
-    assert.deepEqual(await pasarPorProxy(ruta, 'admin'), { permitido: false, destino: '/dashboard' })
+    assert.equal((await pasarPorProxy(ruta, 'admin')).permitido, true)
     assert.equal((await pasarPorProxy(ruta, 'empleado')).permitido, true)
   }
 })

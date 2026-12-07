@@ -10,6 +10,7 @@ import { PastillaSucursal } from '@/components/sucursal/SucursalActiva'
 import { formatearPrecio } from '@/lib/utils/precio'
 import type { CajaConTurno, ResumenCierre } from '@/lib/caja/turnos-cliente'
 import { CampoMonto, CampoPinCaja, claseBotonCaja, claseCampoCaja } from './CamposCaja'
+import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
 const textoError = (e: unknown) => (e instanceof Error ? e.message : 'No se pudo completar. Intentá de nuevo.')
 
@@ -23,13 +24,14 @@ export function AperturaCaja({
 }) {
   const [monto, setMonto] = useState('')
   const [pin, setPin] = useState('')
+  const sinPin = useCobroSinPin()
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
 
   async function abrir(evento: FormEvent) {
     evento.preventDefault()
     if (monto === '') return setError('Indicá con cuánto efectivo se abre la caja (puede ser 0).')
-    if (!/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
+    if (!sinPin && !/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
     setEnviando(true)
     setError('')
     try {
@@ -74,7 +76,7 @@ export function AperturaCaja({
           )}
 
           <CampoMonto id="apertura-monto" etiqueta="Efectivo inicial" valor={monto} onCambiar={setMonto} />
-          <CampoPinCaja id="apertura-pin" valor={pin} onCambiar={setPin} />
+          {!sinPin && <CampoPinCaja id="apertura-pin" valor={pin} onCambiar={setPin} />}
 
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <button type="submit" disabled={enviando} className={claseBotonCaja}>{enviando ? 'Abriendo…' : 'Abrir caja'}</button>
@@ -95,6 +97,7 @@ export function CierreCaja({
 }) {
   const [contado, setContado] = useState('')
   const [pin, setPin] = useState('')
+  const sinPin = useCobroSinPin()
   const [observacion, setObservacion] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
@@ -103,7 +106,7 @@ export function CierreCaja({
   async function cerrar(evento: FormEvent) {
     evento.preventDefault()
     if (contado === '') return setError('Contá el efectivo de la caja e ingresalo.')
-    if (!/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
+    if (!sinPin && !/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
     setEnviando(true)
     setError('')
     try {
@@ -156,7 +159,7 @@ export function CierreCaja({
               <label htmlFor="cierre-observacion" className="text-sm">Observación (opcional)</label>
               <input id="cierre-observacion" value={observacion} maxLength={200} onChange={(e) => setObservacion(e.target.value)} className={claseCampoCaja} />
             </div>
-            <CampoPinCaja id="cierre-pin" valor={pin} onCambiar={setPin} />
+            {!sinPin && <CampoPinCaja id="cierre-pin" valor={pin} onCambiar={setPin} />}
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             <button type="submit" disabled={enviando} className={claseBotonCaja}>{enviando ? 'Cerrando…' : 'Cerrar caja'}</button>
           </form>

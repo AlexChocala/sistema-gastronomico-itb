@@ -1,12 +1,14 @@
 import {
   leerImportacion, buscarPorNombre, validarCampos, verificarErrores, estadoImportado,
-  normalizarNombre, esRegistro, responderErrorImportacion,
+  normalizarNombre, esRegistro, responderErrorImportacion, ErrorImportacion,
 } from '@/lib/utils/importar'
 import type { PrismaClient, Prisma } from '@prisma/client'
 import bcrypt from 'bcrypt'
 import { ErrorUsuario, idValido, leerId, leerCuerpo, validarUsuario } from './usuarios-validacion'
 import { rolSinSucursal, etiquetaRol } from './roles'
 import { ErrorImagen, subirImagen, quitarImagen, urlImagenPublica } from '@/lib/storage/imagenes'
+import { excesoUsuarios } from '@/lib/negocio/limites-modo'
+import { obtenerModo } from '@/lib/negocio/modo'
 
 type Sesion = { user: { idUsuario: number } } | null
 
@@ -200,6 +202,8 @@ export function crearControladorUsuarios(db: PrismaClient, leerSesion: () => Pro
           // Revalidar evita guardar con referencias o emails que cambiaron mientras
           // calculábamos los hashes. Todos los registros se guardan juntos.
           const confirmados = await preparar(tx)
+          const porModo = await excesoUsuarios(tx, confirmados.filter(({ datos }) => datos.activo !== false).length)
+          if (porModo) throw new ErrorImportacion([{ fila: 1, campo: 'archivo', mensaje: porModo }])
           const resultado = await tx.usuario.createMany({
             data: confirmados.map(({ datos }, indice) => {
               const { activo, ...alta } = datos
@@ -261,6 +265,8 @@ export function crearControladorUsuarios(db: PrismaClient, leerSesion: () => Pro
       const passwordHash = await bcrypt.hash(passwordGenerada, 10)
 
       const usuario = await db.$transaction(async (tx) => {
+        const porModo = await excesoUsuarios(tx, 1)
+        if (porModo) throw new ErrorUsuario(409, porModo)
         const nombreRol = await rolActivo(tx, datos.idRol!)
         const idSucursal = await sucursalSegunRol(tx, nombreRol, datos.idSucursal ?? null, null)
         return tx.usuario.create({
@@ -287,10 +293,19 @@ export function crearControladorUsuarios(db: PrismaClient, leerSesion: () => Pro
       const usuario = await db.$transaction(async (tx) => {
         const actual = await tx.usuario.findUnique({
           where: { idUsuario },
-          select: { idSucursal: true, rol: { select: { nombre: true } } },
+          select: { idSucursal: true, activo: true, rol: { select: { nombre: true } } },
         })
         if (!actual) throw new ErrorUsuario(404, 'Usuario no encontrado.')
+        // Reactivar editando cuenta igual que con "Activar": respeta el límite del modo.
+        if (datos.activo === true && !actual.activo) {
+          const porModo = await excesoUsuarios(tx, 1)
+          if (porModo) throw new ErrorUsuario(409, porModo)
+        }
         const nombreRol = datos.idRol !== undefined ? await rolActivo(tx, datos.idRol) : actual.rol.nombre
+        // Emprendedor: el único usuario es el administrador; no puede pasar a otro rol.
+        if (nombreRol !== 'admin' && (await obtenerModo(tx)) === 'emprendedor') {
+          throw new ErrorUsuario(409, 'En modo Emprendedor el único usuario es el administrador. Para tener otros roles, pasá a Equipo chico desde Configuración.')
+        }
         const idSucursal = await sucursalSegunRol(tx, nombreRol, datos.idSucursal, actual.idSucursal)
         return tx.usuario.update({ where: { idUsuario }, data: { ...datos, idSucursal }, select: camposUsuario })
       }, { isolationLevel: 'Serializable' })
@@ -311,9 +326,19 @@ export function crearControladorUsuarios(db: PrismaClient, leerSesion: () => Pro
     }),
 
     activar: (request: Request, id: string) => proteger(request, ['admin'], true, async () => {
-      const usuario = await db.usuario.update({
-        where: { idUsuario: leerId(id) }, data: { activo: true }, select: camposUsuario,
-      })
+      const idUsuario = leerId(id)
+      const usuario = await db.$transaction(async (tx) => {
+        const actual = await tx.usuario.findUnique({ where: { idUsuario }, select: { activo: true, sucursal: { select: { activa: true } } } })
+        if (actual && !actual.activo) {
+          const porModo = await excesoUsuarios(tx, 1)
+          if (porModo) throw new ErrorUsuario(409, porModo)
+          // Volvería activo en un local apagado: no podría trabajar.
+          if (actual.sucursal && !actual.sucursal.activa) {
+            throw new ErrorUsuario(409, 'Su sucursal está desactivada. Asignale un local activo antes de activarlo.')
+          }
+        }
+        return tx.usuario.update({ where: { idUsuario }, data: { activo: true }, select: camposUsuario })
+      }, { isolationLevel: 'Serializable' })
       return responder({ mensaje: 'Usuario activado.', usuario })
     }),
 

@@ -10,9 +10,12 @@ import { exigirSistemaListo } from '@/lib/negocio/configuracion-inicial'
 import { prisma } from '@/lib/db/prisma'
 import { accesoDeEsteEquipo, type TipoPantalla } from '@/lib/pantallas/acceso'
 import { obtenerSucursalActiva } from '@/lib/sucursales/sucursal-activa'
+import { obtenerReglas } from '@/lib/negocio/modo'
 
 // `pantalla`: si se indica, un equipo enlazado a esa pantalla (link de acceso) entra sin sesión.
-export async function ProveedorSucursalServidor({ children, pantalla }: { children: ReactNode; pantalla?: TipoPantalla }) {
+// `operativa` (Caja, Cocina, Entregas): el administrador entra solo cuando también atiende
+// (emprendedor y equipo chico); en equipo grande vuelve al Dashboard. Las APIs lo validan igual.
+export async function ProveedorSucursalServidor({ children, pantalla, operativa = false }: { children: ReactNode; pantalla?: TipoPantalla; operativa?: boolean }) {
   const sesion = await getServerSession(authOptions)
   if (!sesion) {
     const acceso = pantalla ? await accesoDeEsteEquipo(prisma, [pantalla]) : null
@@ -26,6 +29,10 @@ export async function ProveedorSucursalServidor({ children, pantalla }: { childr
   }
   // Misma guardia que el layout del panel: usuario activo, contraseña cambiada y sistema configurado.
   await exigirSistemaListo(sesion)
+  if (operativa) {
+    const usuario = await prisma.usuario.findUnique({ where: { idUsuario: sesion.user.idUsuario }, select: { rol: { select: { nombre: true } } } })
+    if (usuario?.rol.nombre === 'admin' && !(await obtenerReglas(prisma)).adminCobra) redirect('/dashboard')
+  }
 
   return (
     <SucursalActivaProvider valor={await obtenerSucursalActiva(sesion)}>

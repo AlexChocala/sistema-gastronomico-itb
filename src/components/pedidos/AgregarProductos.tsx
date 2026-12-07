@@ -17,6 +17,7 @@ import { CampoPinCaja, claseBotonCaja } from '@/components/caja/CamposCaja'
 import { MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM, MAX_ITEMS_PEDIDO, claveCombinacion } from '@/lib/pedidos/pedidos-validacion'
 import type { ItemAgregado, PedidoPantalla } from '@/lib/pedidos/pedidos-pantallas'
 import { formatearPrecio } from '@/lib/utils/precio'
+import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
 type Opcion = { nombre: string; precioAdicional: number }
 type Variacion = Opcion & { idVariacion: number }
@@ -55,6 +56,7 @@ export function AgregarProductos({
   const [elecciones, setElecciones] = useState<EleccionCombo[]>([])
   const [faltaEn, setFaltaEn] = useState<number | null>(null)
   const [pin, setPin] = useState('')
+  const sinPin = useCobroSinPin()
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
   const siguienteId = useRef(1)
@@ -129,7 +131,7 @@ export function AgregarProductos({
   async function confirmar() {
     if (lineas.length === 0) return setError('Elegí al menos un producto.')
     if (lineas.length + pedido.items.length > MAX_ITEMS_PEDIDO) return setError('El pedido tiene demasiados productos.')
-    if (!/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
+    if (!sinPin && !/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
     setEnviando(true)
     setError('')
     const resultado = await onConfirmar(
@@ -265,7 +267,7 @@ export function AgregarProductos({
           </ul>
         )}
 
-        <CampoPinCaja id="agregar-pin" valor={pin} onCambiar={setPin} />
+        {!sinPin && <CampoPinCaja id="agregar-pin" valor={pin} onCambiar={setPin} />}
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <button type="button" onClick={() => void confirmar()} disabled={enviando || lineas.length === 0} className={claseBotonCaja}>
           {enviando ? 'Guardando…' : 'Agregar al pedido'}

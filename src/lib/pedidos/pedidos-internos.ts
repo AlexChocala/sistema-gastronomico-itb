@@ -25,6 +25,7 @@ import {
 import { buscarTipoEntrega, calcularLineas, detallesDe, verificarLocalidadDelivery } from './pedidos-online'
 import { nombreOpcion, textoComponente } from '@/lib/combos/combos-reglas'
 import { identificarPorPin } from '@/lib/caja/pin'
+import { obtenerReglas } from '@/lib/negocio/modo'
 import { metodoPrincipal, repartirPagos } from '@/lib/caja/pagos'
 import { exigirTurnoAbierto } from '@/lib/caja/turnos'
 import type { AccesoPantalla } from '@/lib/pantallas/acceso'
@@ -141,11 +142,18 @@ function mismoOrigen(request: Request) {
 
 const conflicto = () => new ErrorPedido(409, MENSAJE_CONFLICTO_ESTADO)
 
+const MENSAJE_ADMIN_SOLO_MIRA = 'En modo Equipo grande el administrador puede ver los pedidos, pero no cargarlos ni cambiarlos.'
+
 async function exigirPermisoOperativo(tx: Prisma.TransactionClient, idUsuario: number, idSucursal: number) {
-  // Se vuelve a leer dentro de la transacción: el rol y sucursal pudieron cambiar.
+  // Se vuelve a leer dentro de la transacción: el rol, la sucursal y el modo pudieron cambiar.
   const usuario = await tx.usuario.findUnique({ where: { idUsuario }, select: { activo: true, debeCambiarContrasena: true, idSucursal: true, rol: { select: { nombre: true } } } })
   if (!usuario?.activo || usuario.debeCambiarContrasena) throw new ErrorPedido(403, 'Tu usuario no está habilitado para registrar pedidos.')
-  if (!['empleado', 'supervisor'].includes(usuario.rol.nombre)) throw new ErrorPedido(403, 'El administrador puede ver los pedidos, pero no cargarlos ni cambiarlos.')
+  if (usuario.rol.nombre === 'admin') {
+    // En emprendedor y equipo chico el administrador también atiende; en equipo grande solo mira.
+    if (!(await obtenerReglas(tx)).adminCobra) throw new ErrorPedido(403, MENSAJE_ADMIN_SOLO_MIRA)
+    return
+  }
+  if (!['empleado', 'supervisor'].includes(usuario.rol.nombre)) throw new ErrorPedido(403, MENSAJE_ADMIN_SOLO_MIRA)
   if (usuario.idSucursal !== idSucursal) throw new ErrorPedido(403, 'Tu sucursal asignada cambió. Actualizá la pantalla antes de registrar pedidos.')
 }
 
@@ -158,8 +166,9 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
   // El equipo enlazado a una pantalla (cookie de /p/{código}), para cuando no hay sesión.
   leerAcceso: () => Promise<AccesoPantalla | null> = async () => null,
 ) {
-  // Supervisor y empleado operan los pedidos de su sucursal. El admin solo los ve: así no
-  // carga ni mueve un pedido por error (por ejemplo, con otra sucursal activa).
+  // Supervisor y empleado operan los pedidos de su sucursal. El admin los opera solo en los
+  // modos emprendedor y equipo chico (un solo local); en equipo grande solo los ve, así no
+  // carga ni mueve un pedido por error con otra sucursal activa.
   async function proteger(
     request: Request,
     escritura: boolean,
@@ -184,8 +193,8 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
       if (!usuario?.activo) throw new ErrorPedido(403, 'El usuario no está habilitado.')
       if (usuario.debeCambiarContrasena) throw new ErrorPedido(403, 'Primero tenés que cambiar tu contraseña.')
       // El rol se lee de la base y no de la sesión, por si se lo cambiaron hace poco.
-      if (escritura && usuario.rol.nombre === 'admin') {
-        throw new ErrorPedido(403, 'El administrador puede ver los pedidos, pero no cargarlos ni cambiarlos.')
+      if (escritura && usuario.rol.nombre === 'admin' && !(await obtenerReglas(db)).adminCobra) {
+        throw new ErrorPedido(403, MENSAJE_ADMIN_SOLO_MIRA)
       }
       if (escritura && !mismoOrigen(request)) throw new ErrorPedido(403, 'La solicitud debe realizarse desde esta aplicación.')
       const idSucursal = await sucursalDe(sesion)
@@ -311,7 +320,7 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
         // Entregar un pedido con efectivo por cobrar es "Entregado y cobrado": cobra quien pone su PIN.
         const previo = await db.pedido.findFirst({ where: { idPedido, idSucursal }, select: { estadoPago: true } })
         if (previo?.estadoPago === 'pendiente') {
-          if (accion.pin === null || accion.idCaja === null) throw new ErrorPedido(400, 'Ingresá tu PIN para registrar el cobro.')
+          if (accion.idCaja === null) throw new ErrorPedido(400, 'Elegí la caja donde se registra el cobro.')
           responsable = await identificarPorPin(db, { idUsuario, idSucursal }, accion.pin)
         }
       }

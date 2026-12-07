@@ -22,6 +22,14 @@ import {
   MAX_GRUPOS_COMBO, MAX_OPCIONES_GRUPO, MAX_UNIDADES_GRUPO, claveElecciones, type EleccionCombo,
 } from '@/lib/combos/combos-reglas'
 
+// PIN de quien cobra o hace la acción. Puede faltar (null): en modo emprendedor el
+// administrador no usa PIN. Si falta cuando hace falta, lo rechaza identificarPorPin.
+function pinOpcional(valor: unknown): string | null {
+  if (valor === undefined || valor === null || valor === '') return null
+  if (!pinValido(valor)) throw new ErrorPedido(400, MENSAJE_PIN)
+  return valor
+}
+
 export class ErrorPedido extends Error {
   constructor(public estado: number, mensaje: string, public extra: Record<string, unknown> = {}) {
     super(mensaje)
@@ -392,9 +400,11 @@ export type PedidoCajaValidado = {
   aclaracion: string | null
   items: ItemPedidoOnline[]
   recargoDeliveryAceptado: number | null
-  // Caja donde se cobra y PIN de quien cobra (queda como responsable del cobro).
+  // Caja donde se cobra y PIN de quien cobra (queda como responsable del cobro). Null solo
+  // tiene sentido en modo emprendedor, donde el administrador cobra sin PIN: lo decide
+  // identificarPorPin.
   idCaja: number
-  pin: string
+  pin: string | null
   // Pago dividido: cada parte con su método. Sin esto, se paga todo con `metodoPago`.
   pagos: PagoCaja[] | null
 }
@@ -453,8 +463,7 @@ export function validarPedidoCaja(cuerpo: unknown): PedidoCajaValidado {
   const items = validarItems(datos.items)
   if (!idValido(datos.idCaja)) throw new ErrorPedido(400, 'Elegí la caja.')
   const idCaja = datos.idCaja
-  if (!pinValido(datos.pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-  const pin = datos.pin
+  const pin = pinOpcional(datos.pin)
   const pagos = validarPagos(datos.pagos)
 
   if (tipoEntrega === 'retiro') {
@@ -483,8 +492,8 @@ export const MAX_MOTIVO = 200
 export type AccionPedido =
   // "Entregado y cobrado" pide PIN y caja cuando hay efectivo por cobrar (lo decide el servidor).
   | { accion: AccionEstado; pin: string | null; idCaja: number | null }
-  | { accion: 'cancelar'; motivo: string; pin: string }
-  | { accion: 'agregarProductos'; items: ItemPedidoOnline[]; pin: string }
+  | { accion: 'cancelar'; motivo: string; pin: string | null }
+  | { accion: 'agregarProductos'; items: ItemPedidoOnline[]; pin: string | null }
   | { accion: 'deshacer'; estadoAnterior: EstadoPedido }
   | { accion: 'cambiarTipoEntrega'; tipoEntrega: 'retiro' }
   | ({ accion: 'cambiarTipoEntrega'; tipoEntrega: 'delivery' } & DatosDeliveryValidados)
@@ -495,9 +504,8 @@ export function validarAccionPedido(cuerpo: unknown): AccionPedido {
 
   if (typeof accion === 'string' && (ACCIONES_ESTADO as readonly string[]).includes(accion)) {
     soloCampos(datos, accion === 'marcarEntregado' ? ['accion', 'pin', 'idCaja'] : ['accion'], 'La acción tiene campos que no se reconocen.')
-    if (datos.pin !== undefined && !pinValido(datos.pin)) throw new ErrorPedido(400, MENSAJE_PIN)
     if (datos.idCaja !== undefined && !idValido(datos.idCaja)) throw new ErrorPedido(400, 'Elegí la caja.')
-    return { accion: accion as AccionEstado, pin: (datos.pin as string | undefined) ?? null, idCaja: (datos.idCaja as number | undefined) ?? null }
+    return { accion: accion as AccionEstado, pin: pinOpcional(datos.pin), idCaja: (datos.idCaja as number | undefined) ?? null }
   }
 
   if (accion === 'cancelar') {
@@ -505,14 +513,12 @@ export function validarAccionPedido(cuerpo: unknown): AccionPedido {
     if (typeof datos.motivo !== 'string' || datos.motivo.trim().length < 3 || datos.motivo.trim().length > MAX_MOTIVO) {
       throw new ErrorPedido(400, `Escribí el motivo de la cancelación (hasta ${MAX_MOTIVO} caracteres).`)
     }
-    if (!pinValido(datos.pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-    return { accion, motivo: datos.motivo.trim(), pin: datos.pin }
+    return { accion, motivo: datos.motivo.trim(), pin: pinOpcional(datos.pin) }
   }
 
   if (accion === 'agregarProductos') {
     soloCampos(datos, ['accion', 'items', 'pin'], 'La acción tiene campos que no se reconocen.')
-    if (!pinValido(datos.pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-    return { accion, items: validarItems(datos.items), pin: datos.pin }
+    return { accion, items: validarItems(datos.items), pin: pinOpcional(datos.pin) }
   }
 
   if (accion === 'deshacer') {

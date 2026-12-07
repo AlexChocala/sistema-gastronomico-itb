@@ -8,6 +8,8 @@ import { prisma } from '@/lib/db/prisma'
 import { urlLogoNegocio } from '@/lib/negocio/negocio'
 import { ConfiguracionNegocioForm } from '@/components/forms/ConfiguracionNegocioForm'
 import { ConfiguracionApariencia } from '@/components/tema/ConfiguracionApariencia'
+import { SelectorModo } from '@/components/configuracion/SelectorModo'
+import { esModo, MODO_POR_DEFECTO } from '@/lib/negocio/modos'
 
 export default async function ConfiguracionPage() {
   const sesion = await getServerSession(authOptions)
@@ -26,7 +28,7 @@ export default async function ConfiguracionPage() {
     where: { idNegocio: 1 },
     select: {
       nombre: true, descripcion: true, logoPath: true, instagram: true, tiktok: true, facebook: true,
-      transferenciaAlias: true, transferenciaCuit: true, transferenciaTitular: true,
+      transferenciaAlias: true, transferenciaCuit: true, transferenciaTitular: true, modo: true,
     },
   }) : null
   // El layout del panel ya exige el sistema configurado; esto cubre una carrera improbable.
@@ -41,6 +43,8 @@ export default async function ConfiguracionPage() {
         </div>
         <ConfiguracionApariencia />
       </header>
+
+      {esAdmin && negocio && <SelectorModo modoActual={esModo(negocio.modo) ? negocio.modo : MODO_POR_DEFECTO} />}
 
       {esAdmin && negocio && <ConfiguracionNegocioForm
         inicial={{

@@ -4,5 +4,5 @@ import { ProveedorSucursalServidor } from '@/components/sucursal/ProveedorSucurs
 export const metadata = { title: 'Cocina' }
 
 export default function CocinaLayout({ children }: { children: ReactNode }) {
-  return <ProveedorSucursalServidor pantalla="cocina">{children}</ProveedorSucursalServidor>
+  return <ProveedorSucursalServidor pantalla="cocina" operativa>{children}</ProveedorSucursalServidor>
 }
