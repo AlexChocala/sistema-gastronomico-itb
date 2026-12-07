@@ -5,8 +5,9 @@
 // guarda todo junto o nada. Los chequeos de cada paso usan las mismas funciones de
 // validación que la API, solo para avisar antes; la que decide es la API.
 //
-// Pasos: 1) datos del negocio, 2) primer local, 3) sucursales adicionales. Si ya hay
-// sucursales activas cargadas, los pasos 2 y 3 se saltean.
+// Pasos: tamaño del equipo (modo), datos del negocio, primer local y sucursales
+// adicionales. Si ya hay sucursales activas cargadas, se saltean los locales; las
+// sucursales adicionales solo se ofrecen en Equipo grande.
 
 import { useRef, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
@@ -21,6 +22,8 @@ import {
 } from '@/components/sucursal/CamposSucursal'
 import { zonasParaEnviar } from '@/components/sucursal/ZonasDelivery'
 import { ArrowLeft, ArrowRight, Plus, Store, X } from '@/components/icons'
+import { Radio } from '@/components/ui/Radio'
+import { INFO_MODOS, MODOS, reglasDelModo, type ModoSistema } from '@/lib/negocio/modos'
 import { MAX_DESCRIPCION_NEGOCIO, MAX_NOMBRE_NEGOCIO, validarNegocioInicial } from '@/lib/negocio/negocio-validacion'
 import { validarLocalidadNueva } from '@/lib/sucursales/localidades-validacion'
 import { MAX_SUCURSALES, validarSucursal } from '@/lib/sucursales/sucursales-validacion'
@@ -81,7 +84,14 @@ const claseBotonPrimario =
 const claseBotonSecundario =
   'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50'
 
-const titulosPasos = ['Tu restaurante', 'Tu local', '¿Tenés más sucursales?']
+type Paso = 'equipo' | 'negocio' | 'local' | 'mas'
+
+const titulosPasos: Record<Paso, string> = {
+  equipo: '¿Cómo trabaja tu equipo?',
+  negocio: 'Tu restaurante',
+  local: 'Tu local',
+  mas: '¿Tenés más sucursales?',
+}
 
 interface ConfiguracionInicialFormProps {
   localidades: LocalidadOpcion[]
@@ -93,9 +103,16 @@ interface ConfiguracionInicialFormProps {
 export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursalesActivas }: ConfiguracionInicialFormProps) {
   const router = useRouter()
   const requiereSucursal = sucursalesActivas === 0
-  const totalPasos = requiereSucursal ? 3 : 1
+
+  const [modo, setModo] = useState<ModoSistema | null>(null)
+  const unaSolaSucursal = modo !== null && reglasDelModo(modo).unaSolaSucursal
+  const pasos: Paso[] = ['equipo', 'negocio']
+  if (requiereSucursal) pasos.push('local')
+  if (requiereSucursal && !unaSolaSucursal) pasos.push('mas')
+  const totalPasos = pasos.length
 
   const [paso, setPaso] = useState(1)
+  const pasoActual = pasos[paso - 1]
   const [negocio, setNegocio] = useState({ nombre: '', descripcion: '' })
   const [sucursales, setSucursales] = useState<BloqueSucursal[]>(() => (requiereSucursal ? [bloqueVacio(0)] : []))
   const siguienteClave = useRef(1)
@@ -122,7 +139,8 @@ export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursa
 
   // Chequeo del paso actual; devuelve el mensaje de error o null.
   function errorDelPaso(): string | null {
-    if (paso === 1) {
+    if (pasoActual === 'equipo') return modo ? null : 'Elegí una opción para seguir.'
+    if (pasoActual === 'negocio') {
       try {
         validarNegocioInicial(negocio)
         return null
@@ -130,7 +148,7 @@ export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursa
         return mensajeDe(error)
       }
     }
-    if (paso === 2) return errorDeSucursal(sucursales[0])
+    if (pasoActual === 'local') return errorDeSucursal(sucursales[0])
     for (const [indice, bloque] of sucursales.entries()) {
       if (indice === 0) continue
       const mensaje = errorDeSucursal(bloque)
@@ -145,7 +163,8 @@ export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursa
       const res = await fetch('/api/configuracion-inicial', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ negocio, sucursales: sucursales.map(cuerpoSucursal) }),
+        // En los modos de un solo local, las sucursales adicionales no se envían.
+        body: JSON.stringify({ modo, negocio, sucursales: (unaSolaSucursal ? sucursales.slice(0, 1) : sucursales).map(cuerpoSucursal) }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -186,11 +205,13 @@ export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursa
 
   return (
     <div className="w-full max-w-2xl rounded-3xl bg-surface p-6 shadow-sm md:p-8">
-      <IndicadorPaso paso={paso} totalPasos={totalPasos} titulo={titulosPasos[paso - 1]} />
+      <IndicadorPaso paso={paso} totalPasos={totalPasos} titulo={titulosPasos[pasoActual]} />
 
       {/* key: cada paso es un formulario nuevo, así el foco y la validación nativa arrancan de cero. */}
       <form key={paso} onSubmit={manejarSubmit} className="mt-6 flex flex-col gap-5">
-        {paso === 1 && (
+        {pasoActual === 'equipo' && <PasoEquipo modo={modo} onElegir={setModo} />}
+
+        {pasoActual === 'negocio' && (
           <PasoNegocio
             valores={negocio}
             onCambiar={(campo, valor) => setNegocio((actual) => ({ ...actual, [campo]: valor }))}
@@ -198,7 +219,7 @@ export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursa
           />
         )}
 
-        {paso === 2 && sucursales[0] && (
+        {pasoActual === 'local' && sucursales[0] && (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted">
               Cargá el primer local. Es necesario para tomar pedidos; después podés editarlo desde Sucursales.
@@ -212,7 +233,7 @@ export function ConfiguracionInicialForm({ localidades, totalSucursales, sucursa
           </div>
         )}
 
-        {paso === 3 && (
+        {pasoActual === 'mas' && (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted">
               Si tenés otros locales, podés cargarlos ahora. Es opcional: también se pueden agregar después desde Sucursales.
@@ -357,5 +378,29 @@ function PasoNegocio({
         </p>
       )}
     </div>
+  )
+}
+
+function PasoEquipo({ modo, onElegir }: { modo: ModoSistema | null; onElegir: (modo: ModoSistema) => void }) {
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="mb-1 text-sm text-muted">
+        Así el sistema se adapta a tu local. Después lo podés cambiar desde Configuración.
+      </legend>
+      {MODOS.map((opcion) => (
+        <label
+          key={opcion}
+          className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-colors ${
+            modo === opcion ? 'border-accent bg-bg' : 'border-border hover:bg-bg'
+          }`}
+        >
+          <Radio name="modo" value={opcion} checked={modo === opcion} onChange={() => onElegir(opcion)} />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-sm font-semibold">{INFO_MODOS[opcion].titulo}</span>
+            <span className="text-sm text-muted">{INFO_MODOS[opcion].descripcion}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   )
 }

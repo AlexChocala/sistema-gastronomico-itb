@@ -50,6 +50,10 @@ model Negocio {
   // Solo los 11 dígitos, sin guiones (se agregan al mostrarlo).
   transferenciaCuit    String? @db.VarChar(11)
   transferenciaTitular String?
+  // Tamaño del equipo, elegido en la configuración inicial: 'emprendedor', 'chico' o 'grande'
+  // (ver lib/negocio/modos.ts). Decide si el administrador cobra, si usa PIN y cuántas
+  // sucursales y usuarios se permiten. Un sistema que ya existía queda en 'grande', como hoy.
+  modo String @default("grande") @db.VarChar(12)
 }
 
 model Sucursal {
