@@ -41,13 +41,15 @@ type Producto = {
   descripcion: string | null
   precio: number
   activo: boolean
+  disponibleEnSucursal?: boolean
   idCategoria: number
-  categoria: { nombre: string }
+  categoria: { nombre: string; activa: boolean }
   // URL pública de la foto (Supabase Storage); null si no tiene.
   imagenUrl?: string | null
   sucursales: {
     idSucursal: number
     disponible: boolean
+    pausadoLocal: boolean
     sucursal: { nombre: string }
   }[]
   // Opcional hasta que la API de productos devuelva los extras (ver extras-tipos.ts).
@@ -75,6 +77,10 @@ type FiltroEstado = 'activos' | 'inactivos'
 const OPCIONES_ESTADO: { valor: FiltroEstado; texto: string }[] = [
   { valor: 'activos', texto: 'Solo activos' },
   { valor: 'inactivos', texto: 'Solo inactivos' },
+]
+const OPCIONES_DISPONIBILIDAD: { valor: FiltroEstado; texto: string }[] = [
+  { valor: 'activos', texto: 'Disponibles' },
+  { valor: 'inactivos', texto: 'No disponibles' },
 ]
 
 const formatoPrecio = new Intl.NumberFormat('es-AR', {
@@ -115,6 +121,7 @@ const formularioVacio = {
 }
 
 export function GestionProductosForm({ rol }: { rol: RolNombre }) {
+  const puedeAdministrar = rol === 'admin'
   const [productos, setProductos] = useState<Producto[]>([])
   const [categorias, setCategorias] = useState<Categoria[]>([])
   const [sucursales, setSucursales] = useState<Sucursal[]>([])
@@ -307,6 +314,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   // Un producto nuevo arranca disponible en la sucursal en la que se está trabajando y, si
   // el listado está filtrado por una categoría, con esa categoría ya elegida.
   function abrirNuevoProducto() {
+    if (!puedeAdministrar) return
     const enSucursalActiva = sucursales.some((otra) => otra.idSucursal === sucursal?.idSucursal)
     setFormulario({ ...formularioVacio, idSucursales: enSucursalActiva && sucursal ? [String(sucursal.idSucursal)] : [] })
     if (filtroCategoria !== null) cambiarCategoria(String(filtroCategoria))
@@ -320,6 +328,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   }
 
   function cargarParaEditar(producto: Producto) {
+    if (!puedeAdministrar) return
     setSeccionAbierta(null)
     setIdEdicion(producto.idProducto)
     setFormulario({
@@ -344,6 +353,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
   async function guardar(evento: FormEvent) {
     evento.preventDefault()
+    if (!puedeAdministrar) return
     if (!formulario.idCategoria) {
       setError('Elegí una categoría para el producto.')
       return
@@ -410,6 +420,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     }
   }
 
+  function estadoParaExportar(producto: Producto) {
+    if (puedeAdministrar) return producto.activo ? 'Activo' : 'Inactivo'
+    if (!producto.activo) return 'Inactivo global'
+    if (!producto.categoria.activa) return 'Categoría inactiva'
+    if (producto.sucursales[0]?.pausadoLocal) return 'Pausado en esta sucursal'
+    return producto.disponibleEnSucursal ? 'Disponible' : 'Combo sin opciones disponibles'
+  }
+
   // Todas las páginas con los filtros que están elegidos, no solo la que se ve.
   async function obtenerProductosParaExportar(): Promise<DatosExportables> {
     const filtros = { estado: filtroEstado, busqueda: busquedaAplicada, idCategoria: filtroCategoria, idSucursal: idSucursalFiltro }
@@ -424,7 +442,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
     return {
       filas: todos.map((p) => [
-        p.idProducto, p.nombre, p.descripcion ?? '', p.categoria.nombre, p.precio, p.activo ? 'Activo' : 'Inactivo',
+        p.idProducto, p.nombre, p.descripcion ?? '', p.categoria.nombre, p.precio, estadoParaExportar(p),
         p.sucursales.map((s) => s.sucursal.nombre).join(', '),
       ]),
       json: todos.map((p) => ({
@@ -434,12 +452,13 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
         precio: p.precio,
         activo: p.activo,
         categoria: p.categoria.nombre,
-        sucursales: p.sucursales.map((s) => ({ idSucursal: s.idSucursal, nombre: s.sucursal.nombre, disponible: s.disponible })),
+        sucursales: p.sucursales.map((s) => ({ idSucursal: s.idSucursal, nombre: s.sucursal.nombre, disponible: s.disponible, pausadoLocal: s.pausadoLocal })),
       })),
     }
   }
 
   async function cambiarEstado(producto: Producto) {
+    if (!puedeAdministrar) return
     setCargando(true)
     setMensaje('')
     setError('')
@@ -461,12 +480,36 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     }
   }
 
+  async function cambiarDisponibilidad(producto: Producto) {
+    const asignacion = producto.sucursales[0]
+    if (puedeAdministrar || !asignacion || !producto.activo || !producto.categoria.activa) return
+    setCargando(true)
+    setMensaje('')
+    setError('')
+    try {
+      const respuesta = await fetch(`/api/productos/gestion/${producto.idProducto}/disponibilidad`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ disponible: asignacion.pausadoLocal }),
+      })
+      const datos = await respuesta.json() as RespuestaError & { mensaje?: string }
+      if (!respuesta.ok) throw new Error(datos.error || 'No se pudo cambiar la disponibilidad del producto.')
+      setMensaje(datos.mensaje ?? 'Disponibilidad actualizada en tu sucursal.')
+      setRecarga((actual) => actual + 1)
+    } catch (errorDesconocido) {
+      setError(errorDesconocido instanceof Error ? errorDesconocido.message : 'No se pudo cambiar la disponibilidad.')
+    } finally {
+      setCargando(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="page-title">Productos</h1>
-          <p className="mt-1 text-sm text-muted">Cargá y editá lo que se vende en tu menú.</p>
+          <p className="mt-1 text-sm text-muted">
+            {puedeAdministrar ? 'Cargá y editá lo que se vende en tu menú.' : 'Habilitá o pausá los productos de tu sucursal.'}
+          </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {/* Importar es solo del admin: un supervisor podría cargar datos masivos por error. */}
@@ -480,10 +523,12 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             puedeImportar={rol === 'admin'}
             onImportado={() => setRecarga((actual) => actual + 1)}
           />
-          <button type="button" className={claseBotonAcento} onClick={abrirNuevoProducto} disabled={cargando}>
-            <Plus className="size-4" />
-            Nuevo producto
-          </button>
+          {puedeAdministrar && (
+            <button type="button" className={claseBotonAcento} onClick={abrirNuevoProducto} disabled={cargando}>
+              <Plus className="size-4" />
+              Nuevo producto
+            </button>
+          )}
         </div>
       </header>
 
@@ -504,7 +549,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           </form>
           <div className="flex flex-wrap items-center gap-2">
             {/* Toggle y no desplegable: se va y vuelve seguido entre la sucursal y el catálogo completo. */}
-            {puedeElegir && sucursal && (
+            {puedeAdministrar && puedeElegir && sucursal && (
               <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-muted/60 p-1 text-sm">
                 {[
                   { todas: false, texto: sucursal.nombre, descripcion: `Solo ${sucursal.nombre}` },
@@ -533,7 +578,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
               <Desplegable
                 etiqueta="Estado"
                 icono={Power}
-                opciones={OPCIONES_ESTADO}
+                opciones={puedeAdministrar ? OPCIONES_ESTADO : OPCIONES_DISPONIBILIDAD}
                 valor={filtroEstado}
                 onElegir={cambiarFiltroEstado}
                 textoVacio="Seleccionar estado"
@@ -578,7 +623,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando productos...</p>
         )}
         {/* Local recién empezado: sin categorías no hay productos. Se lo guía, sin cara de error. */}
-        {!cargando && productos.length === 0 && !error && categorias.length === 0 && (
+        {!cargando && productos.length === 0 && !error && categorias.length === 0 && puedeAdministrar && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-10 text-center">
             <span className="grid size-12 place-items-center rounded-full bg-accent-soft">
               <Package className="size-6 text-accent" />
@@ -595,7 +640,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             </Link>
           </div>
         )}
-        {!cargando && productos.length === 0 && !error && categorias.length > 0 && (
+        {!cargando && productos.length === 0 && !error && (categorias.length > 0 || !puedeAdministrar) && (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">
             No hay productos que coincidan con los filtros.
           </p>
@@ -606,10 +651,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             // Igual que en la carta: el precio de la variación principal (si tiene).
             const nombresCategoria = categorias.find((categoria) => categoria.idCategoria === producto.idCategoria)?.nombresVariaciones ?? []
             const principalProducto = variacionPrincipal(producto.variaciones, nombresCategoria)
+            const pausadoLocal = producto.sucursales[0]?.pausadoLocal ?? false
+            const disponibleLocal = producto.disponibleEnSucursal ?? false
+            const puedeCambiarDisponibilidad = producto.activo && producto.categoria.activa
+            const sucursalesPausadas = producto.sucursales.filter((asignacion) => asignacion.pausadoLocal).length
             return (
               <article
                 key={producto.idProducto}
-                className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${producto.activo ? '' : 'opacity-60'}`}
+                className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${(puedeAdministrar ? producto.activo : disponibleLocal) ? '' : 'opacity-60'}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   {/* Solo se marca el que está inactivo: si todos dicen "Activo", la etiqueta no informa. */}
@@ -618,6 +667,14 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                       <span className="size-1.5 rounded-full bg-muted" />
                       Inactivo
                     </span>
+                  )}
+                  {!puedeAdministrar && producto.activo && (
+                    <span className={`text-xs ${disponibleLocal ? 'text-success' : 'text-muted'}`}>
+                      {!producto.categoria.activa ? 'Categoría inactiva' : pausadoLocal ? 'Pausado en esta sucursal' : disponibleLocal ? 'Disponible en esta sucursal' : 'Combo sin opciones disponibles'}
+                    </span>
+                  )}
+                  {puedeAdministrar && sucursalesPausadas > 0 && (
+                    <span className="text-xs text-muted">Pausado en {sucursalesPausadas} {sucursalesPausadas === 1 ? 'sucursal' : 'sucursales'}</span>
                   )}
                   <span className="rounded-full bg-bg px-2.5 py-1 text-xs text-muted">
                     {producto.categoria.nombre}
@@ -646,7 +703,9 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 <p className="flex items-start gap-2 text-xs text-muted">
                   <Store className="size-4 shrink-0" />
                   <span title={producto.sucursales.map((sucursal) => sucursal.sucursal.nombre).join(', ')}>
-                    {producto.sucursales.length === 0
+                    {!puedeAdministrar
+                      ? producto.sucursales[0]?.sucursal.nombre ?? 'Sin sucursal asignada'
+                      : producto.sucursales.length === 0
                       ? 'Sin sucursales disponibles'
                       : producto.sucursales.length >= sucursales.length
                         ? 'Todas las sucursales'
@@ -680,23 +739,29 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                     >
                       <Clock className="size-4" aria-hidden="true" />
                     </button>
+                    {puedeAdministrar && (
+                      <button
+                        type="button"
+                        onClick={() => cargarParaEditar(producto)}
+                        disabled={cargando}
+                        aria-label={`Editar ${producto.nombre}`}
+                        title="Editar"
+                        className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Pencil className="size-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => cargarParaEditar(producto)}
-                      disabled={cargando}
-                      aria-label={`Editar ${producto.nombre}`}
-                      title="Editar"
-                      className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <Pencil className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void cambiarEstado(producto)}
-                      disabled={cargando}
-                      aria-label={`${producto.activo ? 'Desactivar' : 'Activar'} ${producto.nombre}`}
-                      title={producto.activo ? 'Desactivar' : 'Activar'}
-                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${producto.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                      onClick={() => void (puedeAdministrar ? cambiarEstado(producto) : cambiarDisponibilidad(producto))}
+                      disabled={cargando || (!puedeAdministrar && !puedeCambiarDisponibilidad)}
+                      aria-label={puedeAdministrar
+                        ? `${producto.activo ? 'Desactivar' : 'Activar'} ${producto.nombre}`
+                        : `${pausadoLocal ? 'Quitar pausa de' : 'Pausar'} ${producto.nombre} en esta sucursal`}
+                      title={puedeAdministrar
+                        ? producto.activo ? 'Desactivar en todas las sucursales' : 'Activar producto'
+                        : !puedeCambiarDisponibilidad ? 'El producto o su categoría están inactivos' : pausadoLocal ? 'Quitar pausa en esta sucursal' : 'Pausar en esta sucursal'}
+                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${(puedeAdministrar ? producto.activo : !pausadoLocal) ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
                     >
                       <Power className="size-4" />
                     </button>
@@ -736,7 +801,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
       {productoHistorial && <HistorialPreciosProducto key={productoHistorial.idProducto} producto={productoHistorial} onCerrar={() => setProductoHistorial(null)} />}
 
-      {mostrarFormulario && (
+      {puedeAdministrar && mostrarFormulario && (
         <Modal
           titulo={idEdicion === null ? 'Nuevo producto' : 'Editar producto'}
           subtitulo={idEdicion === null ? 'Cargá los datos del producto.' : `Producto #${idEdicion}`}

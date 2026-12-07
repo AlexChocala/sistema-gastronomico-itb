@@ -10,8 +10,8 @@ export default async function CategoriasPage() {
     redirect('/acceso/login')
   }
 
-  if (sesion.user.rol === 'empleado') {
-    redirect('/dashboard')
+  if (sesion.user.rol !== 'admin') {
+    redirect('/productos')
   }
 
   return (

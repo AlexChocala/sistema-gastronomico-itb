@@ -9,7 +9,7 @@ export function gruposComboDe(idSucursal: number) {
   return {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
-      idGrupo: true, nombre: true, cantidad: true,
+      idGrupo: true, nombre: true, cantidad: true, permiteCombinar: true,
       opciones: {
         orderBy: { idOpcion: 'asc' },
         select: {
@@ -17,7 +17,7 @@ export function gruposComboDe(idSucursal: number) {
           producto: {
             select: {
               nombre: true, activo: true, categoria: { select: { activa: true } },
-              sucursales: { where: { idSucursal }, select: { disponible: true } },
+              sucursales: { where: { idSucursal }, select: { disponible: true, pausadoLocal: true } },
             },
           },
           variacion: { select: { nombre: true, disponible: true } },
@@ -36,9 +36,10 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
     idGrupo: grupo.idGrupo,
     nombre: grupo.nombre,
     cantidad: grupo.cantidad,
+    ...(grupo.permiteCombinar ? { permiteCombinar: true } : {}),
     opciones: grupo.opciones
       .filter(({ producto, variacion }) => producto.activo && producto.categoria.activa
-        && producto.sucursales[0]?.disponible && (variacion === null || variacion.disponible))
+        && producto.sucursales[0]?.disponible && !producto.sucursales[0].pausadoLocal && (variacion === null || variacion.disponible))
       .map((opcion) => ({
         idOpcion: opcion.idOpcion,
         idProducto: opcion.idProducto,

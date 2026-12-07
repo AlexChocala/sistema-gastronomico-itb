@@ -189,6 +189,8 @@ model SucursalProducto {
   idSucursal Int
   idProducto Int
   disponible Boolean @default(true)
+  // La asignación la controla el administrador; la pausa solo afecta a este local.
+  pausadoLocal Boolean @default(false)
 
   sucursal Sucursal @relation(fields: [idSucursal], references: [idSucursal])
   producto Producto @relation(fields: [idProducto], references: [idProducto])
@@ -345,6 +347,7 @@ model ComboGrupo {
   idGrupo  Int    @id @default(autoincrement())
   nombre   String @db.VarChar(60)
   cantidad Int    @default(1)
+  permiteCombinar Boolean @default(false)
   orden    Int    @default(0)
 
   idCombo Int

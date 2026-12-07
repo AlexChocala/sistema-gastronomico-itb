@@ -5,6 +5,7 @@
 // tamaños, viene incluido; si hay algo para elegir, elige el cliente.
 
 import { Trash2, X } from '@/components/icons'
+import { Casilla } from '@/components/ui/Casilla'
 import { claseBotonIcono, claseCampo } from '@/components/ui/estilos-formulario'
 import { parteNueva, tamanosDe, type FilaParte, type ProductoParaCombo } from '@/lib/combos/combos-formulario'
 import { MAX_GRUPOS_COMBO, MAX_NOMBRE_GRUPO, MAX_UNIDADES_GRUPO } from '@/lib/combos/combos-reglas'
@@ -78,7 +79,7 @@ export function CampoCombo({ partes, productos, onCambiar, deshabilitado }: {
             <label className="flex shrink-0 items-center gap-1.5 text-sm text-muted">
               Cantidad
               <input
-                type="number" min={1} max={MAX_UNIDADES_GRUPO} value={parte.cantidad} className={`${claseCampo} w-16! text-center`}
+                type="number" min={1} max={MAX_UNIDADES_GRUPO} value={parte.cantidad} disabled={parte.permiteCombinar === true} className={`${claseCampo} w-16! text-center`}
                 onChange={(e) => cambiarParte(parte.id, { cantidad: e.target.value })}
               />
             </label>
@@ -90,6 +91,16 @@ export function CampoCombo({ partes, productos, onCambiar, deshabilitado }: {
               <Trash2 className="size-4" />
             </button>
           </div>
+
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
+            <Casilla checked={parte.permiteCombinar === true} onChange={(e) => cambiarParte(parte.id, {
+              permiteCombinar: e.target.checked, ...(e.target.checked ? { cantidad: '1' } : {}),
+            })} />
+            <span>
+              Permitir elegir varios productos
+              <span className="block text-xs text-muted">Uno o varios; una unidad y un tamaño de cada producto. Se suman los recargos de lo elegido.</span>
+            </span>
+          </label>
 
           <ul className="divide-y divide-border/60 rounded-2xl bg-surface px-3 text-sm">
             {parte.productos.map((fila) => {

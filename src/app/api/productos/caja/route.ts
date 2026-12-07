@@ -49,7 +49,7 @@ export async function GET() {
             { idProducto: 'asc' },
           ],
           select: {
-            disponible: true,
+            disponible: true, pausadoLocal: true,
             producto: {
               select: {
                 idProducto: true,
@@ -82,7 +82,7 @@ export async function GET() {
 
     return NextResponse.json({
       sucursal: { idSucursal: sucursal.idSucursal, nombre: sucursal.nombre },
-      productos: sucursal.productos.map(({ producto, disponible }) => ({
+      productos: sucursal.productos.map(({ producto, disponible, pausadoLocal }) => ({
         idProducto: producto.idProducto,
         nombre: producto.nombre,
         categoria: producto.categoria.nombre,
@@ -94,7 +94,7 @@ export async function GET() {
         permiteAclaraciones: producto.categoria.permiteAclaraciones,
         combo: gruposVigentes(producto.gruposCombo),
         // Un combo con una parte sin opciones figura sin stock.
-        disponible: disponible && comboDisponible(gruposVigentes(producto.gruposCombo)),
+        disponible: disponible && !pausadoLocal && comboDisponible(gruposVigentes(producto.gruposCombo)),
       })),
       localidadesDelivery: sucursal.localidadesDelivery.map((zona) => zona.localidad),
     }, { headers: { 'Cache-Control': 'no-store' } })

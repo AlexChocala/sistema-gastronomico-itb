@@ -12,8 +12,8 @@ export default async function ExtrasPage({ searchParams }: Props) {
     redirect('/acceso/login')
   }
 
-  // Crear y editar extras: admin y supervisor.
-  if (!['admin', 'supervisor'].includes(sesion.user.rol)) {
+  // El catálogo global de extras lo administra únicamente el administrador.
+  if (sesion.user.rol !== 'admin') {
     redirect('/productos')
   }
 

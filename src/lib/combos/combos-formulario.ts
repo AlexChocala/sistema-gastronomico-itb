@@ -15,7 +15,7 @@ export type ProductoParaCombo = {
 
 // `recargos`: solo los que se cambiaron a mano, por idVariacion (0 = producto sin tamaños).
 export type FilaProducto = { idProducto: number; recargos: Record<number, string> }
-export type FilaParte = { id: number; nombre: string; cantidad: string; productos: FilaProducto[] }
+export type FilaParte = { id: number; nombre: string; cantidad: string; permiteCombinar?: boolean; productos: FilaProducto[] }
 
 let siguienteId = 1
 const nuevoId = () => siguienteId++
@@ -45,7 +45,7 @@ export function partesIniciales(grupos: GrupoDefinido[] = []): FilaParte[] {
       if (!fila) productos.push(fila = { idProducto: opcion.idProducto, recargos: {} })
       fila.recargos[opcion.idVariacion ?? 0] = String(opcion.recargo)
     }
-    return { id: nuevoId(), nombre: grupo.nombre, cantidad: String(grupo.cantidad), productos }
+    return { id: nuevoId(), nombre: grupo.nombre, cantidad: String(grupo.cantidad), ...(grupo.permiteCombinar ? { permiteCombinar: true } : {}), productos }
   })
 }
 
@@ -64,6 +64,6 @@ export function partesParaGuardar(partes: FilaParte[], disponibles: ProductoPara
         predeterminada: parte.productos.length === 1 && tamano.idVariacion !== null && indice === 0,
       }))
     })
-    return { nombre: parte.nombre.trim(), cantidad: Number(parte.cantidad), opciones }
+    return { nombre: parte.nombre.trim(), cantidad: Number(parte.cantidad), ...(parte.permiteCombinar ? { permiteCombinar: true } : {}), opciones }
   })
 }
