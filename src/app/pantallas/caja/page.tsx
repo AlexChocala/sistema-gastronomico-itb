@@ -42,6 +42,7 @@ import { CampoMonto, CampoPinCaja } from '@/components/caja/CamposCaja'
 import { Casilla } from '@/components/ui/Casilla'
 import { Radio } from '@/components/ui/Radio'
 import { AperturaCaja, CierreCaja } from '@/components/caja/TurnoCaja'
+import { RetirosCaja } from '@/components/caja/RetirosCaja'
 import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
 import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
@@ -893,6 +894,7 @@ export default function CajaPage() {
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="page-title">Caja</h1>
               <PastillaSucursal />
+              {turnos.puedeRetirar && <RetirosCaja caja={turnos.caja} onActualizar={() => { void turnos.recargar() }} />}
               {/* Con borde, para que se note que es un botón (la sucursal de al lado solo informa). */}
               <button
                 type="button"

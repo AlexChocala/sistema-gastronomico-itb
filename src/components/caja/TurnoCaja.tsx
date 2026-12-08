@@ -136,7 +136,8 @@ export function CierreCaja({
               )}
             </div>
             <dl className="flex flex-col gap-1 rounded-2xl bg-bg p-4 text-sm">
-              <div className="flex justify-between"><dt className="text-muted">Esperado</dt><dd>{formatearPrecio(resumen.efectivoEsperado)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-muted">Retirado en el turno</dt><dd>{formatearPrecio(resumen.efectivoRetirado)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">Esperado (descontando retiros)</dt><dd>{formatearPrecio(resumen.efectivoEsperado)}</dd></div>
               <div className="flex justify-between"><dt className="text-muted">Contado</dt><dd>{formatearPrecio(resumen.efectivoContado)}</dd></div>
             </dl>
             <button type="button" onClick={onSalir} className={claseBotonCaja}>Listo</button>

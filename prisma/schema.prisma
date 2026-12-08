@@ -149,6 +149,7 @@ model Usuario {
   pedidosCargados   Pedido[]
   turnosAbiertos    TurnoCaja[]    @relation("TurnoApertura")
   turnosCerrados    TurnoCaja[]    @relation("TurnoCierre")
+  retirosCaja      RetiroCaja[]
   pagosCobrados     Pago[]
   eventosPedido     EventoPedido[]
 }
@@ -501,6 +502,7 @@ model TurnoCaja {
   usuarioCierre   Usuario? @relation("TurnoCierre", fields: [idUsuarioCierre], references: [idUsuario])
 
   pagos Pago[]
+  retiros RetiroCaja[]
 
   @@index([idCaja, fechaApertura])
 }
@@ -582,4 +584,20 @@ model AccesoPantalla {
   sucursal   Sucursal @relation(fields: [idSucursal], references: [idSucursal])
 
   @@index([idSucursal])
+}
+
+// Salidas de efectivo del turno. Se conservan para trazabilidad y arqueo.
+model RetiroCaja {
+  idRetiro Int @id @default(autoincrement())
+  fecha DateTime @default(now())
+  monto Float
+  motivo String @db.VarChar(200)
+  referencia String @unique @db.Uuid
+
+  idTurno Int
+  turno TurnoCaja @relation(fields: [idTurno], references: [idTurno], onDelete: Restrict)
+  idUsuario Int
+  usuario Usuario @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict)
+
+  @@index([idTurno, fecha])
 }
