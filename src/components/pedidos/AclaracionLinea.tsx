@@ -7,9 +7,11 @@
 import { useState } from 'react'
 import { Plus } from '@/components/icons'
 import { MAX_ACLARACION_ITEM } from '@/lib/pedidos/pedidos-validacion'
+import { ejemploAclaracion } from '@/lib/productos/sugerencias-categorias'
 
-export function AclaracionLinea({ producto, valor, onCambiar }: {
+export function AclaracionLinea({ producto, categoria, valor, onCambiar }: {
   producto: string
+  categoria: string
   valor: string
   onCambiar: (texto: string) => void
 }) {
@@ -45,7 +47,7 @@ export function AclaracionLinea({ producto, valor, onCambiar }: {
         }
       }}
       maxLength={MAX_ACLARACION_ITEM}
-      placeholder="Ej: sin cebolla"
+      placeholder={`Ej: ${ejemploAclaracion(categoria)}`}
       aria-label={`Aclaración para ${producto}`}
       autoComplete="off"
       className="w-full rounded-full border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-accent"

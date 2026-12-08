@@ -45,6 +45,13 @@ export class ErrorCombo extends Error {}
 
 const redondear = (valor: number) => Math.round(valor * 100) / 100
 
+// Cuando el cliente elige, el combo incluye el precio más común (si empatan, el menor).
+export function precioIncluido(precios: number[]) {
+  const veces = new Map<number, number>()
+  for (const precio of precios) veces.set(precio, (veces.get(precio) ?? 0) + 1)
+  return [...veces].sort(([precioA, a], [precioB, b]) => b - a || precioA - precioB)[0][0]
+}
+
 // "Papas fritas (Chicas)". "Unidad" no se aclara: "6 × Humita".
 export function nombreOpcion(producto: string, variacion: string | null) {
   return variacion && variacion.trim().toLowerCase() !== 'unidad' ? `${producto} (${variacion})` : producto
@@ -182,6 +189,8 @@ export type GrupoDefinido = {
   cantidad: number
   // Surtido: vale cualquier producto de esta categoría y no se cargan opciones.
   idCategoria?: number | null
+  // Solo en una parte surtida: todos al mismo precio, sin extras.
+  sinRecargo?: boolean
   permiteCombinar?: boolean
   opciones: { idProducto: number; idVariacion: number | null; recargo: number; predeterminada: boolean }[]
 }
@@ -197,11 +206,14 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
   const nombres = new Set<string>()
   return valor.map((grupo) => {
     if (typeof grupo !== 'object' || grupo === null || Array.isArray(grupo)
-      || Object.keys(grupo).some(campo => !['nombre', 'cantidad', 'permiteCombinar', 'idCategoria', 'opciones'].includes(campo))) {
+      || Object.keys(grupo).some(campo => !['nombre', 'cantidad', 'permiteCombinar', 'idCategoria', 'sinRecargo', 'opciones'].includes(campo))) {
       throw new ErrorCombo('Hay una parte del combo con datos inválidos.')
     }
     if ('permiteCombinar' in grupo && typeof grupo.permiteCombinar !== 'boolean') {
       throw new ErrorCombo('Permitir combinar debe ser verdadero o falso.')
+    }
+    if ('sinRecargo' in grupo && typeof grupo.sinRecargo !== 'boolean') {
+      throw new ErrorCombo('Todos al mismo precio debe ser verdadero o falso.')
     }
     const permiteCombinar = grupo.permiteCombinar === true
     const nombre = typeof grupo?.nombre === 'string' ? grupo.nombre.trim() : ''
@@ -222,7 +234,7 @@ export function validarDefinicionCombo(valor: unknown): GrupoDefinido[] {
       if (!idPositivo(idCategoria) || (Array.isArray(opciones) && opciones.length > 0) || permiteCombinar) {
         throw new ErrorCombo(`"${nombre}" tiene que ser de una categoría o de productos elegidos, no de las dos cosas.`)
       }
-      return { nombre, cantidad, idCategoria, opciones: [] }
+      return { nombre, cantidad, idCategoria, ...(grupo.sinRecargo === true ? { sinRecargo: true } : {}), opciones: [] }
     }
     if (!Array.isArray(opciones) || opciones.length === 0 || opciones.length > MAX_OPCIONES_GRUPO) {
       throw new ErrorCombo(`"${nombre}" necesita entre 1 y ${MAX_OPCIONES_GRUPO} opciones.`)

@@ -352,6 +352,8 @@ model ComboGrupo {
   nombre   String @db.VarChar(60)
   cantidad Int    @default(1)
   permiteCombinar Boolean @default(false)
+  // Parte surtida sin extras: ningún producto de la categoría cobra diferencia.
+  sinRecargo Boolean @default(false)
   orden    Int    @default(0)
 
   idCombo Int

@@ -2,14 +2,14 @@
 // pedidos, para que las tres ofrezcan y acepten exactamente lo mismo.
 
 import type { Prisma } from '@prisma/client'
-import { nombreOpcion, type GrupoCombo } from './combos-reglas'
+import { nombreOpcion, precioIncluido, type GrupoCombo } from './combos-reglas'
 
 // Para `gruposCombo` de un Producto, mirando la disponibilidad en una sucursal.
 export function gruposComboDe(idSucursal: number) {
   return {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
-      idGrupo: true, nombre: true, cantidad: true, permiteCombinar: true,
+      idGrupo: true, nombre: true, cantidad: true, permiteCombinar: true, sinRecargo: true,
       // Parte "surtida": las opciones son los productos de la categoría (no combos).
       categoria: {
         select: {
@@ -58,7 +58,7 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
     nombre: grupo.nombre,
     cantidad: grupo.cantidad,
     ...(grupo.permiteCombinar ? { permiteCombinar: true } : {}),
-    opciones: grupo.categoria ? opcionesDeCategoria(grupo.categoria) : grupo.opciones
+    opciones: grupo.categoria ? opcionesDeCategoria(grupo.categoria, grupo.sinRecargo) : grupo.opciones
       .filter(({ producto, variacion }) => producto.activo && producto.categoria.activa
         && producto.sucursales[0]?.disponible && !producto.sucursales[0].pausadoLocal && (variacion === null || variacion.disponible))
       .map((opcion) => ({
@@ -78,11 +78,11 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
 // en un rango que los ids reales no alcanzan.
 export const BASE_OPCION_SURTIDA = 1_000_000_000
 
-// Un producto más caro que el más barato de la categoría suma la diferencia por unidad. Se
-// compara contra todos, para que el precio no cambie según lo que haya en cada sucursal.
-export function opcionesDeCategoria(categoria: NonNullable<FilaGrupo['categoria']>): GrupoCombo['opciones'] {
+// Un producto más caro que ese suma la diferencia por unidad; uno más barato no descuenta.
+// Se compara contra todos, para que el precio no cambie según lo que haya en cada sucursal.
+export function opcionesDeCategoria(categoria: NonNullable<FilaGrupo['categoria']>, sinRecargo = false): GrupoCombo['opciones'] {
   if (!categoria.activa || categoria.productos.length === 0) return []
-  const base = Math.min(...categoria.productos.map((producto) => producto.precio))
+  const base = precioIncluido(categoria.productos.map((producto) => producto.precio))
   return categoria.productos
     .filter((producto) => producto.sucursales[0]?.disponible && !producto.sucursales[0].pausadoLocal)
     .map((producto) => ({
@@ -92,7 +92,7 @@ export function opcionesDeCategoria(categoria: NonNullable<FilaGrupo['categoria'
       nombre: producto.nombre,
       producto: producto.nombre,
       tamano: null,
-      recargo: Math.round((producto.precio - base) * 100) / 100,
+      recargo: sinRecargo ? 0 : Math.max(0, Math.round((producto.precio - base) * 100) / 100),
       predeterminada: false,
     }))
 }

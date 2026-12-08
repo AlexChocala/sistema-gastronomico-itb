@@ -5,7 +5,7 @@ import {
   type GrupoCombo, type OpcionCombo,
 } from '../src/lib/combos/combos-reglas'
 import { BASE_OPCION_SURTIDA, opcionesDeCategoria } from '../src/lib/combos/combos-consultas'
-import { parteNueva, parteSurtida, partesIniciales, partesParaGuardar, resumenParte } from '../src/lib/combos/combos-formulario'
+import { alternarPermitido, eligeCliente, errorDePartes, parteDe, parteVacia, ponerExtra, partesIniciales, partesParaGuardar, plantillaCombo, resumenParte } from '../src/lib/combos/combos-formulario'
 import { armarLinea, normalizarGuardado, reconciliarConMenu } from '../src/lib/pedidos/carrito'
 import { validarAccionPedido } from '../src/lib/pedidos/pedidos-validacion'
 
@@ -66,29 +66,29 @@ test('carrito: el combo incompleto no entra, suma recargos y separa elecciones d
 
 test('al cargar se elige el producto: los tamaños y sus diferencias de precio salen solos', () => {
   const papasClasicas = {
-    idProducto: 10, nombre: 'Papas', categoria: { nombre: 'Papas fritas' },
+    idProducto: 10, nombre: 'Papas', precio: 3000, categoria: { nombre: 'Papas fritas' },
     variaciones: [{ idVariacion: 1, nombre: 'Chica', precioAdicional: 0 }, { idVariacion: 2, nombre: 'Grande', precioAdicional: 1500 }],
   }
-  const cola = { idProducto: 11, nombre: 'Cola', categoria: { nombre: 'Bebidas' }, variaciones: [] }
+  const cola = { idProducto: 11, nombre: 'Cola', precio: 2000, categoria: { nombre: 'Bebidas' }, variaciones: [] }
   const lima = { ...cola, idProducto: 12, nombre: 'Lima' }
   const todos = [papasClasicas, cola, lima]
-  const partes = [parteNueva(papasClasicas, [])]
-  partes.push(parteNueva(cola, partes))
-  partes[1].productos.push({ idProducto: 12, recargos: { 0: '300' } })
-  const guardado = partesParaGuardar(partes, todos)
-  assert.deepEqual(guardado.map((g) => g.nombre), ['Papas fritas', 'Bebidas'])
-  // Un solo producto con tamaños: el más barato viene marcado y los demás suman la diferencia.
+  const con = (nombre: string, cantidades: [number, number][]) => ({
+    ...parteVacia({ idCategoria: 1, nombre }, []),
+    productos: cantidades.map(([idProducto, cantidad]) => ({ idProducto, cantidad, recargos: {} })),
+  })
+  const guardado = partesParaGuardar([con('Papas', [[10, 1]]), con('Bebida', [[11, 2], [12, 1]])], todos)
+  // Cada cantidad es un grupo; el tamaño más barato viene marcado y los demás suman la diferencia.
+  assert.deepEqual(guardado.map((g) => [g.nombre, g.cantidad]), [['Papas', 1], ['Bebida', 2], ['Bebida 2', 1]])
   assert.deepEqual(guardado[0].opciones.map((o) => [o.idVariacion, o.recargo, o.predeterminada]), [[1, 0, true], [2, 1500, false]])
-  // Varios productos: ninguno marcado.
-  assert.deepEqual(guardado[1].opciones.map((o) => [o.idProducto, o.recargo, o.predeterminada]), [[11, 0, false], [12, 300, false]])
   assert.deepEqual(validarDefinicionCombo(guardado), guardado)
-  // Al volver a editar queda igual.
-  assert.deepEqual(partesParaGuardar(partesIniciales(guardado), todos), guardado)
-  assert.equal(parteNueva(lima, partes).nombre, 'Bebidas 2')
-  // Cada parte dice en una línea qué va a pasar.
-  assert.deepEqual(partes.map((parte) => resumenParte(parte, todos)), ['El cliente elige el tamaño.', 'El cliente elige 1.'])
-  assert.equal(resumenParte(parteNueva(cola, []), todos), 'Viene incluido.')
-  assert.equal(resumenParte({ ...partes[1], cantidad: '2' }, todos), 'El cliente elige 2 y puede repetir.')
+  // Al volver a editar, las dos bebidas quedan en una tarjeta y se guarda igual.
+  const enCategorias = todos.map((p) => ({ ...p, categoria: { idCategoria: p.idProducto === 10 ? 1 : 2, nombre: p.categoria.nombre } }))
+  const editado = partesIniciales(guardado, enCategorias)
+  assert.deepEqual(editado.map((p) => p.nombre), ['Papas', 'Bebida'])
+  assert.deepEqual(partesParaGuardar(editado, enCategorias), guardado)
+  // Un combo viejo donde el cliente elige entre algunos se conserva tal cual.
+  const viejo = [{ nombre: 'Bebida', cantidad: 1, opciones: [11, 12].map((idProducto) => ({ idProducto, idVariacion: null, recargo: 0, predeterminada: false })) }]
+  assert.deepEqual(partesParaGuardar(partesIniciales(viejo, enCategorias), enCategorias), viejo)
 })
 
 test('docena surtida: toma la categoría, solo lo disponible, y cobra la diferencia de los sabores caros', () => {
@@ -107,11 +107,51 @@ test('docena surtida: toma la categoría, solo lo disponible, y cobra la diferen
   assert.deepEqual(opcionesDeCategoria({ activa: true, productos: [pausado] }), [])
   assert.throws(() => validarDefinicionCombo([{ nombre: 'Empanadas', cantidad: 1, permiteCombinar: true, idCategoria: 6, opciones: [] }]))
   // Se carga y se vuelve a editar igual.
-  const partes = [parteSurtida({ idCategoria: 6, nombre: 'Empanadas' }, [])]
+  const partes = [{ ...parteVacia({ idCategoria: 6, nombre: 'Empanadas' }, []), cliente: eligeCliente(12) }]
   const guardado = partesParaGuardar(partes, [])
   assert.deepEqual(guardado, [{ nombre: 'Empanadas', cantidad: 12, idCategoria: 6, opciones: [] }])
   assert.deepEqual(validarDefinicionCombo(guardado), guardado)
   assert.deepEqual(partesParaGuardar(partesIniciales(guardado), []), guardado)
+})
+
+test('el combo propone sus partes según la categoría y avisa lo que falta', () => {
+  const categorias = ['Hamburguesas', 'Papas fritas', 'Bebidas', 'Empanadas'].map((nombre, i) => ({ idCategoria: i + 1, nombre }))
+  const partes = plantillaCombo(categorias[0], categorias)
+  assert.deepEqual(partes.map((p) => [p.nombre, p.origen, p.cliente?.cantidad]), [['Hamburguesa', 1, undefined], ['Papas', 2, undefined], ['Bebida', 3, 1]])
+  assert.deepEqual(plantillaCombo(categorias[3], categorias).map((p) => [p.cliente?.cantidad, p.origen]), [[12, 4]])
+  const cola = { idProducto: 11, nombre: 'Cola', precio: 2000, categoria: { idCategoria: 3, nombre: 'Bebidas' }, variaciones: [] }
+  assert.match(errorDePartes(partes, [cola])!, /Hamburguesa/)
+  assert.equal(errorDePartes(partes.slice(2), [cola]), null)
+  assert.match(errorDePartes([], [cola])!, /incluye/)
+})
+
+test('a elección del cliente: se incluye el precio más común, sin descontar', () => {
+  const bebida = (idProducto: number, precio: number) => ({
+    idProducto, nombre: `Bebida ${idProducto}`, precio, sucursales: [{ disponible: true, pausadoLocal: false }], variaciones: [],
+  })
+  const opciones = opcionesDeCategoria({ activa: true, productos: [bebida(1, 3500), bebida(2, 3500), bebida(3, 2000), bebida(4, 4000)] })
+  assert.deepEqual(opciones.map((o) => o.recargo), [0, 0, 0, 500])
+})
+
+test('el cliente elige solo entre lo tildado: sin cervezas', () => {
+  const bebida = (idProducto: number, nombre: string, precio: number) => ({
+    idProducto, nombre, precio, categoria: { idCategoria: 3, nombre: 'Bebidas' }, variaciones: [],
+  })
+  const bebidas = [bebida(1, 'Agua', 2000), bebida(2, 'Cola', 3000), bebida(3, 'Sprite', 3000), bebida(4, 'Cerveza', 4000)]
+  const parte = { ...parteVacia({ idCategoria: 3, nombre: 'Bebida' }, []), cliente: eligeCliente(1) }
+  // Todo tildado: es la categoría entera.
+  assert.equal(partesParaGuardar([parte], bebidas)[0].idCategoria, 3)
+  const sinCerveza = alternarPermitido(parte, 4, bebidas)
+  const [grupo] = partesParaGuardar([sinCerveza], bebidas)
+  assert.deepEqual(grupo.opciones.map((o) => [o.idProducto, o.recargo]), [[1, 0], [2, 0], [3, 0]])
+  assert.deepEqual(validarDefinicionCombo([grupo]), [grupo])
+  assert.equal(resumenParte(sinCerveza, bebidas), 'El cliente elige 1 entre 3')
+  assert.deepEqual(partesParaGuardar(partesIniciales([grupo], bebidas), bebidas), [grupo])
+  // Si queda una sola, aunque sea la cara, viene incluida sin cobrar de más.
+  const soloCerveza = [1, 2, 3].reduce<ReturnType<typeof alternarPermitido>>((actual, id) => alternarPermitido(actual, id, bebidas), parte)
+  assert.deepEqual(partesParaGuardar([soloCerveza], bebidas)[0].opciones.map((o) => [o.idProducto, o.recargo]), [[4, 0]])
+  // Al volver a tildarla es otra vez la categoría entera.
+  assert.equal(alternarPermitido(sinCerveza, 4, bebidas).cliente?.permitidos, null)
 })
 
 test('la API recibe lo elegido con forma válida', () => {
@@ -145,4 +185,19 @@ test('al cargar un combo se revisan nombres, cantidades, opciones y recargos', (
     [{ ...parte, opciones: [parte.opciones[0], { ...parte.opciones[0], idVariacion: 3 }] }],
   ]
   for (const definicion of fallan) assert.throws(() => validarDefinicionCombo(definicion))
+})
+
+test('empanadas: todas al mismo precio y los gustos nuevos entran solos', () => {
+  const productos = [200, 400].map((precio, i) => ({ idProducto: i + 1, nombre: 'E' + i, precio: 1000 + precio, categoria: { idCategoria: 6, nombre: 'Empanadas' }, variaciones: [] }))
+  const parte = parteDe({ idCategoria: 6, nombre: 'Empanadas' }, [])
+  assert.deepEqual(partesParaGuardar([parte], productos), [{ nombre: 'Empanadas', cantidad: 12, idCategoria: 6, sinRecargo: true, opciones: [] }])
+  assert.equal(partesIniciales(partesParaGuardar([parte], productos), productos)[0].cliente?.sinRecargo, true)
+})
+
+test('un extra escrito a mano se guarda y vuelve al editar', () => {
+  const productos = [1, 2].map((id) => ({ idProducto: id, nombre: 'B' + id, precio: 1000, categoria: { idCategoria: 3, nombre: 'Bebida' }, variaciones: [] }))
+  const parte = ponerExtra({ ...parteVacia({ idCategoria: 3, nombre: 'Bebida' }, []), cliente: eligeCliente(1) }, productos[1], '700')
+  const guardado = partesParaGuardar([parte], productos)
+  assert.deepEqual(guardado[0].opciones.map((o) => o.recargo), [0, 700])
+  assert.equal(partesIniciales(guardado, productos)[0].cliente?.sinRecargo, undefined)
 })

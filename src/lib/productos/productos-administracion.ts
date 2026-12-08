@@ -39,7 +39,7 @@ const camposProducto = {
   gruposCombo: {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
-      nombre: true, cantidad: true, permiteCombinar: true, idCategoria: true,
+      nombre: true, cantidad: true, permiteCombinar: true, sinRecargo: true, idCategoria: true,
       opciones: {
         orderBy: { idOpcion: 'asc' },
         select: { idProducto: true, idVariacion: true, recargo: true, predeterminada: true },
@@ -91,7 +91,7 @@ async function guardarCombo(tx: Prisma.TransactionClient, idProducto: number, gr
   for (const [orden, grupo] of grupos.entries()) {
     await tx.comboGrupo.create({
       data: {
-        idCombo: idProducto, nombre: grupo.nombre, cantidad: grupo.cantidad, permiteCombinar: grupo.permiteCombinar ?? false, orden,
+        idCombo: idProducto, nombre: grupo.nombre, cantidad: grupo.cantidad, permiteCombinar: grupo.permiteCombinar ?? false, sinRecargo: grupo.sinRecargo ?? false, orden,
         idCategoria: grupo.idCategoria ?? null,
         opciones: { create: grupo.opciones },
       },
@@ -519,7 +519,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
         productosParaCombo: idSucursalAsignada !== null ? [] : await tx.producto.findMany({
           where: { activo: true, gruposCombo: { none: {} } },
           select: {
-            idProducto: true, nombre: true, categoria: { select: { idCategoria: true, nombre: true } },
+            idProducto: true, nombre: true, precio: true, categoria: { select: { idCategoria: true, nombre: true } },
             variaciones: {
               where: { disponible: true },
               select: { idVariacion: true, nombre: true, precioAdicional: true },

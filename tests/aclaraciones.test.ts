@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { MAX_ACLARACION_ITEM, claveCombinacion, validarAccionPedido } from '../src/lib/pedidos/pedidos-validacion'
 import { agregarLinea, armarLinea, normalizarGuardado, reconciliarConMenu, reemplazarLinea, carritoVencido } from '../src/lib/pedidos/carrito'
 import { itemsParaPedido } from '../src/lib/pedidos/items-pedido'
-import { aclaracionesPorDefecto } from '../src/lib/productos/sugerencias-categorias'
+import { aclaracionesPorDefecto, ejemploAclaracion } from '../src/lib/productos/sugerencias-categorias'
 
 const producto = { idProducto: 1, nombre: 'Hamburguesa', precio: 5000, variaciones: [], extras: [], permiteAclaraciones: true }
 const linea = (aclaracion?: string) => armarLinea(producto, { idVariacion: null, extras: [], cantidad: 1, aclaracion })!
@@ -55,6 +55,13 @@ test('el personal manda juntas las líneas que quedaron iguales', () => {
     { idProducto: 1, cantidad: 1, aclaracion: 'Sin cebolla' },
   ])
   assert.deepEqual(items.map((item) => item.cantidad), [3, 1])
+})
+
+test('el ejemplo de aclaración va según la categoría', () => {
+  assert.equal(ejemploAclaracion('Hamburguesas'), 'sin cebolla')
+  assert.equal(ejemploAclaracion(' Bebidas '), 'que no esté fría')
+  assert.equal(ejemploAclaracion('Pizzas especiales'), 'sin aceitunas')
+  assert.equal(ejemploAclaracion('Wraps'), 'sin sal')
 })
 
 test('Bebidas arranca sin aclaraciones y el resto con ellas', () => {

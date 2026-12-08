@@ -81,10 +81,10 @@ test('editar y volver a guardar conserva la configuración y los recargos por ta
     idProducto: o.idProducto, idVariacion: o.idVariacion, recargo: o.recargo, predeterminada: false,
   })) }]
   const disponibles = [
-    { idProducto: 10, nombre: 'Papas', categoria: { nombre: 'Papas' }, variaciones: [
+    { idProducto: 10, nombre: 'Papas', precio: 3000, categoria: { nombre: 'Papas' }, variaciones: [
       { idVariacion: 100, nombre: 'Chicas', precioAdicional: 0 }, { idVariacion: 101, nombre: 'Grandes', precioAdicional: 800 },
     ] },
-    { idProducto: 11, nombre: 'Gaseosa', categoria: { nombre: 'Bebidas' }, variaciones: [] },
+    { idProducto: 11, nombre: 'Gaseosa', precio: 2000, categoria: { nombre: 'Bebidas' }, variaciones: [] },
   ]
   const guardado = partesParaGuardar(partesIniciales(definicion), disponibles)
   assert.deepEqual(guardado, definicion)
@@ -122,7 +122,7 @@ test('el cálculo puro rechaza elecciones manipuladas con un error controlado', 
 
 function escenarioPedido() {
   const grupos = [{
-    idGrupo: 1, nombre: 'Acompañamientos', cantidad: 1, permiteCombinar: true, categoria: null,
+    idGrupo: 1, nombre: 'Acompañamientos', cantidad: 1, permiteCombinar: true, sinRecargo: false, categoria: null,
     opciones: acompanamientos.opciones.map(o => ({
       ...o, producto: { nombre: o.idProducto === 10 ? 'Papas' : 'Gaseosa', activo: true, categoria: { activa: true }, sucursales: [{ disponible: true, pausadoLocal: false }] },
       variacion: o.idVariacion === null ? null : { nombre: o.idVariacion === 100 ? 'Chicas' : 'Grandes', disponible: true },

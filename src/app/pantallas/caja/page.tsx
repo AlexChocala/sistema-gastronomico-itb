@@ -369,7 +369,7 @@ function LineaCarritoItem({
       </div>
 
       {producto.permiteAclaraciones && (
-        <AclaracionLinea producto={producto.nombre} valor={linea.aclaracion} onCambiar={onCambiarAclaracion} />
+        <AclaracionLinea producto={producto.nombre} categoria={producto.categoria} valor={linea.aclaracion} onCambiar={onCambiarAclaracion} />
       )}
 
       {confirmando ? (

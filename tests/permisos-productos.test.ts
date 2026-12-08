@@ -262,7 +262,7 @@ test('los combos excluyen opciones pausadas y quedan no disponibles si una parte
     variacion: null,
   })
   const filas: Prisma.ComboGrupoGetPayload<ReturnType<typeof gruposComboDe>>[] = [
-    { idGrupo: 1, nombre: 'Principal', cantidad: 1, permiteCombinar: false, categoria: null, opciones: [opcion(true)] },
+    { idGrupo: 1, nombre: 'Principal', cantidad: 1, permiteCombinar: false, sinRecargo: false, categoria: null, opciones: [opcion(true)] },
   ]
   assert.equal(comboDisponible(gruposVigentes(filas)), false)
   filas[0].opciones = [opcion(false)]

@@ -24,6 +24,7 @@ import { Radio } from '@/components/ui/Radio'
 import { SelectorCombo, recargoElegido } from '@/components/combos/SelectorCombo'
 import { eleccionesIniciales, partePendiente } from '@/lib/combos/combos-reglas'
 import type { EleccionProducto } from '@/lib/pedidos/carrito'
+import { ejemploAclaracion } from '@/lib/productos/sugerencias-categorias'
 import { MAX_ACLARACION_ITEM, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM } from '@/lib/pedidos/pedidos-validacion'
 import type { ProductoMenu } from '@/lib/sucursales/sucursales-publicas'
 import { formatearPrecio } from '@/lib/utils/precio'
@@ -203,7 +204,7 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
                       autoFocus={!inicial?.aclaracion}
                       onChange={(evento) => setAclaracion(evento.target.value)}
                       maxLength={MAX_ACLARACION_ITEM}
-                      placeholder="Ej: sin cebolla"
+                      placeholder={`Ej: ${ejemploAclaracion(categoria)}`}
                       autoComplete="off"
                       aria-describedby={`${idTitulo}-aclaracion-ayuda`}
                       className="w-full rounded-full border border-border bg-surface px-4 py-2.5 text-base outline-none focus:border-accent"

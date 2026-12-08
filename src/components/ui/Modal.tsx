@@ -5,7 +5,7 @@
 // arriba de los botones para que se vea aunque el contenido esté desplazado.
 
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react'
-import { X } from '@/components/icons'
+import { ArrowLeft, X } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
 import { claseBotonAcento, claseBotonIcono, claseBotonSecundario } from '@/components/ui/estilos-formulario'
 
@@ -20,11 +20,15 @@ interface ModalProps {
   ocupado: boolean
   guardarDeshabilitado?: boolean
   error?: string
+  // Para una vista dentro del mismo modal: flecha a la izquierda en lugar de la X.
+  onVolver?: () => void
+  // Reemplaza los botones de abajo (por ejemplo, para confirmar algo).
+  pie?: ReactNode
   children: ReactNode
 }
 
 export function Modal({
-  titulo, subtitulo, onCerrar, onGuardar, textoGuardar, ocupado, guardarDeshabilitado = false, error, children,
+  titulo, subtitulo, onCerrar, onGuardar, textoGuardar, ocupado, guardarDeshabilitado = false, error, onVolver, pie, children,
 }: ModalProps) {
   const dialogo = useRef<HTMLDialogElement>(null)
   const idTitulo = useId()
@@ -44,11 +48,11 @@ export function Modal({
     function alPresionarTecla(evento: KeyboardEvent) {
       if (evento.key !== 'Escape' || evento.defaultPrevented) return
       evento.preventDefault()
-      if (!ocupado) onCerrar()
+      if (!ocupado) (onVolver ?? onCerrar)()
     }
     window.addEventListener('keydown', alPresionarTecla)
     return () => window.removeEventListener('keydown', alPresionarTecla)
-  }, [ocupado, onCerrar])
+  }, [ocupado, onCerrar, onVolver])
 
   return (
     <dialog
@@ -61,21 +65,29 @@ export function Modal({
     >
       <form onSubmit={onGuardar ?? ((evento) => evento.preventDefault())} className="flex min-h-0 flex-col">
         <div className="flex items-start justify-between gap-3 px-6 pt-6 pb-4">
-          <div>
+          {onVolver && (
+            <button type="button" onClick={onVolver} disabled={ocupado} aria-label="Volver"
+              className={`${claseBotonIcono} -ml-2 shrink-0 text-muted hover:bg-bg hover:text-text`}>
+              <ArrowLeft className="size-5" />
+            </button>
+          )}
+          <div className="min-w-0 flex-1">
             <h2 id={idTitulo} className="text-lg">{titulo}</h2>
             <p className="text-sm text-muted">{subtitulo}</p>
           </div>
-          <button type="button" onClick={onCerrar} disabled={ocupado} aria-label="Cerrar"
-            className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}>
-            <X className="size-4" />
-          </button>
+          {!onVolver && (
+            <button type="button" onClick={onCerrar} disabled={ocupado} aria-label="Cerrar"
+              className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}>
+              <X className="size-4" />
+            </button>
+          )}
         </div>
 
         <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-6 pt-1 pb-6">{children}</div>
 
         <div className="flex flex-col gap-3 border-t border-border px-6 py-4">
           {error && <Aviso tipo="error">{error}</Aviso>}
-          {onGuardar ? (
+          {pie ?? (onGuardar ? (
             <div className="grid grid-cols-[auto_1fr] gap-2">
               <button type="button" onClick={onCerrar} disabled={ocupado}
                 className={`${claseBotonSecundario} px-5 py-3`}>
@@ -87,7 +99,7 @@ export function Modal({
             </div>
           ) : (
             <button type="button" onClick={onCerrar} disabled={ocupado} className={`${claseBotonAcento} py-3`}>Listo</button>
-          )}
+          ))}
         </div>
       </form>
     </dialog>

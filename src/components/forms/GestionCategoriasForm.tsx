@@ -7,9 +7,11 @@ import { IconoCategoria } from '@/components/icons/IconoCategoria'
 import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
 import { Modal } from '@/components/ui/Modal'
 import { Casilla } from '@/components/ui/Casilla'
-import { GrillaPorEstado } from '@/components/ui/GrillaPorEstado'
+import { Buscador, coincideBusqueda } from '@/components/ui/Buscador'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
+import { FiltroEstado, opcionesEstado, type Estado } from '@/components/ui/FiltroEstado'
 import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES } from '@/lib/productos/productos-validacion'
-import { CATEGORIAS_SUGERIDAS, type CategoriaSugerida } from '@/lib/productos/sugerencias-categorias'
+import { CATEGORIAS_SUGERIDAS, ejemploAclaracion, type CategoriaSugerida } from '@/lib/productos/sugerencias-categorias'
 import type { RolNombre } from '@/types'
 
 type Categoria = {
@@ -88,9 +90,8 @@ function CampoNombresVariaciones({
       <label htmlFor="nueva-variacion" className="text-sm">
         Variaciones <span className="text-muted">(opcional)</span>
       </label>
-      <p className="text-sm text-muted">
-        Tamaños o cantidades (ej: Entera, Media). La primera es la que se muestra en la carta.
-      </p>
+      {/* Solo importa cuando hay más de una. */}
+      {nombres.length > 1 && <p className="text-sm text-muted">La primera se muestra en la carta.</p>}
       {nombres.length > 0 && (
         <ol className="flex flex-col gap-1.5">
           {nombres.map((nombre, indice) => (
@@ -190,6 +191,10 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
   const [mensaje, setMensaje] = useState('')
   const [error, setError] = useState('')
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
+  const [busqueda, setBusqueda] = useState('')
+  const [filtroEstado, setFiltroEstado] = useState<Estado>('activos')
+  const visibles = categorias.filter((categoria) =>
+    categoria.activa === (filtroEstado === 'activos') && coincideBusqueda(categoria.nombre, busqueda))
 
   async function solicitarCategorias() {
     const respuesta = await fetch('/api/productos/categorias', { cache: 'no-store' })
@@ -326,21 +331,26 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="page-title">Categorías</h1>
-          <p className="mt-1 text-sm text-muted">Organizá y ordená las secciones del menú.</p>
-        </div>
-        <button type="button" className={`${claseBotonAcento} self-start`} onClick={abrirNueva} disabled={cargando}>
-          <Plus className="size-4" />
-          Nueva categoría
-        </button>
-      </header>
+      <EncabezadoGestion
+        titulo="Categorías"
+        descripcion="Las secciones de tu menú."
+        acciones={
+          <button type="button" className={claseBotonAcento} onClick={abrirNueva} disabled={cargando}>
+            <Plus className="size-4" />
+            Nueva categoría
+          </button>
+        }
+        buscador={<Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar categoría" etiqueta="Buscar categoría por nombre" />}
+        filtros={<>
+          <span className="text-sm text-muted">En todas las sucursales</span>
+          <FiltroEstado valor={filtroEstado} onElegir={setFiltroEstado} opciones={opcionesEstado('Solo activas', 'Solo inactivas')} />
+        </>}
+      />
 
       <section className="flex flex-col gap-4" aria-live="polite" aria-busy={cargando}>
         <p className="text-sm text-muted">
-          <span className="font-medium text-text">{categorias.length}</span>{' '}
-          {categorias.length === 1 ? 'categoría' : 'categorías'}
+          <span className="font-medium text-text">{visibles.length}</span>{' '}
+          {visibles.length === 1 ? 'categoría' : 'categorías'}
         </p>
 
         {mensaje && (
@@ -356,13 +366,14 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay categorías cargadas.</p>
         )}
 
+        {!cargando && categorias.length > 0 && visibles.length === 0 && (
+          <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay categorías con esos filtros.</p>
+        )}
+
         {/* El orden en el menú se ve por el lugar de la tarjeta. */}
-        <GrillaPorEstado
-          elementos={categorias} clave={(categoria) => categoria.idCategoria}
-          activo={(categoria) => categoria.activa} tituloInactivos="No activas"
-        >
-          {(categoria) => (
-            <article className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${categoria.activa ? '' : 'opacity-60'}`}>
+        <div className="grid-cards [--card-min:15rem]">
+          {visibles.map((categoria) => (
+            <article key={categoria.idCategoria} className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${categoria.activa ? '' : 'opacity-60'}`}>
               <div className="flex items-center gap-3">
                 <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                   <IconoCategoria categoria={categoria.nombre} className="size-7" strokeWidth={1.5} />
@@ -423,8 +434,8 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
                 </div>
               </div>
             </article>
-          )}
-        </GrillaPorEstado>
+          ))}
+        </div>
       </section>
 
       {mostrarFormulario && (
@@ -485,8 +496,7 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
                 disabled={cargando}
               />
               <span className="text-sm">
-                Permite aclaraciones
-                <span className="block text-muted">Al pedir un producto se puede escribir, por ejemplo, “sin cebolla”.</span>
+                Permite aclaraciones <span className="text-muted">(ej: “{ejemploAclaracion(formulario.nombre)}”)</span>
               </span>
             </label>
           )}
@@ -501,7 +511,6 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
           <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
             <label htmlFor="orden-categoria" className="text-sm">
               Posición en el menú
-              <span className="block text-muted">Se ordenan de menor a mayor.</span>
             </label>
             <input id="orden-categoria" type="number" min="0" step="1" value={formulario.orden}
               className={`${claseCampo} w-24! text-center`}
