@@ -18,7 +18,7 @@ export function SelectorCantidad({ nombre, cantidad, minimo = 1, onSumar, onRest
   const alMinimo = cantidad <= minimo
   const alMaximo = cantidad >= MAX_CANTIDAD_ITEM
   return (
-    <div className="flex items-center rounded-full bg-accent-soft" role="group" aria-label={`Cantidad de ${nombre}`}>
+    <div className="flex select-none items-center rounded-full bg-accent-soft" role="group" aria-label={`Cantidad de ${nombre}`}>
       <button
         type="button"
         onClick={onRestar}

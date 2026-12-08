@@ -3,18 +3,18 @@
 // Pantalla de Entregas (pestaña aparte, sin sidebar): va detrás del mostrador, del lado
 // del local. Muestra lo que Cocina ya dejó listo y tiene un solo trabajo: entregarlo.
 //   - Retiro en mostrador: el empleado compara el ticket del cliente y marca "Entregado".
-//   - Delivery: el cadete se acerca, se marca "Despachado con delivery" y, cuando vuelve
-//     confirmado, "Entregado" (cobrado si el efectivo estaba pendiente).
+//   - Delivery: el cadete se acerca, se marca "Salió" y, cuando vuelve confirmado,
+//     "Entregado" (cobrado si el efectivo estaba pendiente).
 // Se distingue de lejos: despachar (paso intermedio) = tarjeta blanca y botón claro;
 // entregar (cierra el pedido) = botón naranja sólido, y los deliveries en camino además
-// llevan un borde gris. Las tres columnas van juntas, de izquierda a derecha según
-// avanza el pedido.
+// llevan un borde gris. El mostrador ocupa dos tercios y el delivery una columna a la
+// derecha: primero lo que hay que despachar y abajo lo que está en camino.
 // Usa los mismos estados que Pedidos, así que lo que se marca acá se ve en todas partes.
 
 import { useState } from 'react'
 import { Banknote, Bike, Clock, MapPin, ShoppingBag, Truck } from '@/components/icons'
 import { EstadoConexion } from '@/components/pedidos/EstadoConexion'
-import { OpcionesItem } from '@/components/pedidos/OpcionesItem'
+import { ProductosPedido } from '@/components/pedidos/ProductosPedido'
 import { PastillaSucursal, useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { ModalPin } from '@/components/caja/ModalPin'
 import { useLocalAbierto, useTurnoCaja } from '@/lib/caja/turnos-cliente'
@@ -84,17 +84,7 @@ function TarjetaEntrega({
         </p>
       )}
 
-      <ul className="mt-4 flex flex-1 flex-col gap-1.5 text-base">
-        {pedido.items.map((item, indice) => (
-          <li key={indice} className="flex gap-2">
-            <span className="w-7 shrink-0 text-muted">{item.cantidad}x</span>
-            <div className="min-w-0">
-              {item.producto}
-              <OpcionesItem variacion={item.variacion} extras={item.extras} componentes={item.componentes} aclaracion={item.aclaracion} />
-            </div>
-          </li>
-        ))}
-      </ul>
+      <ProductosPedido items={pedido.items} />
 
       {cobraAlEntregar && (
         <p className="mt-4 flex items-center gap-2 rounded-2xl bg-warning-surface px-4 py-3 font-semibold">
@@ -122,12 +112,14 @@ function TarjetaEntrega({
 }
 
 function Columna({
-  titulo, icono: Icono, vacio, cantidad, children,
+  titulo, icono: Icono, vacio, cantidad, enGrilla = false, children,
 }: {
   titulo: string
   icono: typeof Bike
   vacio: string
   cantidad: number
+  // Varias tarjetas por fila: para la columna ancha.
+  enGrilla?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -140,7 +132,7 @@ function Columna({
       {cantidad === 0 ? (
         <p className="rounded-3xl bg-surface p-8 text-center text-muted">{vacio}</p>
       ) : (
-        <div className="flex flex-col gap-4">{children}</div>
+        <div className={enGrilla ? 'grid-cards [--card-min:18rem]' : 'flex flex-col gap-4'}>{children}</div>
       )}
     </section>
   )
@@ -192,8 +184,8 @@ export default function EntregasPage() {
       {cargando ? (
         <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando pedidos...</p>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-3">
-          <Columna titulo="Retiro en mostrador" icono={ShoppingBag} cantidad={aRetirar.length} vacio="No hay pedidos para retirar.">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(18rem,1fr)]">
+          <Columna enGrilla titulo="Retiro en mostrador" icono={ShoppingBag} cantidad={aRetirar.length} vacio="No hay pedidos para retirar.">
             {aRetirar.map((pedido) => (
               <TarjetaEntrega
                 key={pedido.idPedido}
@@ -204,13 +196,14 @@ export default function EntregasPage() {
             ))}
           </Columna>
 
+          <div className="flex min-w-0 flex-col gap-8">
           <Columna titulo="Delivery: para despachar" icono={Bike} cantidad={aDespachar.length} vacio="No hay pedidos para despachar.">
             {aDespachar.map((pedido) => (
               <TarjetaEntrega
                 key={pedido.idPedido}
                 ahora={ahora}
                 pedido={pedido}
-                accion={{ texto: 'Despachado con delivery', ejecutar: () => marcarEnviado(pedido.idPedido), cierra: false }}
+                accion={{ texto: 'Salió', ejecutar: () => marcarEnviado(pedido.idPedido), cierra: false }}
               />
             ))}
           </Columna>
@@ -230,6 +223,7 @@ export default function EntregasPage() {
               />
             ))}
           </Columna>
+          </div>
         </div>
       )}
 

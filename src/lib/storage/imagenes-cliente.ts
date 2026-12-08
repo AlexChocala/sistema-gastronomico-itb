@@ -38,3 +38,9 @@ export function subirImagen<T>(endpoint: string, archivo: File): Promise<T> {
 export function quitarImagen<T>(endpoint: string): Promise<T> {
   return pedir<T>(endpoint, { method: 'DELETE' })
 }
+
+// Un JPG es una foto con su fondo: llena el recuadro. PNG y WebP pueden tener fondo
+// transparente: se muestran enteros, sin recortar el plato. Acepta la URL o el tipo MIME.
+export function ajusteDeFoto(urlOTipo: string) {
+  return /(\.jpe?g(\?|$))|^image\/jpeg$/i.test(urlOTipo) ? 'object-cover' : 'object-contain'
+}

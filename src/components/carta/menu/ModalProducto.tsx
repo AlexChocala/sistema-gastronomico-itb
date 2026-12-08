@@ -1,8 +1,8 @@
 'use client'
 
-// Modal de un producto de la carta: foto, descripción, opción (variación), extras y, fijos
-// abajo, la cantidad junto a "Agregar al pedido" con el total. Mismo orden que la ventana
-// de Caja. <dialog> nativo: showModal() encierra el foco adentro, deja el resto de la
+// Modal de un producto de la carta, en una columna: foto, nombre con precio, opción
+// (variación), partes del combo, extras, unidades y aclaración; fijo abajo, "Agregar al
+// pedido" con el total. <dialog> nativo: showModal() encierra el foco adentro, deja el resto de la
 // página inerte y cierra con Esc; tocar el fondo o la X también cierra. Cerrar sin
 // agregar no agrega nada.
 //
@@ -12,8 +12,8 @@
 //
 // Se monta al abrirse y se desmonta al cerrarse (el padre lo renderiza solo con un
 // producto elegido): así cada apertura arranca de cero.
-// En celular es una hoja que sube desde abajo (foto arriba); en pantallas anchas, una
-// tarjeta con la foto a la izquierda. El total es solo para mostrar: el precio lo decide
+// En celular es una hoja que sube desde abajo; en pantallas anchas, una tarjeta centrada.
+// El total es solo para mostrar: el precio lo decide
 // el servidor al confirmar.
 
 import { useEffect, useId, useRef, useState } from 'react'
@@ -33,7 +33,7 @@ import { SelectorCantidad } from '@/components/carta/compartidos/SelectorCantida
 
 // Filas separadas por una línea: toda la fila se puede tocar.
 const claseFila = 'flex min-h-12 cursor-pointer items-center gap-3 py-2.5'
-const claseLista = 'divide-y divide-border/60 border-y border-border/60'
+const claseLista = 'divide-y divide-border/60'
 
 export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerrar }: {
   producto: ProductoMenu
@@ -106,32 +106,31 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
       onClick={(evento) => {
         if (evento.target === evento.currentTarget) cerrar()
       }}
-      className="mx-0 mt-auto mb-0 w-full max-w-full overflow-hidden rounded-t-3xl bg-surface p-0 text-text shadow-xl outline-none transition-transform duration-200 ease-out backdrop:bg-overlay starting:translate-y-full motion-reduce:transition-none sm:m-auto sm:max-w-3xl sm:rounded-3xl sm:transition-[opacity,translate] sm:starting:translate-y-4 sm:starting:opacity-0"
+      className="mx-0 mt-auto mb-0 w-full select-none max-w-full overflow-hidden rounded-t-3xl bg-surface p-0 text-text shadow-xl outline-none transition-transform duration-200 ease-out backdrop:bg-overlay starting:translate-y-full motion-reduce:transition-none sm:m-auto sm:max-w-xl sm:rounded-3xl sm:transition-[opacity,translate] sm:starting:translate-y-4 sm:starting:opacity-0"
     >
       <div className="relative flex max-h-[90dvh] flex-col sm:max-h-[85dvh]">
         <button
           type="button"
           onClick={cerrar}
           aria-label="Cerrar"
-          className="absolute top-3 right-3 z-10 flex size-10 cursor-pointer items-center justify-center rounded-full bg-surface/90 text-muted shadow-sm hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          className="absolute top-3 left-3 z-10 flex size-10 cursor-pointer items-center justify-center rounded-full bg-surface text-muted shadow-md hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
           <X className="size-5" aria-hidden="true" />
         </button>
 
-        {/* En celular se desplaza todo junto; en pantallas anchas, solo la columna de opciones. */}
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:overflow-hidden">
-          <div className="p-4 pb-0 sm:p-5 sm:pr-0">
-            <FotoProducto nombre={producto.nombre} categoria={categoria} imagenUrl={producto.imagenUrl} className="aspect-16/10 w-full sm:aspect-square" />
-          </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <FotoProducto nombre={producto.nombre} categoria={categoria} imagenUrl={producto.imagenUrl} className="mx-auto mt-4 size-48 shrink-0 sm:size-56" />
 
-          <div className="flex min-h-0 flex-col gap-5 px-5 pt-4 pb-5 sm:overflow-y-auto sm:overscroll-contain sm:pt-5">
-            <div className="flex flex-col gap-1 pr-10">
-              <h2 id={idTitulo} className="text-xl leading-snug font-semibold">{producto.nombre}</h2>
-              {producto.descripcion && <p className="text-sm font-normal text-muted">{producto.descripcion}</p>}
+          <div className="flex shrink-0 flex-col gap-5 px-5 pt-4 pb-5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-col gap-1">
+                <h2 id={idTitulo} className="text-xl leading-snug font-semibold">{producto.nombre}</h2>
+                {producto.descripcion && <p className="text-sm font-normal text-muted">{producto.descripcion}</p>}
+              </div>
               {variaciones.length <= 1 && (
-                <p className="font-semibold text-accent tabular-nums">
+                <p className="shrink-0 text-right text-lg font-semibold text-accent tabular-nums">
                   {formatearPrecio(precioOpcion)}
-                  {variacion && <span className="ml-1.5 text-sm font-normal text-muted">{variacion.nombre}</span>}
+                  {variacion && <span className="block text-sm font-normal text-muted">{variacion.nombre}</span>}
                 </p>
               )}
             </div>
@@ -162,12 +161,13 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
               elecciones={elecciones}
               onCambiar={setElecciones}
               nombreCampos={idTitulo}
+              ocultarIncluidos={Boolean(producto.descripcion)}
               pendiente={falta && falta.grupo.idGrupo === faltaEn ? faltaEn : null}
             />
 
             {producto.extras.length > 0 && (
               <fieldset>
-                <legend className="mb-2 text-sm text-muted">Extras (opcional)</legend>
+                <legend className="mb-1 w-full rounded-2xl bg-bg px-3 py-2 text-sm font-semibold">Extras <span className="font-normal text-muted">(opcional)</span></legend>
                 <div className={claseLista}>
                   {producto.extras.map((extra) => {
                     const elegido = extras.includes(extra.idExtra)
@@ -187,6 +187,16 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
                 )}
               </fieldset>
             )}
+
+            <div className="flex shrink-0 items-center justify-between gap-3 rounded-2xl border border-border py-2 pr-2 pl-4">
+              <span className="font-semibold">Unidades</span>
+              <SelectorCantidad
+                nombre={producto.nombre}
+                cantidad={cantidad}
+                onSumar={() => setCantidad((actual) => Math.min(MAX_CANTIDAD_ITEM, actual + 1))}
+                onRestar={() => setCantidad((actual) => Math.max(1, actual - 1))}
+              />
+            </div>
 
             {/* Al final: primero se eligen las opciones. Es una sola fila hasta que se toca. */}
             {producto.permiteAclaraciones && (
@@ -219,7 +229,7 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
                   <button
                     type="button"
                     onClick={() => setConAclaracion(true)}
-                    className="flex min-h-12 w-full cursor-pointer items-center gap-3 border-y border-border/60 text-left text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                    className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-2xl border border-border px-4 text-left text-accent focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <Plus className="size-5 shrink-0" aria-hidden="true" />
                     Agregar aclaración
@@ -230,26 +240,20 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
           </div>
         </div>
 
-        {/* Pie fijo: cantidad y "Agregar al pedido" con el total. */}
-        <div className="flex items-center gap-3 border-t border-border/60 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
-          <SelectorCantidad
-            nombre={producto.nombre}
-            cantidad={cantidad}
-            onSumar={() => setCantidad((actual) => Math.min(MAX_CANTIDAD_ITEM, actual + 1))}
-            onRestar={() => setCantidad((actual) => Math.max(1, actual - 1))}
-          />
+        {/* Pie fijo: "Agregar al pedido" con el total, a todo el ancho. */}
+        <div className="border-t border-border/60 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
           <button
             type="button"
             onClick={agregar}
-            className={`${estilosBoton({ tamano: 'grande' })} min-w-0 flex-1 justify-between! px-4!`}
+            // Se ve bloqueado hasta completar lo obligatorio, pero se puede tocar: lleva a lo que falta.
+            aria-disabled={falta !== null}
+            className={`${estilosBoton({ tamano: 'grande' })} w-full justify-between! px-5! transition-opacity ${falta ? 'cursor-not-allowed! opacity-50' : ''}`}
           >
             {/* En celular se acorta para que el total entre al lado. */}
             {falta && falta.grupo.cantidad > 1
               // En un surtido se dice cuántas faltan antes de tocar el botón.
               ? <span>{falta.faltan === 1 ? 'Te falta 1' : `Te faltan ${falta.faltan}`}</span>
-              : inicial
-                ? <span>Guardar<span className="max-sm:sr-only"> cambios</span></span>
-                : <span>Agregar<span className="max-sm:sr-only"> al pedido</span></span>}
+              : <span>{inicial ? 'Guardar cambios' : 'Agregar al pedido'}</span>}
             <span className="font-bold whitespace-nowrap tabular-nums">{formatearPrecio(total)}</span>
           </button>
         </div>

@@ -111,8 +111,12 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
                 const mezcla = categoria.productos.some((p) => (p.combo?.length ?? 0) > 0)
                   && categoria.productos.some((p) => (p.combo?.length ?? 0) === 0)
                 const anterior = categoria.productos[posicion - 1]
+                // Una docena surtida no se lee como "combo": son los mismos productos, para armar.
+                const sueltos = new Set(categoria.productos.filter((p) => (p.combo?.length ?? 0) === 0).map((p) => p.idProducto))
+                const surtidos = categoria.productos.every((p) => (p.combo ?? [])
+                  .every((grupo) => grupo.opciones.every((opcion) => sueltos.has(opcion.idProducto))))
                 const subtitulo = mezcla && (anterior === undefined || (anterior.combo?.length ?? 0) > 0 !== esCombo)
-                  ? (esCombo ? 'Combos' : 'Individuales')
+                  ? (esCombo ? (surtidos ? 'Para armar' : 'Combos') : (surtidos ? 'Por unidad' : 'Individuales'))
                   : null
                 const enCarrito = cantidadDeProducto(carrito.items, producto.idProducto)
                 // La primera variación es la principal (la que más se pide): su precio final.
@@ -120,7 +124,8 @@ export function MenuSucursal({ slug, categorias, aceptaPedidos = true }: { slug:
                 return (
                   // Toda la tarjeta abre el modal: el botón "+" se estira sobre ella.
                   <Fragment key={producto.idProducto}>
-                  {subtitulo && <li className="pt-4 pb-1 text-sm font-semibold text-muted">{subtitulo}</li>}
+                  {/* Sin línea debajo: la de arriba ya separa los bloques y dos quedan pegadas. */}
+                  {subtitulo && <li className="border-b-0! pt-4 pb-1 text-sm font-semibold text-muted">{subtitulo}</li>}
                   <li className="relative flex items-center gap-3 py-4">
                     <FotoProducto nombre={producto.nombre} categoria={categoria.nombre} imagenUrl={producto.imagenUrl} className="size-20 shrink-0" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1">

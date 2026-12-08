@@ -11,7 +11,7 @@ import { Buscador, coincideBusqueda } from '@/components/ui/Buscador'
 import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
 import { FiltroEstado, opcionesEstado, type Estado } from '@/components/ui/FiltroEstado'
 import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES } from '@/lib/productos/productos-validacion'
-import { CATEGORIAS_SUGERIDAS, ejemploAclaracion, type CategoriaSugerida } from '@/lib/productos/sugerencias-categorias'
+import { CATEGORIAS_SUGERIDAS, aclaracionesPorDefecto, ejemploAclaracion, type CategoriaSugerida } from '@/lib/productos/sugerencias-categorias'
 import type { RolNombre } from '@/types'
 
 type Categoria = {
@@ -476,7 +476,16 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
           <div className="flex flex-col gap-2">
             <label htmlFor="nombre-categoria" className="text-sm">Nombre</label>
             <input id="nombre-categoria" value={formulario.nombre} className={claseCampo}
-              onChange={(evento) => setFormulario((actual) => ({ ...actual, nombre: evento.target.value }))}
+              onChange={(evento) => {
+                const nombre = evento.target.value
+                setFormulario((actual) => ({
+                  ...actual, nombre,
+                  // En una nueva, escribir "Bebidas" también la deja sin aclaraciones.
+                  ...(idEdicion === null && aclaracionesPorDefecto(nombre) !== aclaracionesPorDefecto(actual.nombre)
+                    ? { permiteAclaraciones: aclaracionesPorDefecto(nombre) }
+                    : {}),
+                }))
+              }}
               disabled={cargando} required />
           </div>
           <CampoNombresVariaciones

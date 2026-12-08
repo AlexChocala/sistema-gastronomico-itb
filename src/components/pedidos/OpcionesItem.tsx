@@ -1,6 +1,29 @@
-// Variación y extras de un producto del pedido, uno por línea: en Cocina y Entregas un
-// extra pasado por alto es un pedido mal armado, y en una sola frase separada por comas
-// es fácil de saltear. La variación ("Chica") va sin "+" porque no es un extra.
+// Lo que lleva un producto del pedido, uno por línea: en Cocina y Entregas un extra pasado
+// por alto es un pedido mal armado. Las partes de un combo van con la cantidad siempre
+// adelante (también 1×) y los extras con "+", en la misma columna. La variación ("Chica")
+// va sola porque no es un extra.
+
+// De "2 × Empanada de Humita" a cantidad y nombre. Si todas las partes empiezan igual
+// ("Empanada de …"), eso no se repite: ya lo dice el nombre del producto.
+function separarPartes(componentes: string[]) {
+  const partes = componentes.map((texto) => {
+    const [, cantidad = '1', nombre = texto] = /^(\d+) × (.+)$/.exec(texto) ?? []
+    return { cantidad, nombre }
+  })
+  const comienzo = /^.+? de /.exec(partes[0]?.nombre ?? '')?.[0]
+  if (!comienzo || partes.length < 2 || !partes.every((parte) => parte.nombre.startsWith(comienzo))) return partes
+  return partes.map(({ cantidad, nombre }) => ({ cantidad, nombre: nombre.slice(comienzo.length) }))
+}
+
+function Fila({ marca, children }: { marca: string; children: string }) {
+  return (
+    // La misma sangría para "1×" y "+", con el nombre pegado a su marca.
+    <li className="flex gap-1.5 pl-3">
+      <span className="shrink-0 font-semibold whitespace-nowrap tabular-nums">{marca}</span>
+      <span className="min-w-0">{children}</span>
+    </li>
+  )
+}
 
 export function OpcionesItem({
   variacion,
@@ -22,13 +45,13 @@ export function OpcionesItem({
   return (
     <>
       {conOpciones && (
-        <ul className={`mt-0.5 flex flex-col text-sm break-words text-muted ${className}`}>
-          {variacion && <li>{variacion}</li>}
-          {componentes.map((componente, indice) => (
-            <li key={`parte-${indice}`}>• {componente}</li>
+        <ul className={`mt-1 flex flex-col gap-1 text-base break-words ${className}`}>
+          {variacion && <li className="pl-4 text-muted">{variacion}</li>}
+          {separarPartes(componentes).map((parte, indice) => (
+            <Fila key={`parte-${indice}`} marca={`${parte.cantidad}×`}>{parte.nombre}</Fila>
           ))}
           {extras.map((extra, indice) => (
-            <li key={indice}>+ {extra}</li>
+            <Fila key={indice} marca="+">{extra}</Fila>
           ))}
         </ul>
       )}

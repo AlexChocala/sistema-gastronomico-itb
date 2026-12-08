@@ -36,7 +36,7 @@ import {
 } from '@/lib/productos/variaciones-formulario'
 import { ordenarVariaciones, variacionPrincipal } from '@/lib/productos/variacion-principal'
 import { hoyEnArgentina } from '@/lib/reportes/fechas'
-import { quitarImagen, subirImagen, validarImagen } from '@/lib/storage/imagenes-cliente'
+import { ajusteDeFoto, quitarImagen, subirImagen, validarImagen } from '@/lib/storage/imagenes-cliente'
 import type { DatosExportables } from '@/lib/utils/exportar'
 import type { RolNombre } from '@/types'
 
@@ -708,7 +708,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                     // URL del bucket: no pasa por next/image.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={producto.imagenUrl} alt="" loading="lazy" decoding="async"
-                      className="size-14 shrink-0 object-contain" />
+                      className={`size-14 shrink-0 rounded-xl ${ajusteDeFoto(producto.imagenUrl)}`} />
                   ) : (
                     <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                       <IconoCategoria categoria={producto.categoria.nombre} className="size-7" strokeWidth={1.5} />

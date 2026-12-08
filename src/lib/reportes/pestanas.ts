@@ -1,5 +1,5 @@
-// Cada pestaña de Reportes: título, columnas y gráfico. La tabla de la pantalla, el PDF
-// y el Excel leen de acá, así las columnas no se repiten en tres lugares.
+// Cada tabla de Reportes: título y columnas. La pantalla, el PDF y el Excel leen de acá,
+// así las columnas no se repiten en tres lugares. En qué pestaña va cada una: secciones.ts.
 // Sin React ni imports de servidor.
 
 import type { EstadoPedido, EstadoPago, MetodoPago, OrigenPedido, TipoEntrega } from '@/lib/pedidos/pedidos-estados'
@@ -8,7 +8,6 @@ import { textoCambios, textoCobradoPor } from './participacion'
 import type { Agrupacion, DatosReportes } from './tipos'
 
 export type IdPestana = 'periodo' | 'horario' | 'productos' | 'combos' |'sucursales' | 'pago' | 'origen' | 'entrega' | 'demanda' | 'pedidos' | 'turnos'
-export type TipoGrafico = 'linea' | 'barras' | 'barrasHorizontales' | 'torta' | 'mapa'
 export type Formato = 'texto' | 'numero' | 'precio'
 export type Valor = string | number
 export type Columna = { titulo: string; formato: Formato; multilinea?: boolean }
@@ -19,8 +18,6 @@ export type Pestana = {
   columnas: Columna[]
   // Valores crudos: la pantalla y el PDF los formatean; el Excel los guarda como números.
   filas: (datos: DatosReportes, agrupacion: Agrupacion) => Valor[][]
-  // Columnas que dibuja el gráfico: la etiqueta de cada barra o porción, y su valor.
-  grafico: { tipo: TipoGrafico; etiqueta: number; valor: number } | null
   // Si falta, la pestaña se muestra siempre.
   disponible?: (datos: DatosReportes) => boolean
 }
@@ -73,21 +70,18 @@ export const PESTANAS: Pestana[] = [
     columnas: [{ titulo: 'Período', formato: 'texto' }, PEDIDOS, TOTAL],
     filas: (datos, agrupacion) =>
       datos.ventasPorPeriodo.map((f) => [nombrePeriodo(f.periodo, agrupacion), f.cantidadPedidos, f.totalVendido]),
-    grafico: { tipo: 'barras', etiqueta: 0, valor: 2 },
   },
   {
     id: 'horario',
     titulo: 'Ventas por horario',
     columnas: [{ titulo: 'Hora', formato: 'texto' }, PEDIDOS, TOTAL],
     filas: (datos) => datos.ventasPorHora.map((f) => [nombreHora(f.hora), f.cantidadPedidos, f.totalVendido]),
-    grafico: { tipo: 'barras', etiqueta: 0, valor: 1 },
   },
   {
     id: 'productos',
     titulo: 'Productos más vendidos',
     columnas: [{ titulo: 'Producto', formato: 'texto' }, { titulo: 'Cantidad', formato: 'numero' }, TOTAL],
     filas: (datos) => datos.productosMasVendidos.map((f) => [f.nombre, f.cantidad, f.totalVendido]),
-    grafico: { tipo: 'barrasHorizontales', etiqueta: 0, valor: 1 },
   },
   {
     // Los sabores y bebidas que salieron dentro de combos y docenas. No llevan precio propio.
@@ -95,44 +89,39 @@ export const PESTANAS: Pestana[] = [
     titulo: 'Dentro de los combos',
     columnas: [{ titulo: 'Combo', formato: 'texto' }, { titulo: 'Llevó', formato: 'texto' }, { titulo: 'Unidades', formato: 'numero' }],
     filas: (datos) => datos.componentesVendidos.map((f) => [f.combo, f.producto, f.unidades]),
-    grafico: null,
   },
   {
     id: 'sucursales',
     titulo: 'Ventas por sucursal',
     columnas: [{ titulo: 'Sucursal', formato: 'texto' }, PEDIDOS, TOTAL],
     filas: (datos) => (datos.ventasPorSucursal ?? []).map((f) => [f.nombre, f.cantidadPedidos, f.totalVendido]),
-    grafico: { tipo: 'barras', etiqueta: 0, valor: 2 },
     disponible: (datos) => datos.ventasPorSucursal !== null,
   },
   {
     id: 'pago',
     titulo: 'Métodos de pago',
-    columnas: [{ titulo: 'Método', formato: 'texto' }, PEDIDOS, TOTAL],
+    // Un pedido pagado en dos partes cuenta dos pagos.
+    columnas: [{ titulo: 'Método', formato: 'texto' }, { titulo: 'Pagos', formato: 'numero' }, TOTAL],
     filas: (datos) =>
       datos.ventasPorMetodoPago.map((f) => [NOMBRES_METODO_PAGO[f.metodoPago], f.cantidadPedidos, f.totalVendido]),
-    grafico: { tipo: 'torta', etiqueta: 0, valor: 2 },
   },
   {
     id: 'origen',
     titulo: 'Canales de venta',
     columnas: [{ titulo: 'Canal', formato: 'texto' }, PEDIDOS, TOTAL],
     filas: (datos) => datos.ventasPorOrigen.map((f) => [NOMBRES_ORIGEN[f.origen], f.cantidadPedidos, f.totalVendido]),
-    grafico: { tipo: 'torta', etiqueta: 0, valor: 1 },
   },
   {
     id: 'entrega',
     titulo: 'Tipos de entrega',
     columnas: [{ titulo: 'Entrega', formato: 'texto' }, PEDIDOS, TOTAL],
     filas: (datos) => datos.ventasPorEntrega.map((f) => [NOMBRES_ENTREGA[f.tipoEntrega], f.cantidadPedidos, f.totalVendido]),
-    grafico: { tipo: 'torta', etiqueta: 0, valor: 1 },
   },
   {
     id: 'demanda',
     titulo: 'Demanda esperada',
     columnas: [{ titulo: 'Día', formato: 'texto' }, { titulo: 'Hora', formato: 'texto' }, { titulo: 'Pedidos promedio', formato: 'numero' }],
     filas: (datos) => datos.demanda.map((f) => [DIAS_SEMANA[f.diaSemana], nombreHora(f.hora), f.promedioPedidos]),
-    grafico: { tipo: 'mapa', etiqueta: 0, valor: 2 },
   },
   {
     id: 'pedidos',
@@ -163,7 +152,6 @@ export const PESTANAS: Pestana[] = [
         NOMBRES_ORIGEN[p.origen], NOMBRES_ENTREGA[p.tipoEntrega], NOMBRES_ESTADO_PEDIDO[p.estadoPedido], NOMBRES_METODO_PAGO[p.metodoPago],
         NOMBRES_ESTADO_PAGO[p.estadoPago], p.vendido ? 'Sí' : 'No', (p.productos ?? []).join(', '), p.cantidadProductos, p.subtotal, p.recargoDelivery, p.total,
       ]),
-    grafico: null,
   },
   {
     // Arqueo de cada turno de caja: lo cobrado y la diferencia entre lo esperado y lo contado.
@@ -194,7 +182,6 @@ export const PESTANAS: Pestana[] = [
         t.efectivoRetirado ?? 0, (t.retiros ?? []).map(r => `${fechaYHora(r.fecha)} · ${r.responsable} · ${formatear(r.monto, 'precio')} · ${r.motivo}`).join('\n') || '-',
         t.efectivoEsperado ?? '-', t.efectivoContado ?? '-', t.diferencia ?? '-',
       ]),
-    grafico: null,
   },
 ]
 

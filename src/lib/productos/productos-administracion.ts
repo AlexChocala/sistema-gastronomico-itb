@@ -488,7 +488,8 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       }
       const resultado = await db.$transaction(async (tx) => ({
         productos: await tx.producto.findMany({
-          where, select: camposProductoEn(idSucursalAsignada), orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
+          // Los combos primero, como en la carta; después, por nombre.
+          where, select: camposProductoEn(idSucursalAsignada), orderBy: [{ gruposCombo: { _count: 'desc' } }, { nombre: 'asc' }, { idProducto: 'asc' }],
           skip: (pagina - 1) * limite, take: limite,
         }),
         // El formulario necesita también categorías que todavía no tienen productos.

@@ -58,7 +58,7 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
     nombre: grupo.nombre,
     cantidad: grupo.cantidad,
     ...(grupo.permiteCombinar ? { permiteCombinar: true } : {}),
-    opciones: grupo.categoria ? opcionesDeCategoria(grupo.categoria, grupo.sinRecargo) : grupo.opciones
+    opciones: grupo.categoria ? opcionesDeCategoria(grupo.categoria, grupo.sinRecargo) : porUnidad(grupo.cantidad, grupo.opciones)
       .filter(({ producto, variacion }) => producto.activo && producto.categoria.activa
         && producto.sucursales[0]?.disponible && !producto.sucursales[0].pausadoLocal && (variacion === null || variacion.disponible))
       .map((opcion) => ({
@@ -72,6 +72,14 @@ export function gruposVigentes(filas: FilaGrupo[] | undefined): GrupoCombo[] {
         predeterminada: opcion.predeterminada,
       })),
   }))
+}
+
+// Cuando se eligen varias unidades entre distintos productos (los gustos de una docena), no
+// hay tamaños: de cada producto queda el más barato, que es la unidad.
+function porUnidad<T extends { idProducto: number; recargo: number }>(cantidad: number, opciones: T[]) {
+  const porProducto = Map.groupBy(opciones, (opcion) => opcion.idProducto)
+  if (cantidad === 1 || porProducto.size === 1) return opciones
+  return [...porProducto.values()].map((tamanos) => tamanos.reduce((menor, opcion) => (opcion.recargo < menor.recargo ? opcion : menor)))
 }
 
 // Estas opciones no tienen fila en ComboOpcion: su identificador se arma con el producto,

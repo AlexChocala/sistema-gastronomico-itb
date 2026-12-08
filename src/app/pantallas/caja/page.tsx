@@ -7,6 +7,7 @@
 //   3. POST /api/pedidos/caja: el pedido entra PAGADO a Cocina como "recibido", con el
 //      número que le da la base, y se imprime el ticket del cliente.
 
+import { ajusteDeFoto } from '@/lib/storage/imagenes-cliente'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft, Banknote, Bike, CircleCheck, Landmark, LockKeyhole, Minus, Plus, Printer, Search, ShoppingBag, Trash2, X,
@@ -144,7 +145,7 @@ function TarjetaProducto({
       {producto.imagenUrl ? (
         // Entera (contain): con PNG/WebP de fondo transparente el plato queda "flotando".
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={producto.imagenUrl} alt="" loading="lazy" decoding="async" className="size-24 object-contain" />
+        <img src={producto.imagenUrl} alt="" loading="lazy" decoding="async" className={`size-24 rounded-2xl ${ajusteDeFoto(producto.imagenUrl)}`} />
       ) : (
         <span className="flex size-20 items-center justify-center rounded-full bg-accent-soft text-accent">
           <IconoCategoria categoria={producto.categoria} className="size-9" strokeWidth={1.5} />
@@ -224,7 +225,7 @@ function ModalProductoCaja({
           <div className="flex items-center gap-3">
             {producto.imagenUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={producto.imagenUrl} alt="" className="size-14 shrink-0 object-contain" />
+              <img src={producto.imagenUrl} alt="" className={`size-14 shrink-0 rounded-xl ${ajusteDeFoto(producto.imagenUrl)}`} />
             ) : (
               <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <IconoCategoria categoria={producto.categoria} className="size-6" strokeWidth={1.5} />

@@ -193,7 +193,9 @@ export function partesIniciales(grupos: GrupoDefinido[] = [], disponibles: Produ
 // Las opciones de una parte que elige el cliente.
 function opcionesCliente(parte: FilaParte, cliente: FilaCliente, disponibles: ProductoParaCombo[]) {
   const permitidos = permitidosDe(parte, disponibles)
-  return permitidos.flatMap((producto) => tamanosDe(producto).map((tamano, indice) => ({
+  // Entre varios gustos no se eligen tamaños: va la unidad.
+  const soloUnidad = cliente.cantidad > 1 && permitidos.length > 1
+  return permitidos.flatMap((producto) => tamanosDe(producto).slice(0, soloUnidad ? 1 : undefined).map((tamano, indice) => ({
     idProducto: producto.idProducto,
     idVariacion: tamano.idVariacion,
     // "Todos al mismo precio" quita la diferencia entre productos, no la de tamaños. Con
@@ -220,7 +222,7 @@ export function partesParaGuardar(partes: FilaParte[], disponibles: ProductoPara
       const combinar = cliente.permiteCombinar === true && cliente.cantidad === 1
       // Toda la categoría y sin tamaños para elegir: los productos nuevos entran solos.
       const abierta = !cliente.permitidos && !combinar && parte.origen !== undefined
-        && permitidosDe(parte, disponibles).every((p) => p.variaciones.length <= 1)
+        && (cliente.cantidad > 1 || permitidosDe(parte, disponibles).every((p) => p.variaciones.length <= 1))
         // Los extras escritos a mano solo se pueden guardar producto por producto.
         && (cliente.sinRecargo === true || Object.keys(cliente.recargos).length === 0)
       agregar(abierta
