@@ -114,7 +114,7 @@ export function ComandaCocina({ pedido }: { pedido: PedidoPantalla }) {
   )
 }
 
-export function TicketsPedido({ pedido, pagaCon }: { pedido: PedidoPantalla; pagaCon: number | null }) {
+export function TicketsPedido({ pedido, pagaCon, sinMostrador = false }: { pedido: PedidoPantalla; pagaCon: number | null; sinMostrador?: boolean }) {
   const { fecha, hora } = fechaYHora(pedido.fecha)
   const vuelto = pagaCon !== null ? pagaCon - pedido.total : null
 
@@ -189,7 +189,7 @@ export function TicketsPedido({ pedido, pagaCon }: { pedido: PedidoPantalla; pag
           </>
         )}
         <Separador />
-        <p className="text-center">Seguí tu pedido en la pantalla del mostrador.</p>
+        {!sinMostrador && <p className="text-center">Seguí tu pedido en la pantalla del mostrador.</p>}
         <p className="text-center">¡Gracias!</p>
         <p className="mt-1 text-center text-[10px]">No válido como factura</p>
       </section>

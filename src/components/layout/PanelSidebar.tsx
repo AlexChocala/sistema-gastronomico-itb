@@ -80,7 +80,14 @@ const claseSubItem = 'flex items-center gap-2.5 whitespace-nowrap rounded-full p
 const claseIcono = 'size-(--sidebar-icono) shrink-0'
 const trazoIcono = 1.75
 
-export function PanelSidebar({ rol, nombreNegocio, logoUrl = null }: { rol: string; nombreNegocio: string; logoUrl?: string | null }) {
+// sinCocina (modo emprendedor): una sola persona en una PC, con Caja y Pedidos alcanza; las
+// pantallas de Cocina, Entregas y del cliente no se muestran (siguen existiendo por si acaso).
+// Tampoco Usuarios: trabaja solo (su cuenta la maneja en Perfil; para sumar gente, pasa a
+// equipo chico desde Configuración y Usuarios vuelve a aparecer).
+const soloEnEquipo = new Set(['/pantallas/cocina', '/pantallas/entregas', '/pantallas/pedidos-mostrador'])
+
+// adminOpera (emprendedor y equipo chico): el administrador también atiende, así que ve Pantallas.
+export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = false, adminOpera = false }: { rol: string; nombreNegocio: string; logoUrl?: string | null; sinCocina?: boolean; adminOpera?: boolean }) {
   const rutaActual = usePathname()
   const seccionesVisibles = secciones.filter((seccion) => esVisible(seccion.roles, rol))
   // Grupos con subenlaces que el usuario abrió o cerró con la flecha. Si no lo tocó, el
@@ -98,7 +105,7 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null }: { rol: stri
         {seccionesVisibles.map((seccion) => (
           <div key={seccion.titulo} className="flex flex-col gap-1">
             <p className="section-label mb-1 px-4">{seccion.titulo}</p>
-            {seccion.enlaces.filter((enlace) => esVisible(enlace.roles, rol)).map((enlace) => {
+            {seccion.enlaces.filter((enlace) => esVisible(enlace.roles, rol) && !(sinCocina && enlace.href === '/usuarios')).map((enlace) => {
               const activo = rutaActual === enlace.href || rutaActual.startsWith(enlace.href + '/')
               const Icono = enlace.icono
               // Con subenlaces, la página actual la marca el subenlace y no la sección.
@@ -152,8 +159,8 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null }: { rol: stri
                 </span>
               )
             })}
-            {/* El admin no opera pedidos: Caja y Cocina no son para él, y el monitor es para clientes. */}
-            {seccion.conPantallas && rol !== 'admin' && (
+            {/* En equipo grande el admin no opera pedidos: Caja y Cocina no son para él. */}
+            {seccion.conPantallas && (rol !== 'admin' || adminOpera) && (
               <details className="group">
                 <summary className={claseItem + ' cursor-pointer list-none text-muted hover:bg-surface-muted/60 hover:text-text [&::-webkit-details-marker]:hidden'}>
                   <MonitorPlay strokeWidth={trazoIcono} className={claseIcono} />
@@ -161,7 +168,7 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null }: { rol: stri
                   <ChevronDown size={16} strokeWidth={trazoIcono} className="ml-auto transition-transform group-open:rotate-180" />
                 </summary>
                 <div className="mt-1 ml-5 flex flex-col gap-1 border-l border-border pl-1.5">
-                  {pantallas.map((pantalla) => {
+                  {pantallas.filter((pantalla) => !sinCocina || !soloEnEquipo.has(pantalla.href)).map((pantalla) => {
                     const Icono = pantalla.icono
                     return (
                       <a key={pantalla.href} href={pantalla.href} target="_blank" rel="noopener noreferrer" className={claseSubItem + ' text-muted hover:bg-surface-muted/60 hover:text-text'}>

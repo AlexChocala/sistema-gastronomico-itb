@@ -6,6 +6,7 @@ import { Mail, ShieldCheck, Store, User, type LucideIcon } from '@/components/ic
 import { authOptions } from '@/lib/auth/auth'
 import { CampoFotoPerfil } from '@/components/perfil/CampoFotoPerfil'
 import { CampoPin } from '@/components/perfil/CampoPin'
+import { obtenerReglas } from '@/lib/negocio/modo'
 import { prisma } from '@/lib/db/prisma'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
 
@@ -48,6 +49,8 @@ export default async function PerfilPage() {
     redirect('/acceso/login')
   }
 
+  const reglas = await obtenerReglas(prisma)
+
   return (
     <main className="flex flex-col gap-6 p-6" lang="es">
       <header>
@@ -75,8 +78,9 @@ export default async function PerfilPage() {
           </Dato>
         </div>
 
-        {/* El PIN identifica a quien cobra: lo usan empleados y supervisores, no el administrador. */}
-        {usuario.rol.nombre !== 'admin' && <CampoPin tienePin={usuario.pinClave !== null} />}
+        {/* El PIN identifica a quien cobra: lo usan empleados y supervisores, y el administrador
+            solo en equipo chico (en emprendedor cobra sin PIN; en equipo grande no cobra). */}
+        {(usuario.rol.nombre !== 'admin' || reglas.adminUsaPin) && <CampoPin tienePin={usuario.pinClave !== null} />}
       </section>
       <Link href="/acceso/cambiar-contrasena" className="self-start rounded-full border border-border bg-surface px-5 py-2.5 text-sm hover:bg-surface-muted">Cambiar mi contraseña</Link>
     </main>

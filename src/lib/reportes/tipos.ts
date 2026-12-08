@@ -84,6 +84,8 @@ export type TurnoReporte = {
   montoInicial: number
   efectivoCobrado: number
   transferenciaCobrada: number
+  efectivoRetirado?: number
+  retiros?: { monto: number; motivo: string; fecha: string; responsable: string }[]
   // Arqueo (solo en turnos cerrados): lo que el sistema esperaba, lo contado y la diferencia.
   efectivoEsperado: number | null
   efectivoContado: number | null

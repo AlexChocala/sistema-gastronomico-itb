@@ -7,6 +7,7 @@
 import { useState, type FormEvent } from 'react'
 import { X } from '@/components/icons'
 import { CampoPinCaja, claseBotonCaja, claseCampoCaja } from './CamposCaja'
+import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
 export function ModalPin({
   titulo, descripcion, textoBoton, pedirMotivo = false, aviso, onConfirmar, onCerrar,
@@ -21,6 +22,7 @@ export function ModalPin({
   onCerrar: () => void
 }) {
   const [pin, setPin] = useState('')
+  const sinPin = useCobroSinPin()
   const [motivo, setMotivo] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
@@ -28,7 +30,7 @@ export function ModalPin({
   async function confirmar(evento: FormEvent) {
     evento.preventDefault()
     if (pedirMotivo && motivo.trim().length < 3) return setError('Escribí el motivo.')
-    if (!/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
+    if (!sinPin && !/^\d{4}$/.test(pin)) return setError('El PIN tiene que tener 4 números.')
     setEnviando(true)
     setError('')
     const resultado = await onConfirmar(pin, motivo.trim())
@@ -67,7 +69,7 @@ export function ModalPin({
                 <input id="modal-pin-motivo" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} className={claseCampoCaja} />
               </div>
             )}
-            <CampoPinCaja id="modal-pin" valor={pin} onCambiar={setPin} />
+            {!sinPin && <CampoPinCaja id="modal-pin" valor={pin} onCambiar={setPin} />}
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             <button type="submit" disabled={enviando} className={claseBotonCaja}>{enviando ? 'Guardando…' : textoBoton}</button>
           </>

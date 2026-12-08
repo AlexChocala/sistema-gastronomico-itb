@@ -8,6 +8,7 @@ import { coberturaConfigurada, coordenadasValidas, MENSAJE_ZONAS, type ZonaDeliv
 import { localidadesCercanas, ubicarLocal } from './geocodificacion'
 import { camposZonas } from './cobertura-delivery'
 import { textoHorario } from './horario-bloques'
+import { excesoSucursales } from '@/lib/negocio/limites-modo'
 
 type Sesion = { user: { idUsuario: number } } | null
 
@@ -36,6 +37,9 @@ function responderError(error: unknown) {
 // Tope de sucursales para un alta de `nuevas` sucursales. Tiene que correr dentro de
 // una transacción serializable junto con las altas, así el conteo no queda viejo.
 export async function verificarTopeSucursales(tx: Prisma.TransactionClient, nuevas: number) {
+  // En los modos de un solo local (emprendedor y equipo chico) no se suman sucursales.
+  const porModo = await excesoSucursales(tx, nuevas)
+  if (porModo) throw new ErrorSucursal(409, porModo)
   const total = await tx.sucursal.count()
   if (total + nuevas > MAX_SUCURSALES) {
     throw new ErrorSucursal(409, total >= MAX_SUCURSALES
@@ -280,6 +284,11 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
           ? { ...datosValidados, idLocalidad: await crearLocalidad(tx, localidadNueva) }
           : datosValidados
         if (datos.activa === false && actual.activa) await exigirOtraSucursalActiva(tx, idSucursal)
+        // Reactivar editando cuenta igual que con "Activar": respeta el límite del modo.
+        if (datos.activa === true && !actual.activa) {
+          const porModo = await excesoSucursales(tx, 1)
+          if (porModo) throw new ErrorSucursal(409, porModo)
+        }
         // Si viene una sola forma de entrega, la regla se revisa junto con la que ya tiene.
         const retiro = datos.ofreceRetiro ?? actual.ofreceRetiro
         const delivery = datos.ofreceDelivery ?? actual.ofreceDelivery
@@ -304,9 +313,15 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
     }),
 
     activar: (request: Request, id: string) => proteger(request, true, async () => {
-      const sucursal = await db.sucursal.update({
-        where: { idSucursal: leerId(id) }, data: { activa: true }, select: camposSucursal,
-      })
+      const idSucursal = leerId(id)
+      const sucursal = await db.$transaction(async (tx) => {
+        const actual = await tx.sucursal.findUnique({ where: { idSucursal }, select: { activa: true } })
+        if (actual && !actual.activa) {
+          const porModo = await excesoSucursales(tx, 1)
+          if (porModo) throw new ErrorSucursal(409, porModo)
+        }
+        return tx.sucursal.update({ where: { idSucursal }, data: { activa: true }, select: camposSucursal })
+      }, { isolationLevel: 'Serializable' })
       return responder({ mensaje: 'Sucursal activada.', sucursal })
     }),
   }

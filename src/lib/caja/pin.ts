@@ -1,16 +1,29 @@
 // PIN de 4 números de cada empleado: identifica quién cobra en Caja y en "Entregado y
-// cobrado". No se guarda el PIN sino su HMAC con una clave del servidor (Usuario.pinClave,
-// único): dos personas no pueden tener el mismo PIN y, al escribirlo, se sabe de quién es.
+// cobrado". Lo genera el sistema (ver generarPin). No se guarda el PIN sino su HMAC con una
+// clave del servidor (Usuario.pinClave, único): dos personas no pueden tener el mismo PIN y,
+// al escribirlo, se sabe de quién es.
 // Solo servidor.
 
-import { createHmac } from 'node:crypto'
+import { createHmac, randomInt } from 'node:crypto'
 import type { PrismaClient } from '@prisma/client'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
-import { MENSAJE_PIN, pinValido } from './pin-formato'
+import { LARGO_PIN, MENSAJE_PIN, pinValido } from './pin-formato'
+import { obtenerReglas } from '@/lib/negocio/modo'
 
-export const MENSAJE_PIN_EN_USO = 'Ese PIN ya está en uso. Elegí otro.'
+// A quién se busca cuando alguien escribe un PIN: empleados y supervisores de la sucursal y,
+// en equipo chico, también el administrador (que no tiene sucursal asignada).
+function duenosPosibles(idSucursal: number, adminUsaPin: boolean) {
+  return [
+    { idSucursal, rol: { nombre: { in: ['empleado', 'supervisor'] } } },
+    ...(adminUsaPin ? [{ rol: { nombre: 'admin' } }] : []),
+  ]
+}
+
 export const MAX_PIN_FALLIDOS = 5
 export const MINUTOS_BLOQUEO_PIN = 5
+export const MAX_CAMBIOS_PIN = 5
+export const MINUTOS_VENTANA_CAMBIOS = 60
+const INTENTOS_PIN_LIBRE = 50
 
 export function clavePin(pin: string) {
   const secreto = process.env.NEXTAUTH_SECRET
@@ -18,19 +31,56 @@ export function clavePin(pin: string) {
   return createHmac('sha256', secreto).update(`pin:${pin}`).digest('hex')
 }
 
-// La persona elige su propio PIN. Si ya lo tiene otra, la base lo rechaza (índice único).
-export async function guardarPin(db: PrismaClient, idUsuario: number, pin: unknown) {
-  if (!pinValido(pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-  try {
-    await db.usuario.update({
-      where: { idUsuario },
-      data: { pinClave: clavePin(pin), pinIntentosFallidos: 0, pinBloqueadoHasta: null },
-    })
-  } catch (error) {
-    const codigo = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-    if (codigo === 'P2002') throw new ErrorPedido(409, MENSAJE_PIN_EN_USO)
-    throw error
+export function pinAlAzar() {
+  return String(randomInt(0, 10_000)).padStart(LARGO_PIN, '0')
+}
+
+// Cuántos cambios le quedan en la ventana actual. Pasada la hora, la cuenta vuelve a cero.
+export function estadoCambios(cambios: number, desde: Date | null, ahora = new Date()) {
+  const vencida = !desde || ahora.getTime() - desde.getTime() >= MINUTOS_VENTANA_CAMBIOS * 60_000
+  const usados = vencida ? 0 : cambios
+  const minutosRestantes = vencida ? 0 : Math.ceil((desde!.getTime() + MINUTOS_VENTANA_CAMBIOS * 60_000 - ahora.getTime()) / 60_000)
+  return { usados, vencida, bloqueado: usados >= MAX_CAMBIOS_PIN, minutosRestantes }
+}
+
+// El sistema genera el PIN: 4 números al azar que nadie más tenga. La persona no lo elige, así
+// nunca hace falta decirle que un PIN está en uso (eso revelaría el PIN de otra persona).
+// Se devuelve una sola vez: la base guarda solo su HMAC y no se puede volver a ver.
+export async function generarPin(db: PrismaClient, idUsuario: number): Promise<string> {
+  const usuario = await db.usuario.findUnique({
+    where: { idUsuario },
+    select: { pinCambios: true, pinCambiosDesde: true },
+  })
+  if (!usuario) throw new ErrorPedido(404, 'No se encontró el usuario.')
+
+  const estado = estadoCambios(usuario.pinCambios, usuario.pinCambiosDesde)
+  if (estado.bloqueado) {
+    throw new ErrorPedido(429, `Ya cambiaste el PIN ${MAX_CAMBIOS_PIN} veces. Probá de nuevo en ${estado.minutosRestantes} minutos.`)
   }
+
+  for (let intento = 0; intento < INTENTOS_PIN_LIBRE; intento++) {
+    const pin = pinAlAzar()
+    // Solo se cuenta el cambio si la fila sigue como se leyó: dos pedidos a la vez no pueden
+    // saltarse el límite.
+    const resultado = await db.usuario.updateMany({
+      where: { idUsuario, pinCambios: usuario.pinCambios, pinCambiosDesde: usuario.pinCambiosDesde },
+      data: {
+        pinClave: clavePin(pin),
+        pinIntentosFallidos: 0,
+        pinBloqueadoHasta: null,
+        pinCambios: estado.usados + 1,
+        pinCambiosDesde: estado.vencida ? new Date() : usuario.pinCambiosDesde,
+      },
+    }).catch((error: unknown) => {
+      const codigo = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+      if (codigo === 'P2002') return null // Ese PIN ya lo tiene otra persona: se prueba otro.
+      throw error
+    })
+    if (resultado === null) continue
+    if (resultado.count === 0) throw new ErrorPedido(409, 'Otra operación cambió tu PIN al mismo tiempo. Intentá nuevamente.')
+    return pin
+  }
+  throw new ErrorPedido(503, 'No se pudo generar el PIN. Intentá nuevamente.')
 }
 
 // Devuelve el idUsuario dueño del PIN. Se llama ANTES de abrir la transacción del cobro (con
@@ -42,11 +92,11 @@ export async function guardarPin(db: PrismaClient, idUsuario: number, pin: unkno
 // inexistentes).
 const fallosPorSucursal = new Map<number, { fallos: number; bloqueadoHasta: number }>()
 
-async function identificarSinSesion(db: PrismaClient, idSucursal: number, pin: string): Promise<number> {
+async function identificarSinSesion(db: PrismaClient, idSucursal: number, pin: string, adminUsaPin: boolean): Promise<number> {
   const registro = fallosPorSucursal.get(idSucursal) ?? { fallos: 0, bloqueadoHasta: 0 }
   if (registro.bloqueadoHasta > Date.now()) throw new ErrorPedido(429, `Demasiados PIN incorrectos. Esperá ${MINUTOS_BLOQUEO_PIN} minutos.`)
   const dueno = await db.usuario.findFirst({
-    where: { pinClave: clavePin(pin), activo: true, idSucursal, rol: { nombre: { in: ['empleado', 'supervisor'] } } },
+    where: { pinClave: clavePin(pin), activo: true, OR: duenosPosibles(idSucursal, adminUsaPin) },
     select: { idUsuario: true },
   })
   if (!dueno) {
@@ -65,8 +115,14 @@ export async function identificarPorPin(
   sesion: { idUsuario: number | null; idSucursal: number },
   pin: unknown,
 ): Promise<number> {
+  const reglas = await obtenerReglas(db)
+  // Emprendedor: el administrador trabaja solo y cobra sin PIN; el responsable es él.
+  if (sesion.idUsuario !== null && reglas.adminCobra && !reglas.adminUsaPin) {
+    const quien = await db.usuario.findUnique({ where: { idUsuario: sesion.idUsuario }, select: { rol: { select: { nombre: true } } } })
+    if (quien?.rol.nombre === 'admin') return sesion.idUsuario
+  }
   if (!pinValido(pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-  if (sesion.idUsuario === null) return identificarSinSesion(db, sesion.idSucursal, pin)
+  if (sesion.idUsuario === null) return identificarSinSesion(db, sesion.idSucursal, pin, reglas.adminUsaPin)
   const idSesion = sesion.idUsuario
 
   const sesionActual = await db.usuario.findUnique({ where: { idUsuario: idSesion }, select: { pinBloqueadoHasta: true } })
@@ -76,8 +132,7 @@ export async function identificarPorPin(
 
   const dueno = await db.usuario.findFirst({
     where: {
-      pinClave: clavePin(pin), activo: true, idSucursal: sesion.idSucursal,
-      rol: { nombre: { in: ['empleado', 'supervisor'] } },
+      pinClave: clavePin(pin), activo: true, OR: duenosPosibles(sesion.idSucursal, reglas.adminUsaPin),
     },
     select: { idUsuario: true },
   })
