@@ -249,6 +249,7 @@ async function consultarTurnos(filtros: FiltrosReportes): Promise<TurnoReporte[]
       caja: { select: { nombre: true, sucursal: { select: { nombre: true } } } },
       usuarioApertura: { select: { nombre: true, apellido: true } },
       usuarioCierre: { select: { nombre: true, apellido: true } },
+      retiros: { select: { monto: true, motivo: true, fecha: true, usuario: { select: { nombre: true, apellido: true } } }, orderBy: [{ fecha: 'asc' }, { idRetiro: 'asc' }] },
     },
     orderBy: { fechaApertura: 'desc' },
   })
@@ -274,6 +275,8 @@ async function consultarTurnos(filtros: FiltrosReportes): Promise<TurnoReporte[]
     montoInicial: dinero(turno.montoInicial),
     efectivoCobrado: cobrado(turno.idTurno, 'efectivo'),
     transferenciaCobrada: cobrado(turno.idTurno, 'transferencia'),
+    efectivoRetirado: dinero(turno.retiros.reduce((suma, retiro) => suma + retiro.monto, 0)),
+    retiros: turno.retiros.map(retiro => ({ monto: dinero(retiro.monto), motivo: retiro.motivo, fecha: fechaArgentina(retiro.fecha).slice(0, 16), responsable: nombre(retiro.usuario) ?? '' })),
     efectivoEsperado: turno.efectivoEsperado,
     efectivoContado: turno.efectivoContado,
     diferencia: turno.efectivoContado !== null && turno.efectivoEsperado !== null ? dinero(turno.efectivoContado - turno.efectivoEsperado) : null,

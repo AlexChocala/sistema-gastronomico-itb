@@ -22,7 +22,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
 
   const sucursalActiva = await obtenerSucursalActiva(sesion)
   // exigirSistemaListo ya garantizó que el negocio existe.
-  const negocio = await prisma.negocio.findUnique({ where: { idNegocio: 1 }, select: { nombre: true, logoPath: true } })
+  const negocio = await prisma.negocio.findUnique({ where: { idNegocio: 1 }, select: { nombre: true, logoPath: true, modo: true } })
   // La foto no va en la sesión: se lee acá para que cambiarla se vea sin volver a iniciar sesión.
   const perfil = await prisma.usuario.findUnique({
     where: { idUsuario: sesion.user.idUsuario }, select: { fotoPerfilPath: true },
@@ -31,11 +31,12 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   return (
     <SucursalActivaProvider valor={sucursalActiva}>
       <div className="min-h-screen bg-surface md:grid md:grid-cols-[17rem_minmax(0,1fr)]">
-        <PanelSidebar rol={sesion.user.rol} nombreNegocio={negocio?.nombre ?? 'Mise'} logoUrl={urlImagenPublica(negocio?.logoPath ?? null)} />
+        <PanelSidebar rol={sesion.user.rol} sinCocina={negocio?.modo === 'emprendedor'} adminOpera={negocio?.modo === 'emprendedor' || negocio?.modo === 'chico'} nombreNegocio={negocio?.nombre ?? 'Mise'} logoUrl={urlImagenPublica(negocio?.logoPath ?? null)} />
         <div className="min-w-0 px-3 md:pl-0">
           <BarraSuperior
             nombre={sesion.user.name ?? 'Usuario'}
             rol={sesion.user.rol}
+            adminOpera={negocio?.modo === 'emprendedor' || negocio?.modo === 'chico'}
             fotoUrl={urlImagenPublica(perfil?.fotoPerfilPath ?? null)}
           />
           {/* Esquinas redondeadas del panel al desplazarse: la barra blanca queda encima del contenido

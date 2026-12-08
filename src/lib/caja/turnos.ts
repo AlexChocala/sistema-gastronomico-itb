@@ -3,10 +3,11 @@
 // Un turno va de la apertura al cierre de una caja (no es por día). El responsable es quien
 // abrió; el cierre lo puede hacer otra persona, que también queda registrada. Cada cobro en
 // efectivo entra al turno abierto: al cerrar, lo que el sistema espera es el monto inicial
-// más ese efectivo, y se compara con lo que se contó.
+// más ese efectivo menos los retiros, y se compara con lo que se contó.
 
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
+import { saldoEfectivo } from './retiros-reglas'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
@@ -20,7 +21,7 @@ export type TurnoAbierto = {
 }
 export type CajaConTurno = { idCaja: number; nombre: string; turno: TurnoAbierto | null }
 
-export type ResumenCierre = { efectivoEsperado: number; efectivoContado: number; diferencia: number }
+export type ResumenCierre = { efectivoEsperado: number; efectivoContado: number; efectivoRetirado: number; diferencia: number }
 
 const redondear = (valor: number) => Math.round(valor * 100) / 100
 
@@ -72,7 +73,7 @@ export async function pedidosPorCobrar(db: Db, idSucursal: number) {
 // si no existiera.
 export async function turnoAbiertoDe(db: Db, idSucursal: number, idCaja: number) {
   return db.turnoCaja.findFirst({
-    where: { idCaja, fechaCierre: null, caja: { idSucursal, activa: true } },
+    where: { idCaja, fechaCierre: null, caja: { idSucursal, activa: true, sucursal: { activa: true } } },
     select: { idTurno: true, montoInicial: true },
   })
 }
@@ -89,6 +90,11 @@ export async function efectivoCobradoEnTurno(db: Db, idTurno: number) {
     where: { idTurno, metodo: 'efectivo', pedido: { estadoPedido: { not: 'cancelado' } } },
     _sum: { monto: true },
   })
+  return redondear(_sum.monto ?? 0)
+}
+
+export async function efectivoRetiradoEnTurno(db: Db, idTurno: number) {
+  const { _sum } = await db.retiroCaja.aggregate({ where: { idTurno }, _sum: { monto: true } })
   return redondear(_sum.monto ?? 0)
 }
 
@@ -119,7 +125,8 @@ export async function cerrarTurno(
   const observacion = typeof datos.observacion === 'string' && datos.observacion.trim() ? datos.observacion.trim().slice(0, 200) : null
   return db.$transaction(async (tx) => {
     const turno = await exigirTurnoAbierto(tx, datos.idSucursal, datos.idCaja)
-    const efectivoEsperado = redondear(turno.montoInicial + (await efectivoCobradoEnTurno(tx, turno.idTurno)))
+    const efectivoRetirado = await efectivoRetiradoEnTurno(tx, turno.idTurno)
+    const efectivoEsperado = saldoEfectivo(turno.montoInicial, await efectivoCobradoEnTurno(tx, turno.idTurno), efectivoRetirado)
     const efectivoContado = redondear(datos.efectivoContado as number)
     // Condicional: si otra pantalla cerró en el medio, no cierra dos veces.
     const { count } = await tx.turnoCaja.updateMany({
@@ -127,6 +134,6 @@ export async function cerrarTurno(
       data: { fechaCierre: new Date(), efectivoEsperado, efectivoContado, observacion, idUsuarioCierre: datos.idUsuario },
     })
     if (count === 0) throw new ErrorPedido(409, 'Esta caja ya se cerró.')
-    return { efectivoEsperado, efectivoContado, diferencia: redondear(efectivoContado - efectivoEsperado) }
-  })
+    return { efectivoEsperado, efectivoContado, efectivoRetirado, diferencia: redondear(efectivoContado - efectivoEsperado) }
+  }, { isolationLevel: 'Serializable' })
 }

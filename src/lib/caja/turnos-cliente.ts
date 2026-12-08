@@ -41,12 +41,14 @@ export function useTurnoCaja() {
   const [error, setError] = useState<string | null>(null)
   const [elegida, setElegida] = useState<number | null>(null)
   const [porCobrar, setPorCobrar] = useState(0)
+  const [puedeRetirar, setPuedeRetirar] = useState(false)
 
   const recargar = useCallback(async () => {
     try {
-      const datos = await pedir<{ cajas: CajaConTurno[]; porCobrar?: number }>('/api/caja/turno')
+      const datos = await pedir<{ cajas: CajaConTurno[]; porCobrar?: number; puedeRetirar?: boolean }>('/api/caja/turno')
       setCajas(datos.cajas)
       setPorCobrar(datos.porCobrar ?? 0)
+      setPuedeRetirar(datos.puedeRetirar === true)
       // La caja que se usa en este equipo se lee del navegador recién con la respuesta.
       setElegida((actual) => actual ?? leerCajaGuardada())
       setError(null)
@@ -60,11 +62,12 @@ export function useTurnoCaja() {
   // Primera carga: la respuesta llega en una promesa (no se llama a setState dentro del efecto).
   useEffect(() => {
     let activo = true
-    pedir<{ cajas: CajaConTurno[]; porCobrar?: number }>('/api/caja/turno')
+    pedir<{ cajas: CajaConTurno[]; porCobrar?: number; puedeRetirar?: boolean }>('/api/caja/turno')
       .then((datos) => {
         if (!activo) return
         setCajas(datos.cajas)
         setPorCobrar(datos.porCobrar ?? 0)
+        setPuedeRetirar(datos.puedeRetirar === true)
         setElegida((actual) => actual ?? leerCajaGuardada())
         setError(null)
       })
@@ -96,7 +99,7 @@ export function useTurnoCaja() {
     return datos.resumen
   }
 
-  return { cajas, caja, turno: caja?.turno ?? null, porCobrar, cargando, error, elegirCaja, abrir, cerrar, recargar }
+  return { cajas, caja, turno: caja?.turno ?? null, porCobrar, puedeRetirar, cargando, error, elegirCaja, abrir, cerrar, recargar }
 }
 
 // ¿El local está abierto? Hay al menos una caja con turno abierto. null mientras carga. Una

@@ -50,6 +50,10 @@ model Negocio {
   // Solo los 11 dígitos, sin guiones (se agregan al mostrarlo).
   transferenciaCuit    String? @db.VarChar(11)
   transferenciaTitular String?
+  // Tamaño del equipo, elegido en la configuración inicial: 'emprendedor', 'chico' o 'grande'
+  // (ver lib/negocio/modos.ts). Decide si el administrador cobra, si usa PIN y cuántas
+  // sucursales y usuarios se permiten. Un sistema que ya existía queda en 'grande', como hoy.
+  modo String @default("grande") @db.VarChar(12)
 }
 
 model Sucursal {
@@ -137,10 +141,15 @@ model Usuario {
   bloqueadoHasta      DateTime?
   pinIntentosFallidos Int       @default(0)
   pinBloqueadoHasta   DateTime?
+  // Límite de "Cambiar PIN": cuántos PIN generó en la ventana actual y desde cuándo cuenta
+  // esa ventana (1 hora). Pasados 5 cambios, hay que esperar a que termine la hora.
+  pinCambios          Int       @default(0)
+  pinCambiosDesde     DateTime?
 
   pedidosCargados   Pedido[]
   turnosAbiertos    TurnoCaja[]    @relation("TurnoApertura")
   turnosCerrados    TurnoCaja[]    @relation("TurnoCierre")
+  retirosCaja      RetiroCaja[]
   pagosCobrados     Pago[]
   eventosPedido     EventoPedido[]
 }
@@ -493,6 +502,7 @@ model TurnoCaja {
   usuarioCierre   Usuario? @relation("TurnoCierre", fields: [idUsuarioCierre], references: [idUsuario])
 
   pagos Pago[]
+  retiros RetiroCaja[]
 
   @@index([idCaja, fechaApertura])
 }
@@ -574,4 +584,20 @@ model AccesoPantalla {
   sucursal   Sucursal @relation(fields: [idSucursal], references: [idSucursal])
 
   @@index([idSucursal])
+}
+
+// Salidas de efectivo del turno. Se conservan para trazabilidad y arqueo.
+model RetiroCaja {
+  idRetiro Int @id @default(autoincrement())
+  fecha DateTime @default(now())
+  monto Float
+  motivo String @db.VarChar(200)
+  referencia String @unique @db.Uuid
+
+  idTurno Int
+  turno TurnoCaja @relation(fields: [idTurno], references: [idTurno], onDelete: Restrict)
+  idUsuario Int
+  usuario Usuario @relation(fields: [idUsuario], references: [idUsuario], onDelete: Restrict)
+
+  @@index([idTurno, fecha])
 }

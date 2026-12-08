@@ -99,7 +99,7 @@ type FiltroEntrega = 'todas' | 'retiro' | 'delivery'
 
 type Acciones = Pick<
   ReturnType<typeof usePedidosPantalla>,
-  'marcarEnviado' | 'marcarEntregado' | 'confirmarPago'
+  'marcarListo' | 'marcarEnviado' | 'marcarEntregado' | 'confirmarPago'
 >
 
 type AccionPrincipal = {
@@ -113,9 +113,12 @@ type AccionPrincipal = {
 
 // Decide el único botón principal de la tarjeta. `null` + `pista` cuando no hay nada
 // para hacer desde esta pantalla (por ejemplo, el pedido está en manos de Cocina).
+// `sinCocina` (modo emprendedor): no hay pantalla de Cocina, así que el pedido se marca
+// listo desde acá.
 function accionPrincipal(
   pedido: PedidoPantalla,
   acciones: Acciones,
+  sinCocina = false,
 ): { accion: AccionPrincipal | null; pista: string } {
   const { idPedido, estado, tipoEntrega, estadoPago, metodoPago } = pedido
   const cobraAlEntregar = estadoPago !== 'pagado'
@@ -137,6 +140,17 @@ function accionPrincipal(
   }
 
   if (puedeIrACocina(pedido)) {
+    if (sinCocina) {
+      return {
+        accion: {
+          texto: 'Marcar listo',
+          icono: ChefHat,
+          confirmacion: `Pedido #${idPedido} listo.`,
+          ejecutar: () => acciones.marcarListo(idPedido),
+        },
+        pista: '',
+      }
+    }
     return { accion: null, pista: 'En cocina. Se habilita cuando esté listo.' }
   }
 
@@ -267,9 +281,11 @@ function TarjetaPedido({
   onCancelarPedido,
   onAgregarProductos,
   soloLectura,
+  sinCocina,
 }: {
   pedido: PedidoPantalla
   acciones: Acciones
+  sinCocina: boolean
   // Admin: ve el pedido completo, sin botones para cambiarlo.
   soloLectura: boolean
   // Hay una acción de este pedido esperando respuesta del servidor.
@@ -282,7 +298,7 @@ function TarjetaPedido({
   onCancelarPedido: () => void
   onAgregarProductos: () => void
 }) {
-  const { accion, pista } = accionPrincipal(pedido, acciones)
+  const { accion, pista } = accionPrincipal(pedido, acciones, sinCocina)
   const sePuedeCambiarEntrega = puedeCambiarEntrega(pedido)
   const itemsVisibles = pedido.items.slice(0, 4)
   const itemsOcultos = pedido.items.length - itemsVisibles.length
@@ -427,7 +443,7 @@ const sinSuscripcion = () => () => {}
 
 type UltimaAccion = { texto: string; deshacer: () => Promise<ResultadoAccion> }
 
-export function GestionPedidos({ soloLectura }: { soloLectura: boolean }) {
+export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura: boolean; sinCocina?: boolean }) {
   const { sucursal } = useSucursalActiva()
   const pedidosPantalla = usePedidosPantalla(sucursal?.idSucursal ?? null)
   const {
@@ -565,7 +581,8 @@ export function GestionPedidos({ soloLectura }: { soloLectura: boolean }) {
                   aria-pressed={activo}
                   className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
                 >
-                  {f.texto}
+                  {/* Emprendedor: no hay pantalla de Cocina, el pedido se prepara y se marca listo acá. */}
+                  {sinCocina && f.valor === 'en_cocina' ? 'En preparación' : f.texto}
                   {filtrosConContador.includes(f.valor) && cantidad > 0 && (
                     <span className="min-w-5 rounded-full bg-brand px-1.5 text-xs text-on-brand">
                       {cantidad}
@@ -617,6 +634,7 @@ export function GestionPedidos({ soloLectura }: { soloLectura: boolean }) {
               key={pedido.idPedido}
               pedido={pedido}
               acciones={pedidosPantalla}
+              sinCocina={sinCocina}
               ocupado={ocupados.has(pedido.idPedido)}
               editandoEntrega={editandoEntrega === pedido.idPedido && pedido.tipoEntrega === 'retiro'}
               onAccion={(accion) => ejecutar(pedido, accion)}

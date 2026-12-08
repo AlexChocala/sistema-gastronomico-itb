@@ -1,6 +1,6 @@
-// Alta de la configuración inicial: datos del negocio + primeras sucursales, todo en una
-// sola transacción (o se guarda todo, o nada). Solo admin, y solo mientras el negocio
-// no exista todavía.
+// Alta de la configuración inicial: modo del sistema, datos del negocio y primeras
+// sucursales, todo en una sola transacción (o se guarda todo, o nada). Solo admin, y solo
+// mientras el negocio no exista todavía.
 
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth/auth'
@@ -8,6 +8,7 @@ import { prisma } from '@/lib/db/prisma'
 import { ErrorConfiguracion, validarNegocioInicial } from '@/lib/negocio/negocio-validacion'
 import { ErrorSucursal, MAX_SUCURSALES, idValido, leerCuerpo } from '@/lib/sucursales/sucursales-validacion'
 import { crearSucursalEnTransaccion, prepararSucursal, verificarTopeSucursales } from '@/lib/sucursales/sucursales-administracion'
+import { esModo, reglasDelModo } from '@/lib/negocio/modos'
 
 function responder(datos: unknown, estado = 200) {
   return Response.json(datos, { status: estado, headers: { 'Cache-Control': 'no-store' } })
@@ -49,15 +50,18 @@ async function verificarAcceso(request: Request) {
   }
 }
 
-// Forma general del cuerpo: { negocio: {...}, sucursales: [...] }. El contenido de cada
+// Forma general del cuerpo: { modo, negocio: {...}, sucursales: [...] }. El contenido de cada
 // sucursal lo valida crearSucursalEnTransaccion, igual que en el alta de Sucursales.
 function leerConfiguracion(cuerpo: unknown) {
   if (typeof cuerpo !== 'object' || cuerpo === null || Array.isArray(cuerpo)) {
     throw new ErrorConfiguracion(400, 'Enviá un objeto JSON con los datos de la configuración.')
   }
   const datos = cuerpo as Record<string, unknown>
-  if (Object.keys(datos).some((c) => c !== 'negocio' && c !== 'sucursales')) {
-    throw new ErrorConfiguracion(400, 'Enviá solo los datos del negocio y la lista de sucursales.')
+  if (Object.keys(datos).some((c) => c !== 'modo' && c !== 'negocio' && c !== 'sucursales')) {
+    throw new ErrorConfiguracion(400, 'Enviá solo el modo, los datos del negocio y la lista de sucursales.')
+  }
+  if (!esModo(datos.modo)) {
+    throw new ErrorConfiguracion(400, 'Elegí cómo trabaja tu equipo: emprendedor, equipo chico o equipo grande.')
   }
   if (!Array.isArray(datos.sucursales)) {
     throw new ErrorConfiguracion(400, 'Las sucursales deben enviarse como una lista.')
@@ -65,13 +69,16 @@ function leerConfiguracion(cuerpo: unknown) {
   if (datos.sucursales.length > MAX_SUCURSALES) {
     throw new ErrorConfiguracion(400, `Podés cargar hasta ${MAX_SUCURSALES} sucursales.`)
   }
-  return { negocio: datos.negocio, sucursales: datos.sucursales as unknown[] }
+  if (reglasDelModo(datos.modo).unaSolaSucursal && datos.sucursales.length > 1) {
+    throw new ErrorConfiguracion(400, 'En este modo se trabaja con un solo local.')
+  }
+  return { modo: datos.modo, negocio: datos.negocio, sucursales: datos.sucursales as unknown[] }
 }
 
 export async function POST(request: Request) {
   try {
     await verificarAcceso(request)
-    const { negocio, sucursales } = leerConfiguracion(await leerCuerpo(request))
+    const { modo, negocio, sucursales } = leerConfiguracion(await leerCuerpo(request))
     if (await prisma.negocio.findUnique({ where: { idNegocio: 1 }, select: { idNegocio: true } })) {
       throw new ErrorConfiguracion(409, 'El sistema ya está configurado.')
     }
@@ -95,7 +102,7 @@ export async function POST(request: Request) {
       }
       await verificarTopeSucursales(tx, sucursales.length)
 
-      await tx.negocio.create({ data: { idNegocio: 1, ...datosNegocio } })
+      await tx.negocio.create({ data: { idNegocio: 1, ...datosNegocio, modo } })
 
       for (const [indice, sucursal] of preparadas.entries()) {
         try {
@@ -111,8 +118,12 @@ export async function POST(request: Request) {
 
       // Puede no venir ninguna sucursal nueva si ya había activas; pero al terminar
       // tiene que quedar al menos una activa, si no el sistema sigue sin configurar.
-      if (await tx.sucursal.count({ where: { activa: true } }) < 1) {
+      const activas = await tx.sucursal.count({ where: { activa: true } })
+      if (activas < 1) {
         throw new ErrorConfiguracion(400, 'Cargá al menos una sucursal.')
+      }
+      if (reglasDelModo(modo).unaSolaSucursal && activas > 1) {
+        throw new ErrorConfiguracion(400, 'En este modo se trabaja con un solo local. Elegí Equipo grande o desactivá las sucursales que sobran.')
       }
     }, { isolationLevel: 'Serializable', timeout: 15000 })
 

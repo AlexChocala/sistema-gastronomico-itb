@@ -7,6 +7,7 @@ import { prisma } from '@/lib/db/prisma'
 import { obtenerSucursalActiva } from '@/lib/sucursales/sucursal-activa'
 import { ErrorSucursal, idValido } from '@/lib/sucursales/sucursales-validacion'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
+import { obtenerReglas } from '@/lib/negocio/modo'
 
 export function responder(datos: unknown, estado = 200) {
   return Response.json(datos, { status: estado, headers: { 'Cache-Control': 'no-store' } })
@@ -28,7 +29,8 @@ export function mismoOrigen(request: Request) {
 export type Personal = { idUsuario: number; idSucursal: number; rol: string }
 
 // Persona con sesión que opera una sucursal: la sucursal sale de la sesión, nunca del cliente.
-// `escritura` exige además el mismo origen. El administrador solo mira, no cobra ni cambia.
+// `escritura` exige además el mismo origen. El administrador solo mira, salvo en los modos
+// emprendedor y equipo chico, donde también cobra.
 export async function conPersonal(
   request: Request,
   { escritura, permitirAdmin = false }: { escritura: boolean; permitirAdmin?: boolean },
@@ -44,8 +46,8 @@ export async function conPersonal(
     if (!usuario?.activo) throw new ErrorPedido(403, 'El usuario no está habilitado.')
     if (usuario.debeCambiarContrasena) throw new ErrorPedido(403, 'Primero tenés que cambiar tu contraseña.')
     if (escritura && !mismoOrigen(request)) throw new ErrorPedido(403, 'La solicitud debe realizarse desde esta aplicación.')
-    if (usuario.rol.nombre === 'admin' && !permitirAdmin) {
-      throw new ErrorPedido(403, 'El administrador puede ver, pero no operar la caja.')
+    if (usuario.rol.nombre === 'admin' && !permitirAdmin && !(await obtenerReglas(prisma)).adminCobra) {
+      throw new ErrorPedido(403, 'En modo Equipo grande el administrador puede ver la caja, pero no operarla.')
     }
     const idSucursal = (await obtenerSucursalActiva(sesion)).sucursal?.idSucursal ?? null
     if (idSucursal === null) throw new ErrorPedido(400, 'Tu usuario no tiene una sucursal asignada.')
