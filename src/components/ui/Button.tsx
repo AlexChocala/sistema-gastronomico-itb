@@ -22,7 +22,7 @@ const estilosPorVariante: Record<VarianteBoton, string> = {
 
 const estilosPorTamano: Record<TamanoBoton, string> = {
   normal: 'rounded-md px-4 py-2',
-  grande: 'min-h-12 rounded-xl px-5 py-3 text-base',
+  grande: 'min-h-12 rounded-full px-5 py-3 text-base',
 }
 
 export function estilosBoton({ variant = 'acento', tamano = 'normal' }: { variant?: VarianteBoton; tamano?: TamanoBoton } = {}) {

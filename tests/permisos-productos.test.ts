@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import type { PrismaClient, Prisma } from '@prisma/client'
 import { crearControladorProductos } from '../src/lib/productos/productos-administracion'
 import { comboDisponible, gruposComboDe, gruposVigentes } from '../src/lib/combos/combos-consultas'
+import { grupoSinOpcionesEn } from '../src/lib/productos/disponibilidad-productos'
 
 type Filtro = Record<string, unknown>
 type Seleccion = {
@@ -28,6 +29,7 @@ function coincideFiltro(valor: unknown, filtro: unknown): boolean {
     if (clave === 'every') return Array.isArray(valor) && valor.every(item => coincideFiltro(item, esperado))
     if (clave === 'contains') return typeof valor === 'string' && typeof esperado === 'string' && valor.toLowerCase().includes(esperado.toLowerCase())
     if (clave === 'mode') return true
+    if (clave === 'not') return valor !== esperado
     if (valor === null || typeof valor !== 'object') return false
     return coincideFiltro((valor as Record<string, unknown>)[clave], esperado)
   })
@@ -51,7 +53,7 @@ function escenario() {
   const conRelaciones = (producto: typeof productos[number]) => ({
     ...producto,
     sucursales: asignaciones.filter(a => a.idProducto === producto.idProducto),
-    gruposCombo: producto.gruposCombo.map(grupo => ({ ...grupo, opciones: grupo.opciones.map(opcion => {
+    gruposCombo: producto.gruposCombo.map(grupo => ({ idCategoria: null, ...grupo, opciones: grupo.opciones.map(opcion => {
       const componente = productos.find(p => p.idProducto === opcion.idProducto)
       return {
         ...opcion, idVariacion: opcion.idVariacion ?? null, variacion: opcion.variacion ?? null,
@@ -152,6 +154,59 @@ test('supervisor y empleado no pueden escribir el catálogo global, ni siquiera 
     }
   }
   assert.equal(e.escrituras(), 0)
+})
+
+test('el supervisor consulta extras solo de sus productos, incluso si están pausados', async () => {
+  const e = escenario()
+  e.asignaciones[0].pausadoLocal = true
+  const extras = [
+    { idExtra: 1, idCategoria: 1, nombre: 'Queso', activo: true, categoria: { activa: true }, ids: [1, 2] },
+    { idExtra: 2, idCategoria: 1, nombre: 'Solo otro local', activo: true, categoria: { activa: true }, ids: [2] },
+    { idExtra: 3, idCategoria: 1, nombre: 'Inactivo', activo: false, categoria: { activa: true }, ids: [1] },
+    { idExtra: 4, idCategoria: 1, nombre: 'Sin asignar', activo: true, categoria: { activa: true }, ids: [] },
+  ].map(extra => ({ ...extra, productos: extra.ids.map(idProducto => ({
+    idProducto, producto: { ...e.productos.find(p => p.idProducto === idProducto), sucursales: e.asignaciones.filter(a => a.idProducto === idProducto) },
+  })) }))
+  const lectura = mock.method(e.db.extra, 'findMany', async ({ where, select }: {
+    where: Filtro; select: { productos: { where: Filtro } }
+  }) => extras.filter(extra => coincideFiltro(extra, where)).map(extra => ({
+    ...extra, productos: extra.productos.filter(p => coincideFiltro(p, select.productos.where)).map(p => ({ idProducto: p.idProducto })),
+  })))
+  try {
+    const respuesta = await e.controlador().listarExtras(request(undefined, '?idSucursal=2'))
+    assert.equal(respuesta.status, 200)
+    const datos = await respuesta.json()
+    assert.deepEqual(datos.productos.map((p: { idProducto: number }) => p.idProducto), [1])
+    assert.deepEqual(datos.extras.map((p: { idExtra: number }) => p.idExtra), [1])
+    assert.deepEqual(datos.extras[0].productos, [{ idProducto: 1 }])
+    assert.equal(e.escrituras(), 0)
+    e.asignaciones[0].disponible = false
+    const retirados = await (await e.controlador().listarExtras(request())).json()
+    assert.deepEqual(retirados.productos, [])
+    assert.deepEqual(retirados.extras, [])
+    e.asignaciones[0].disponible = true
+    e.usuario.rol.nombre = 'admin'
+    const globales = await (await e.controlador().listarExtras(request())).json()
+    assert.deepEqual(globales.extras.map((p: { idExtra: number }) => p.idExtra), [1, 2, 3, 4])
+    assert.deepEqual(globales.extras[0].productos, [{ idProducto: 1 }, { idProducto: 2 }])
+    e.usuario.rol.nombre = 'empleado'
+    assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  } finally {
+    lectura.mock.restore()
+  }
+})
+
+test('consultar extras requiere sesión, usuario habilitado y sucursal activa para el supervisor', async () => {
+  const e = escenario()
+  assert.equal((await e.controlador(false).listarExtras(request())).status, 401)
+  e.usuario.activo = false
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  e.usuario.activo = true; e.usuario.debeCambiarContrasena = true
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  e.usuario.debeCambiarContrasena = false; e.usuario.idSucursal = null
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  e.usuario.idSucursal = 1; e.usuario.sucursal.activa = false
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
 })
 
 test('sin sesión, cuenta deshabilitada o contraseña pendiente no se cambia disponibilidad', async () => {
@@ -260,7 +315,7 @@ test('los combos excluyen opciones pausadas y quedan no disponibles si una parte
     variacion: null,
   })
   const filas: Prisma.ComboGrupoGetPayload<ReturnType<typeof gruposComboDe>>[] = [
-    { idGrupo: 1, nombre: 'Principal', cantidad: 1, permiteCombinar: false, opciones: [opcion(true)] },
+    { idGrupo: 1, nombre: 'Principal', cantidad: 1, permiteCombinar: false, sinRecargo: false, categoria: null, opciones: [opcion(true)] },
   ]
   assert.equal(comboDisponible(gruposVigentes(filas)), false)
   filas[0].opciones = [opcion(false)]
@@ -350,4 +405,14 @@ test('el filtro del combo contempla variaciones inactivas y partes vacías', asy
   assert.equal((await listado(e, '?estado=inactivos')).total, 0)
   e.productos[0].gruposCombo.push({ nombre: 'Bebida', cantidad: 1, opciones: [] })
   assert.deepEqual((await listado(e, '?estado=inactivos')).productos.map(p => p.idProducto), [1])
+})
+
+test('una docena surtida se puede vender mientras quede algún sabor en el local', async () => {
+  const e = escenario()
+  e.productos[0].gruposCombo = [{
+    nombre: 'Empanadas', cantidad: 12, opciones: [], idCategoria: 6,
+    categoria: { activa: true, productos: [{ activo: true, gruposCombo: [], sucursales: [{ idSucursal: 1, disponible: true, pausadoLocal: false }] }] },
+  } as unknown as GrupoPrueba]
+  assert.equal(coincideFiltro({ ...e.productos[0].gruposCombo[0] }, grupoSinOpcionesEn(1)), false)
+  assert.equal(coincideFiltro({ ...e.productos[0].gruposCombo[0] }, grupoSinOpcionesEn(2)), true)
 })

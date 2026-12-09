@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { ImagePlus, Trash2 } from '@/components/icons'
 import { IconoCategoria } from '@/components/icons/IconoCategoria'
-import { TEXTO_FORMATOS_IMAGEN, TIPOS_IMAGEN } from '@/lib/storage/imagenes-cliente'
+import { ajusteDeFoto, TEXTO_FORMATOS_IMAGEN, TIPOS_IMAGEN } from '@/lib/storage/imagenes-cliente'
 
 interface CampoFotoProductoProps {
   // La foto guardada (al editar); null si no tiene.
@@ -49,7 +49,7 @@ export function CampoFotoProducto({
           {visible ? (
             // URL del bucket o vista previa local: no pasan por next/image.
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={visible} alt="" className="size-full object-contain p-1" />
+            <img src={visible} alt="" className={`size-full ${ajusteDeFoto(archivo?.type ?? visible)}`} />
           ) : (
             <span className="flex size-full items-center justify-center text-muted/50">
               <IconoCategoria categoria={categoria} className="size-8" strokeWidth={1.25} />

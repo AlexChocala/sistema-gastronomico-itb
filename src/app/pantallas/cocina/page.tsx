@@ -3,7 +3,7 @@
 // Pantalla de Cocina (pestaña aparte, sin sidebar). Muestra los pedidos a preparar y
 // cambia su estado; ese mismo estado es el que lee la pantalla de Pedidos Mostrador.
 // Un solo botón por pedido con la próxima acción: recibido → en preparación → listo.
-// Así todo pedido pasa por "En preparación" en el mostrador antes de "Para retirar".
+// Así todo pedido pasa por "En preparación" en el mostrador antes de "Retiralo".
 // Al empezar un pedido (de Caja u online) se imprime su comanda para pegarla en la bolsa:
 // Cocina no depende del papel de Caja.
 // Se distingue de lejos: pendiente = tarjeta blanca y botón claro; en preparación =
@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react'
 import { Clock, Printer, Volume2, VolumeOff } from '@/components/icons'
 import { EstadoConexion } from '@/components/pedidos/EstadoConexion'
 import { EstadoPedidoTexto, EtiquetaEntrega } from '@/components/pedidos/EtiquetasPedido'
-import { OpcionesItem } from '@/components/pedidos/OpcionesItem'
+import { ProductosPedido } from '@/components/pedidos/ProductosPedido'
 import { ComandaCocina } from '@/components/pantallas/TicketsPedido'
 import { PastillaSucursal, useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { puedeIrACocina, usePedidosPantalla, type PedidoPantalla } from '@/lib/pedidos/pedidos-pantallas'
@@ -87,18 +87,7 @@ function TarjetaPedido({
       </div>
       {enPreparacion && <EstadoPedidoTexto estado={pedido.estado} className="mt-2" />}
 
-      <ul className="mt-4 flex flex-1 flex-col gap-2 text-base">
-        {/* Key por posición: el mismo producto puede venir con otras opciones. */}
-        {pedido.items.map((item, indice) => (
-          <li key={indice} className="flex gap-2">
-            <span className="w-7 shrink-0 text-muted">{item.cantidad}x</span>
-            <div className="min-w-0">
-              {item.producto}
-              <OpcionesItem variacion={item.variacion} extras={item.extras} componentes={item.componentes} aclaracion={item.aclaracion} className="font-semibold" />
-            </div>
-          </li>
-        ))}
-      </ul>
+      <ProductosPedido items={pedido.items} />
 
       {/* Instrucción para cocinar: destacada para que no se pase por alto. */}
       {pedido.aclaracion && (

@@ -12,7 +12,26 @@ function opcionVendibleEn(idSucursal: number): Prisma.ComboOpcionWhereInput {
 }
 
 export function grupoSinOpcionesEn(idSucursal: number): Prisma.ComboGrupoWhereInput {
-  return { opciones: { none: opcionVendibleEn(idSucursal) } }
+  return {
+    OR: [
+      { idCategoria: null, opciones: { none: opcionVendibleEn(idSucursal) } },
+      // Surtido (docenas): no tiene opciones cargadas, vale cualquier producto de su categoría.
+      {
+        idCategoria: { not: null },
+        NOT: {
+          categoria: {
+            activa: true,
+            productos: {
+              some: {
+                activo: true, gruposCombo: { none: {} },
+                sucursales: { some: { idSucursal, disponible: true, pausadoLocal: false } },
+              },
+            },
+          },
+        },
+      },
+    ],
+  }
 }
 
 export function productoVendibleEn(idSucursal: number): Prisma.ProductoWhereInput {

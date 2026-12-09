@@ -246,7 +246,7 @@ export function AgregarProductos({
                     {[l.variacion?.nombre, ...textosCombo(l.producto.combo ?? [], l.combo), ...l.extras.map((e) => `+ ${e.nombre}`)].filter(Boolean).join(' · ')}
                   </span>
                   {l.producto.permiteAclaraciones && (
-                    <AclaracionLinea producto={l.producto.nombre} valor={l.aclaracion} onCambiar={(texto) => cambiarAclaracion(l.id, texto)} />
+                    <AclaracionLinea producto={l.producto.nombre} categoria={l.producto.categoria} valor={l.aclaracion} onCambiar={(texto) => cambiarAclaracion(l.id, texto)} />
                   )}
                 </span>
                 <span className="flex shrink-0 items-center gap-2">

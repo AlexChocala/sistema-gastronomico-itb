@@ -26,6 +26,28 @@ export const CATEGORIAS_SUGERIDAS: readonly CategoriaSugerida[] = [
   { nombre: 'Postres', nombresVariaciones: [] },
 ]
 
+// Ejemplo de aclaración acorde a lo que se pide. Se busca por parte del nombre, para que
+// valga con categorías propias ("Pizzas especiales").
+const EJEMPLOS_ACLARACION: [RegExp, string][] = [
+  [/hamburgues/, 'sin cebolla'],
+  [/pancho/, 'sin mostaza'],
+  [/pizza/, 'sin aceitunas'],
+  [/empanada/, 'bien doradas'],
+  [/papa/, 'sin sal'],
+  [/s[aá]ndwich|lomito|milanesa/, 'sin tomate'],
+  [/ensalada/, 'aderezo aparte'],
+  [/bebida|gaseosa|jugo|cerveza/, 'que no esté fría'],
+  [/caf/, 'con leche aparte'],
+  [/helado/, 'salsa aparte'],
+  [/postre/, 'sin crema'],
+  [/plato|carne|parrilla/, 'bien cocido'],
+]
+
+export function ejemploAclaracion(categoria: string) {
+  const limpio = categoria.trim().toLowerCase()
+  return EJEMPLOS_ACLARACION.find(([patron]) => patron.test(limpio))?.[1] ?? 'sin sal'
+}
+
 // Con qué arranca una categoría nueva según su nombre.
 export function aclaracionesPorDefecto(nombre: string) {
   const limpio = nombre.trim().toLowerCase()

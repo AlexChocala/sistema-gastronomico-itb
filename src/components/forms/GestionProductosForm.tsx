@@ -3,11 +3,12 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import {
-  ChevronLeft, ChevronRight, Clock, Package, Pencil, Plus, Power, Search, Store, UtensilsCrossed,
+  ChevronLeft, ChevronRight, Clock, Package, Pencil, Plus, Power, Store, UtensilsCrossed,
 } from '@/components/icons'
 import { IconoCategoria, iconoDeCategoria } from '@/components/icons/IconoCategoria'
 import { CampoCombo } from '@/components/productos/CampoCombo'
-import { partesIniciales, partesParaGuardar, type FilaParte, type ProductoParaCombo } from '@/lib/combos/combos-formulario'
+import { ElegirParte } from '@/components/productos/ElegirParte'
+import { errorDePartes, partesIniciales, partesParaGuardar, plantillaCombo, type FilaParte, type ProductoParaCombo } from '@/lib/combos/combos-formulario'
 import type { GrupoDefinido } from '@/lib/combos/combos-reglas'
 import { CampoVariaciones } from '@/components/productos/CampoVariaciones'
 import { HistorialPreciosProducto } from '@/components/productos/HistorialPreciosProducto'
@@ -17,7 +18,11 @@ import { CrearExtraRapido } from '@/components/productos/CrearExtraRapido'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { Aviso } from '@/components/ui/Aviso'
 import { Desplegable } from '@/components/ui/Desplegable'
-import { claseBotonAcento, claseCampo } from '@/components/ui/estilos-formulario'
+import { Buscador } from '@/components/ui/Buscador'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
+import { FiltroEstado, opcionesEstado, type Estado } from '@/components/ui/FiltroEstado'
+import { FiltroSucursal } from '@/components/sucursal/FiltroSucursal'
+import { claseBotonAcento, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
 import { ExportarImportar } from '@/components/ui/ExportarImportar'
 import { ListaCasillas } from '@/components/ui/ListaCasillas'
 import { Modal } from '@/components/ui/Modal'
@@ -31,7 +36,7 @@ import {
 } from '@/lib/productos/variaciones-formulario'
 import { ordenarVariaciones, variacionPrincipal } from '@/lib/productos/variacion-principal'
 import { hoyEnArgentina } from '@/lib/reportes/fechas'
-import { quitarImagen, subirImagen, validarImagen } from '@/lib/storage/imagenes-cliente'
+import { ajusteDeFoto, quitarImagen, subirImagen, validarImagen } from '@/lib/storage/imagenes-cliente'
 import type { DatosExportables } from '@/lib/utils/exportar'
 import type { RolNombre } from '@/types'
 
@@ -73,15 +78,8 @@ type RespuestaListado = {
   limite: number
 }
 type RespuestaError = { error?: string }
-type FiltroEstado = 'activos' | 'inactivos'
-const OPCIONES_ESTADO: { valor: FiltroEstado; texto: string }[] = [
-  { valor: 'activos', texto: 'Solo activos' },
-  { valor: 'inactivos', texto: 'Solo inactivos' },
-]
-const OPCIONES_DISPONIBILIDAD: { valor: FiltroEstado; texto: string }[] = [
-  { valor: 'activos', texto: 'Disponibles' },
-  { valor: 'inactivos', texto: 'No disponibles' },
-]
+const OPCIONES_ESTADO = opcionesEstado()
+const OPCIONES_DISPONIBILIDAD = opcionesEstado('Disponibles', 'No disponibles')
 
 const formatoPrecio = new Intl.NumberFormat('es-AR', {
   style: 'currency',
@@ -94,7 +92,10 @@ function claseChip(activo: boolean) {
   return `cursor-pointer rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
 }
 
-type FiltrosListado = { estado: FiltroEstado; busqueda: string; idCategoria: number | null; idSucursal: number | null }
+const claseMosaico =
+  'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border border-border bg-surface p-4 text-center text-sm transition-colors hover:border-accent hover:bg-accent-soft'
+
+type FiltrosListado = { estado: Estado; busqueda: string; idCategoria: number | null; idSucursal: number | null }
 
 function parametrosDelListado(pagina: number, limite: number, filtros: FiltrosListado) {
   const parametros = new URLSearchParams({ pagina: String(pagina), limite: String(limite), estado: filtros.estado })
@@ -132,6 +133,12 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   const [extrasDeEjemplo, setExtrasDeEjemplo] = useState(false)
   const [formulario, setFormulario] = useState(formularioVacio)
   const [idEdicion, setIdEdicion] = useState<number | null>(null)
+  // Un combo tiene su propia ventana: la de producto no muestra nada de combos.
+  const [esCombo, setEsCombo] = useState(false)
+  // La parte del combo cuya lista se está viendo en la misma ventana, tal como estaba al
+  // abrirla: volver sin "Listo" la deja así.
+  const [parteAntes, setParteAntes] = useState<FilaParte | null>(null)
+  const [confirmandoVolver, setConfirmandoVolver] = useState(false)
   const [mensaje, setMensaje] = useState('')
   const [error, setError] = useState('')
   const [cargando, setCargando] = useState(true)
@@ -147,7 +154,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   const [errorFoto, setErrorFoto] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [busquedaAplicada, setBusquedaAplicada] = useState('')
-  const [filtroEstado, setFiltroEstado] = useState<FiltroEstado>('activos')
+  const [filtroEstado, setFiltroEstado] = useState<Estado>('activos')
   const [filtroCategoria, setFiltroCategoria] = useState<number | null>(null)
   const [pagina, setPagina] = useState(1)
   const [limite, setLimite] = useState(20)
@@ -164,6 +171,40 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   const categoriaElegida = categorias.find((categoria) => String(categoria.idCategoria) === formulario.idCategoria)
   // Con variaciones elegidas, el precio sale de ellas y la carta muestra la principal.
   const principal = filaPrincipal(formulario.variaciones)
+
+  const parteAbierta = formulario.combo.find((parte) => parte.id === parteAntes?.id)
+
+  function cambiarParte(cambio: (parte: FilaParte) => FilaParte) {
+    setFormulario((actual) => ({ ...actual, combo: actual.combo.map((parte) => (parte.id === parteAntes?.id ? cambio(parte) : parte)) }))
+  }
+
+  function abrirParte(parte: FilaParte) {
+    setParteAntes(parte)
+    setConfirmandoVolver(false)
+  }
+
+  // Al volver, la ventana queda a la altura de la parte que se estaba eligiendo.
+  function volverAlCombo() {
+    const id = parteAntes?.id
+    setParteAntes(null)
+    setConfirmandoVolver(false)
+    requestAnimationFrame(() => document.getElementById(`parte-${id}`)?.scrollIntoView({ block: 'center' }))
+  }
+
+  // Si cambió algo, volver pide confirmación.
+  function pedirVolver() {
+    if (confirmandoVolver) setConfirmandoVolver(false)
+    else if (JSON.stringify(parteAbierta) !== JSON.stringify(parteAntes)) setConfirmandoVolver(true)
+    else volverAlCombo()
+  }
+
+  function volverSinGuardar() {
+    if (parteAntes) cambiarParte(() => parteAntes)
+    volverAlCombo()
+  }
+
+  // En algo nuevo se pregunta primero la categoría; el resto aparece después.
+  const eligiendoCategoria = idEdicion === null && !formulario.idCategoria
 
   // Extras y sucursales van resumidos; se abre una sección por vez.
   const [seccionAbierta, setSeccionAbierta] = useState<'extras' | 'sucursales' | null>(null)
@@ -231,8 +272,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     }
   }, [busquedaAplicada, filtroCategoria, filtroEstado, idSucursalFiltro, limite, pagina, recarga])
 
-  function buscar(evento: FormEvent) {
-    evento.preventDefault()
+  function buscar() {
     const nuevaBusqueda = busqueda.trim()
     setPagina(1)
     setBusquedaAplicada(nuevaBusqueda)
@@ -241,7 +281,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     }
   }
 
-  function cambiarFiltroEstado(estado: FiltroEstado) {
+  function cambiarFiltroEstado(estado: Estado) {
     setPagina(1)
     setFiltroEstado(estado)
   }
@@ -258,19 +298,26 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   // Cada categoría tiene sus extras y sus variaciones: al cambiarla se habilitan todos los
   // de la nueva (lo más común) y se desmarcan las excepciones.
   // `nombres` se pasa cuando la categoría se acaba de crear y todavía no está en `categorias`.
-  function cambiarCategoria(idCategoria: string, nombres = categorias.find((categoria) => String(categoria.idCategoria) === idCategoria)?.nombresVariaciones ?? []) {
+  // En un combo no hay tamaños propios y, mientras no se haya elegido ningún producto,
+  // las partes propuestas siguen a la categoría.
+  function cambiarCategoria(idCategoria: string, creada?: CategoriaCreada, combo = esCombo) {
+    const categoria = creada ?? categorias.find((otra) => String(otra.idCategoria) === idCategoria)
+    const proponer = combo && categoria
+      ? plantillaCombo(categoria, creada ? [...categorias, creada] : categorias)
+      : null
     setFormulario((actual) => ({
       ...actual,
       idCategoria,
       idExtras: extras.filter((extra) => String(extra.idCategoria) === idCategoria).map((extra) => String(extra.idExtra)),
-      variaciones: filasParaCategoria(nombres, actual.variaciones),
+      variaciones: combo ? [] : filasParaCategoria(categoria?.nombresVariaciones ?? [], actual.variaciones),
+      combo: proponer && actual.combo.every((parte) => parte.productos.length === 0 && !parte.cliente?.permitidos) ? proponer : actual.combo,
     }))
   }
 
   // Creada desde el formulario (CrearCategoriaRapida): se suma a la lista y queda elegida.
   function agregarCategoriaCreada(categoria: CategoriaCreada) {
     setCategorias((actuales) => [...actuales, categoria])
-    cambiarCategoria(String(categoria.idCategoria), categoria.nombresVariaciones)
+    cambiarCategoria(String(categoria.idCategoria), categoria)
     setCreandoCategoria(false)
   }
 
@@ -304,6 +351,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   }
 
   function cerrarFormulario() {
+    setParteAntes(null)
     setFormulario(formularioVacio)
     setIdEdicion(null)
     setCreandoCategoria(false)
@@ -313,11 +361,12 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
   // Un producto nuevo arranca disponible en la sucursal en la que se está trabajando y, si
   // el listado está filtrado por una categoría, con esa categoría ya elegida.
-  function abrirNuevoProducto() {
+  function abrirNuevo(combo: boolean) {
     if (!puedeAdministrar) return
+    setEsCombo(combo)
     const enSucursalActiva = sucursales.some((otra) => otra.idSucursal === sucursal?.idSucursal)
     setFormulario({ ...formularioVacio, idSucursales: enSucursalActiva && sucursal ? [String(sucursal.idSucursal)] : [] })
-    if (filtroCategoria !== null) cambiarCategoria(String(filtroCategoria))
+    if (filtroCategoria !== null) cambiarCategoria(String(filtroCategoria), undefined, combo)
     setSeccionAbierta(null)
     setIdEdicion(null)
     setMensaje('')
@@ -331,6 +380,8 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     if (!puedeAdministrar) return
     setSeccionAbierta(null)
     setIdEdicion(producto.idProducto)
+    const combo = (producto.gruposCombo?.length ?? 0) > 0
+    setEsCombo(combo)
     setFormulario({
       nombre: producto.nombre,
       descripcion: producto.descripcion ?? '',
@@ -338,11 +389,12 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
       idCategoria: String(producto.idCategoria),
       idSucursales: producto.sucursales.map((sucursal) => String(sucursal.idSucursal)),
       idExtras: (producto.extras ?? []).map((extra) => String(extra.idExtra)),
-      variaciones: filasIniciales(
+      // Un combo sin tamaños propios no muestra los de la categoría.
+      variaciones: combo && producto.variaciones.length === 0 ? [] : filasIniciales(
         categorias.find((categoria) => categoria.idCategoria === producto.idCategoria)?.nombresVariaciones ?? [],
         producto,
       ),
-      combo: partesIniciales(producto.gruposCombo),
+      combo: partesIniciales(producto.gruposCombo, productosParaCombo),
     })
     setMensaje('')
     setError('')
@@ -356,6 +408,11 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     if (!puedeAdministrar) return
     if (!formulario.idCategoria) {
       setError('Elegí una categoría para el producto.')
+      return
+    }
+    const faltaEnCombo = esCombo ? errorDePartes(formulario.combo, productosParaCombo) : null
+    if (faltaEnCombo) {
+      setError(faltaEnCombo)
       return
     }
     if (formulario.idSucursales.length === 0) {
@@ -409,7 +466,8 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
         }
       }
 
-      setMensaje(idEdicion === null ? 'Producto creado.' : 'Producto actualizado.')
+      const que = esCombo ? 'Combo' : 'Producto'
+      setMensaje(idEdicion === null ? `${que} creado.` : `${que} actualizado.`)
       if (avisoFoto) setError(avisoFoto)
       cerrarFormulario()
       setRecarga((actual) => actual + 1)
@@ -504,14 +562,10 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="page-title">Productos</h1>
-          <p className="mt-1 text-sm text-muted">
-            {puedeAdministrar ? 'Cargá y editá lo que se vende en tu menú.' : 'Habilitá o pausá los productos de tu sucursal.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-start gap-2">
+      <EncabezadoGestion
+        titulo="Productos"
+        descripcion={puedeAdministrar ? 'Lo que se vende en tu menú.' : 'Habilitá o pausá los productos de tu sucursal.'}
+        acciones={<>
           {/* Importar es solo del admin: un supervisor podría cargar datos masivos por error. */}
           <ExportarImportar
             entidad="productos"
@@ -524,69 +578,32 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             onImportado={() => setRecarga((actual) => actual + 1)}
           />
           {puedeAdministrar && (
-            <button type="button" className={claseBotonAcento} onClick={abrirNuevoProducto} disabled={cargando}>
-              <Plus className="size-4" />
-              Nuevo producto
-            </button>
+            <>
+              <button type="button" className={claseBotonSecundario} onClick={() => abrirNuevo(true)} disabled={cargando}>
+                <Plus className="size-4" />
+                Nuevo combo
+              </button>
+              <button type="button" className={claseBotonAcento} onClick={() => abrirNuevo(false)} disabled={cargando}>
+                <Plus className="size-4" />
+                Nuevo producto
+              </button>
+            </>
           )}
-        </div>
-      </header>
-
-      <div className="flex flex-col gap-5">
-        {/* Buscador a la izquierda (es lo más usado) y selectores a la derecha, separados. */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <form onSubmit={buscar} role="search"
-            className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2 shadow-sm sm:w-80">
-            <Search className="size-4 shrink-0 text-muted" />
-            <input
-              type="search"
-              value={busqueda}
-              onChange={(evento) => setBusqueda(evento.target.value)}
-              placeholder="Buscar producto y Enter"
-              aria-label="Buscar producto por nombre o descripción"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-            />
-          </form>
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Toggle y no desplegable: se va y vuelve seguido entre la sucursal y el catálogo completo. */}
-            {puedeAdministrar && puedeElegir && sucursal && (
-              <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-muted/60 p-1 text-sm">
-                {[
-                  { todas: false, texto: sucursal.nombre, descripcion: `Solo ${sucursal.nombre}` },
-                  { todas: true, texto: 'Todas', descripcion: 'Todas las sucursales' },
-                ].map(({ todas, texto, descripcion }) => (
-                  <button
-                    key={texto}
-                    type="button"
-                    onClick={() => {
-                      setPagina(1)
-                      setVerTodasLasSucursales(todas)
-                    }}
-                    aria-pressed={verTodasLasSucursales === todas}
-                    aria-label={descripcion}
-                    title={descripcion}
-                    className={`inline-flex cursor-pointer items-center justify-center gap-1.5 truncate rounded-full px-3 py-1.5 transition-colors ${verTodasLasSucursales === todas ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
-                  >
-                    {!todas && <Store className="size-3.5 shrink-0 text-accent" />}
-                    {texto}
-                  </button>
-                ))}
-              </div>
-            )}
-            {/* Activos/Inactivos se cambia poco: desplegable en vez de una fila de botones. */}
-            <div className="w-52">
-              <Desplegable
-                etiqueta="Estado"
-                icono={Power}
-                opciones={puedeAdministrar ? OPCIONES_ESTADO : OPCIONES_DISPONIBILIDAD}
-                valor={filtroEstado}
-                onElegir={cambiarFiltroEstado}
-                textoVacio="Seleccionar estado"
-              />
-            </div>
-          </div>
-        </div>
-
+        </>}
+        buscador={<Buscador valor={busqueda} onCambiar={setBusqueda} onBuscar={buscar}
+          placeholder="Buscar producto y Enter" etiqueta="Buscar producto por nombre o descripción" />}
+        filtros={<>
+          {puedeAdministrar && puedeElegir && sucursal && (
+            <FiltroSucursal nombre={sucursal.nombre} todas={verTodasLasSucursales}
+              onCambiar={(todas) => {
+                setPagina(1)
+                setVerTodasLasSucursales(todas)
+              }} />
+          )}
+          <FiltroEstado valor={filtroEstado} onElegir={cambiarFiltroEstado}
+            opciones={puedeAdministrar ? OPCIONES_ESTADO : OPCIONES_DISPONIBILIDAD} />
+        </>}
+      >
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => cambiarFiltroCategoria(null)}
             aria-pressed={filtroCategoria === null} className={claseChip(filtroCategoria === null)}>
@@ -604,7 +621,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             </button>
           ))}
         </div>
-      </div>
+      </EncabezadoGestion>
 
       <section className="flex flex-col gap-4" aria-live="polite" aria-busy={cargando}>
         {/* Cuántos resultados hay con los filtros elegidos, justo arriba de las tarjetas. */}
@@ -676,8 +693,13 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                   {puedeAdministrar && sucursalesPausadas > 0 && (
                     <span className="text-xs text-muted">Pausado en {sucursalesPausadas} {sucursalesPausadas === 1 ? 'sucursal' : 'sucursales'}</span>
                   )}
-                  <span className="rounded-full bg-bg px-2.5 py-1 text-xs text-muted">
-                    {producto.categoria.nombre}
+                  <span className="ml-auto flex items-center gap-1.5">
+                    {(producto.gruposCombo?.length ?? 0) > 0 && (
+                      <span className="rounded-full bg-accent-soft px-2.5 py-1 text-xs text-accent">Combo</span>
+                    )}
+                    <span className="rounded-full bg-bg px-2.5 py-1 text-xs text-muted">
+                      {producto.categoria.nombre}
+                    </span>
                   </span>
                 </div>
 
@@ -686,7 +708,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                     // URL del bucket: no pasa por next/image.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={producto.imagenUrl} alt="" loading="lazy" decoding="async"
-                      className="size-14 shrink-0 object-contain" />
+                      className={`size-14 shrink-0 rounded-xl ${ajusteDeFoto(producto.imagenUrl)}`} />
                   ) : (
                     <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
                       <IconoCategoria categoria={producto.categoria.nombre} className="size-7" strokeWidth={1.5} />
@@ -803,19 +825,51 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
       {puedeAdministrar && mostrarFormulario && (
         <Modal
-          titulo={idEdicion === null ? 'Nuevo producto' : 'Editar producto'}
-          subtitulo={idEdicion === null ? 'Cargá los datos del producto.' : `Producto #${idEdicion}`}
-          onCerrar={cerrarFormulario}
-          onGuardar={guardar}
-          textoGuardar={idEdicion === null ? 'Crear producto' : 'Guardar cambios'}
+          titulo={parteAbierta ? parteAbierta.nombre : `${idEdicion === null ? 'Nuevo' : 'Editar'} ${esCombo ? 'combo' : 'producto'}`}
+          subtitulo={parteAbierta ? '¿Qué lleva el combo?' : idEdicion !== null ? `Producto #${idEdicion}` : esCombo ? 'Armalo en pocos toques.' : 'Cargá los datos del producto.'}
+          // Mientras se elige una parte, "Listo" la deja y la flecha vuelve sin guardar.
+          onCerrar={parteAbierta ? volverAlCombo : cerrarFormulario}
+          onVolver={parteAbierta ? pedirVolver : undefined}
+          pie={parteAbierta && confirmandoVolver ? (
+            <div role="alertdialog" aria-label="Volver sin guardar" className="flex flex-col gap-3">
+              <p className="text-sm">¿Volver sin guardar? Se pierde lo que elegiste en {parteAbierta.nombre}.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setConfirmandoVolver(false)} className={`${claseBotonSecundario} py-3`}>
+                  Seguir eligiendo
+                </button>
+                <button type="button" onClick={volverSinGuardar} className="cursor-pointer rounded-full bg-danger py-3 text-sm text-on-danger hover:opacity-90">
+                  Volver sin guardar
+                </button>
+              </div>
+            </div>
+          ) : undefined}
+          onGuardar={parteAbierta ? undefined : guardar}
+          textoGuardar={idEdicion !== null ? 'Guardar cambios' : esCombo ? 'Crear combo' : 'Crear producto'}
           ocupado={cargando}
-          guardarDeshabilitado={bloqueadoPorCategoria || sucursales.length === 0}
+          guardarDeshabilitado={bloqueadoPorCategoria || eligiendoCategoria || sucursales.length === 0}
           error={error}
         >
+          {parteAbierta && (
+            <ElegirParte
+              key={parteAbierta.id}
+              parte={parteAbierta}
+              categoria={categorias.find((categoria) => categoria.idCategoria === parteAbierta.origen)}
+              productos={productosParaCombo.filter((producto) => producto.idProducto !== idEdicion)}
+              idSucursales={formulario.idSucursales.map(Number)}
+              onCambiar={cambiarParte}
+              onProductoCreado={(producto) => {
+                setProductosParaCombo((actuales) => [...actuales, producto])
+                setRecarga((actual) => actual + 1)
+              }}
+            />
+          )}
+
+          {/* Se oculta, sin desmontarse, para no perder nada de lo cargado. */}
+          <div className={parteAbierta ? 'hidden' : 'contents'}>
           {/* En el orden en que se piensa: la categoría define el precio (variaciones) y los
               extras. Una vez elegida ocupa una sola línea. */}
           <div className="flex flex-col gap-2">
-            <span className="text-sm">Categoría</span>
+            <span className="text-sm">{eligiendoCategoria ? (esCombo ? '¿De qué es el combo?' : '¿Qué vas a cargar?') : 'Categoría'}</span>
             {categorias.length === 0 ? (
               <CrearCategoriaRapida nombresExistentes={[]} onCreada={agregarCategoriaCreada} />
             ) : creandoCategoria ? (
@@ -824,6 +878,20 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 onCreada={agregarCategoriaCreada}
                 onCancelar={() => setCreandoCategoria(false)}
               />
+            ) : eligiendoCategoria ? (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {categorias.map((categoria) => (
+                  <button key={categoria.idCategoria} type="button" onClick={() => cambiarCategoria(String(categoria.idCategoria))}
+                    className={claseMosaico}>
+                    <IconoCategoria categoria={categoria.nombre} className="size-7 text-accent" strokeWidth={1.5} />
+                    {categoria.nombre}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setCreandoCategoria(true)} className={`${claseMosaico} border-dashed text-accent`}>
+                  <Plus className="size-7" strokeWidth={1.5} />
+                  Nueva categoría
+                </button>
+              </div>
             ) : (
               <>
                 <Desplegable
@@ -850,11 +918,12 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
           {/* Mientras se crea una categoría el resto se ve pero no se puede tocar: todavía no
               hay categoría elegida, y sus variaciones y extras aparecen recién al crearla. */}
-          <div inert={bloqueadoPorCategoria} aria-hidden={bloqueadoPorCategoria}
-            className={`flex flex-col gap-5 transition-opacity motion-reduce:transition-none ${bloqueadoPorCategoria ? 'opacity-40 select-none' : ''}`}>
+          <div inert={bloqueadoPorCategoria} aria-hidden={bloqueadoPorCategoria} hidden={eligiendoCategoria}
+            className={`${eligiendoCategoria ? 'hidden' : 'flex'} flex-col gap-5 transition-opacity motion-reduce:transition-none ${bloqueadoPorCategoria ? 'opacity-40 select-none' : ''}`}>
             <div className="flex flex-col gap-2">
               <label htmlFor="nombre" className="text-sm">Nombre</label>
               <input id="nombre" value={formulario.nombre} className={claseCampo}
+                placeholder={esCombo && categoriaElegida ? `Ej: Combo ${categoriaElegida.nombre.toLowerCase()}` : undefined}
                 onChange={(evento) => cambiarCampo('nombre', evento.target.value)} disabled={cargando} required />
             </div>
 
@@ -891,20 +960,25 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                       onChange={(evento) => cambiarCampo('precio', evento.target.value)} disabled={cargando} required />
                   </div>
                 )}
-                <CampoVariaciones
-                  filas={formulario.variaciones}
-                  onCambiar={(variaciones) => setFormulario((actual) => ({ ...actual, variaciones }))}
-                  nombreCategoria={categoriaElegida.nombre}
-                  deshabilitado={cargando}
-                />
+                {/* Un combo tiene un solo precio, salvo los viejos que ya traen tamaños. */}
+                {(!esCombo || formulario.variaciones.length > 0) && (
+                  <CampoVariaciones
+                    filas={formulario.variaciones}
+                    onCambiar={(variaciones) => setFormulario((actual) => ({ ...actual, variaciones }))}
+                    nombreCategoria={categoriaElegida.nombre}
+                    deshabilitado={cargando}
+                  />
+                )}
               </div>
             )}
 
-            {categoriaElegida && !creandoCategoria && (
+            {esCombo && categoriaElegida && !creandoCategoria && (
               <CampoCombo
                 partes={formulario.combo}
+                categorias={categorias}
                 productos={productosParaCombo.filter((producto) => producto.idProducto !== idEdicion)}
                 onCambiar={(combo) => setFormulario((actual) => ({ ...actual, combo }))}
+                onAbrir={abrirParte}
                 deshabilitado={cargando}
               />
             )}
@@ -986,6 +1060,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 />
               </SeccionResumen>
             )}
+          </div>
           </div>
         </Modal>
       )}

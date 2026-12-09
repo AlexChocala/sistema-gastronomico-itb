@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { MAX_ACLARACION_ITEM, claveCombinacion, validarAccionPedido } from '../src/lib/pedidos/pedidos-validacion'
-import { agregarLinea, armarLinea, normalizarGuardado, reconciliarConMenu, reemplazarLinea } from '../src/lib/pedidos/carrito'
+import { agregarLinea, armarLinea, normalizarGuardado, reconciliarConMenu, reemplazarLinea, carritoVencido } from '../src/lib/pedidos/carrito'
 import { itemsParaPedido } from '../src/lib/pedidos/items-pedido'
-import { aclaracionesPorDefecto } from '../src/lib/productos/sugerencias-categorias'
+import { aclaracionesPorDefecto, ejemploAclaracion } from '../src/lib/productos/sugerencias-categorias'
 
 const producto = { idProducto: 1, nombre: 'Hamburguesa', precio: 5000, variaciones: [], extras: [], permiteAclaraciones: true }
 const linea = (aclaracion?: string) => armarLinea(producto, { idVariacion: null, extras: [], cantidad: 1, aclaracion })!
@@ -57,8 +57,22 @@ test('el personal manda juntas las líneas que quedaron iguales', () => {
   assert.deepEqual(items.map((item) => item.cantidad), [3, 1])
 })
 
+test('el ejemplo de aclaración va según la categoría', () => {
+  assert.equal(ejemploAclaracion('Hamburguesas'), 'sin cebolla')
+  assert.equal(ejemploAclaracion(' Bebidas '), 'que no esté fría')
+  assert.equal(ejemploAclaracion('Pizzas especiales'), 'sin aceitunas')
+  assert.equal(ejemploAclaracion('Wraps'), 'sin sal')
+})
+
 test('Bebidas arranca sin aclaraciones y el resto con ellas', () => {
   assert.equal(aclaracionesPorDefecto(' bebidas '), false)
   assert.equal(aclaracionesPorDefecto('Hamburguesas'), true)
   assert.equal(aclaracionesPorDefecto('Wraps'), true)
+})
+
+test('el carrito vence a los 30 minutos sin uso, y los de antes de la regla también', () => {
+  const ahora = 10_000_000
+  assert.equal(carritoVencido(ahora - 29 * 60_000, ahora), false)
+  assert.equal(carritoVencido(ahora - 31 * 60_000, ahora), true)
+  assert.equal(carritoVencido(null, ahora), true)
 })

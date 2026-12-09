@@ -45,7 +45,7 @@ const secciones: Seccion[] = [
         subenlaces: [
           { href: '/productos', texto: 'Lista de productos', icono: List },
           { href: '/productos/categorias', texto: 'Categorías', icono: Tags, roles: ['admin'] },
-          { href: '/productos/extras', texto: 'Extras', icono: Layers, roles: ['admin'] },
+          { href: '/productos/extras', texto: 'Extras', icono: Layers, roles: ['admin', 'supervisor'] },
         ],
       },
       { href: '/reportes', texto: 'Reportes', icono: ChartColumn },

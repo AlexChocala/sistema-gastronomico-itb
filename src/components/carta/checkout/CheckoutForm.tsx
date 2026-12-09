@@ -180,7 +180,6 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
         : {}),
       metodoPago,
       // La aclaración para la cocina se escribe en el carrito; vacía no se manda.
-      ...(carrito.aclaracion.trim() ? { aclaracion: carrito.aclaracion.trim() } : {}),
       // Una línea por combinación; sin variación no se manda idVariacion.
       items: carrito.items.map(({ idProducto, cantidad, idVariacion, extras, aclaracion, combo }) => ({
         idProducto,
@@ -250,7 +249,6 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
         recargoDelivery={recargoDelivery}
         delivery={tipoEntrega === 'delivery'}
         cantidadTotal={carrito.cantidadTotal}
-        aclaracion={carrito.aclaracion.trim()}
         slug={slug}
       />
 
@@ -516,13 +514,12 @@ function OpcionFija({ icono, titulo, detalle }: { icono: ReactNode; titulo: stri
   )
 }
 
-function ResumenPedido({ items, total, cantidadTotal, aclaracion, slug, recargoDelivery, delivery }: {
+function ResumenPedido({ items, total, cantidadTotal, slug, recargoDelivery, delivery }: {
   items: ItemCarrito[]
   total: number
   cantidadTotal: number
   recargoDelivery: number | null
   delivery: boolean
-  aclaracion: string
   slug: string
 }) {
   // En celular arranca plegado, para que el formulario quede a la vista. En pantallas
@@ -569,12 +566,6 @@ function ResumenPedido({ items, total, cantidadTotal, aclaracion, slug, recargoD
             </li>
           ))}
         </ul>
-        {aclaracion && (
-          <p className="rounded-2xl bg-bg px-3 py-2 text-sm font-normal break-words">
-            <span className="block text-xs text-muted">Aclaración para todo el pedido</span>
-            {aclaracion}
-          </p>
-        )}
         {delivery && (
           <div className="flex flex-col gap-1 text-sm" aria-live="polite">
             <p className="flex justify-between"><span>Subtotal</span><span>{formatearPrecio(total)}</span></p>

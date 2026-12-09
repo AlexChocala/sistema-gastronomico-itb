@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db/prisma'
 import { productoVendibleEn } from '@/lib/productos/disponibilidad-productos'
 import { comboDisponible, gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
 import type { GrupoCombo } from '@/lib/combos/combos-reglas'
+import { agotadosDelProducto, extraDisponibleEn, sinAgotados } from '@/lib/productos/extras-sucursal'
 import { ordenarVariaciones } from '@/lib/productos/variacion-principal'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
 import { coberturaConfigurada } from './radio-delivery'
@@ -134,10 +135,11 @@ export async function obtenerMenuSucursal(idSucursal: number): Promise<Categoria
             select: { idVariacion: true, nombre: true, precioAdicional: true },
           },
           extras: {
-            where: { extra: { activo: true } },
+            where: { extra: extraDisponibleEn(idSucursal) },
             orderBy: { extra: { nombre: 'asc' } },
             select: { extra: { select: { idExtra: true, nombre: true, precioAdicional: true } } },
           },
+          extrasAgotados: agotadosDelProducto(idSucursal),
           gruposCombo: gruposComboDe(idSucursal),
         },
       },
@@ -145,12 +147,12 @@ export async function obtenerMenuSucursal(idSucursal: number): Promise<Categoria
   })
   return categorias.map(({ nombresVariaciones, permiteAclaraciones, ...categoria }) => ({
     ...categoria,
-    productos: categoria.productos.map(({ extras, variaciones, imagenPath, gruposCombo, ...producto }) => ({
+    productos: categoria.productos.map(({ extras, extrasAgotados, variaciones, imagenPath, gruposCombo, ...producto }) => ({
       ...producto,
       permiteAclaraciones,
       imagenUrl: urlImagenPublica(imagenPath),
       variaciones: ordenarVariaciones(variaciones, nombresVariaciones),
-      extras: extras.map(({ extra }) => extra),
+      extras: sinAgotados(extras, extrasAgotados).map(({ extra }) => extra),
       combo: gruposVigentes(gruposCombo),
     }))
       // Un combo con una parte sin opciones en esta sucursal no se ofrece.

@@ -5,8 +5,7 @@
 
 import { MenuExportar } from '@/components/ui/MenuExportar'
 import { exportarExcel } from '@/lib/reportes/exportar-excel'
-import { exportarPdf, type NegocioReporte } from '@/lib/reportes/exportar-pdf'
-import { estaVacia, type Pestana, type Valor } from '@/lib/reportes/pestanas'
+import { exportarPdf, type NegocioReporte, type TablaPdf } from '@/lib/reportes/exportar-pdf'
 import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
 import { gruposDatosDelListado, type GrupoExportar } from '@/lib/utils/exportar'
 
@@ -23,24 +22,25 @@ export type ContextoDescarga = {
 
 interface ExportarReporteProps {
   datos: DatosReportes
-  pestana: Pestana
-  filas: Valor[][]
+  // La pestaña visible: su nombre y las tablas que tienen datos.
+  titulo: string
+  tablas: TablaPdf[]
   agrupacion: Agrupacion
   contexto: ContextoDescarga
   deshabilitado: boolean
-  obtenerImagenGrafico: () => string | null
+  obtenerImagenesGraficos: () => (string | null)[]
 }
 
-// "Ventas por período" → "ventas-por-periodo"
+// "Cómo te compran" → "como-te-compran"
 function aNombreDeArchivo(texto: string) {
   return texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, '-')
 }
 
-export function ExportarReporte({ datos, pestana, filas, agrupacion, contexto, deshabilitado, obtenerImagenGrafico }: ExportarReporteProps) {
+export function ExportarReporte({ datos, titulo, tablas, agrupacion, contexto, deshabilitado, obtenerImagenesGraficos }: ExportarReporteProps) {
   const { negocio, periodo, sucursal, sufijoArchivo, filtroPedidos } = contexto
   const sufijoDescarga = filtroPedidos ? `${sufijoArchivo}_filtrado` : sufijoArchivo
   const periodoPdf = filtroPedidos ? `${periodo} · ${filtroPedidos}` : periodo
-  const sinDatos = deshabilitado || estaVacia(pestana.id, datos)
+  const sinDatos = deshabilitado || tablas.length === 0
 
   const grupos: GrupoExportar[] = [
     {
@@ -50,9 +50,9 @@ export function ExportarReporte({ datos, pestana, filas, agrupacion, contexto, d
           texto: 'PDF de esta pestaña',
           generar: () =>
             exportarPdf({
-              negocio, pestana, filas, resumen: datos.resumen, periodo: periodoPdf, sucursal,
-              imagenGrafico: obtenerImagenGrafico(),
-              nombreArchivo: `reporte-${aNombreDeArchivo(pestana.titulo)}_${sufijoDescarga}.pdf`,
+              negocio, titulo, tablas, resumen: datos.resumen, periodo: periodoPdf, sucursal,
+              imagenes: obtenerImagenesGraficos(),
+              nombreArchivo: `reporte-${aNombreDeArchivo(titulo)}_${sufijoDescarga}.pdf`,
             }),
         },
         {
@@ -63,11 +63,12 @@ export function ExportarReporte({ datos, pestana, filas, agrupacion, contexto, d
     },
   ]
 
-  if (pestana.id === 'pedidos') {
+  const detalle = tablas.find((tabla) => tabla.pestana.id === 'pedidos')
+  if (detalle) {
     grupos.push(...gruposDatosDelListado(
       `pedidos_${sufijoDescarga}`,
-      pestana.columnas.map((columna) => columna.titulo),
-      () => ({ filas, json: datos.pedidos }),
+      detalle.pestana.columnas.map((columna) => columna.titulo),
+      () => ({ filas: detalle.filas, json: datos.pedidos }),
     ))
   }
 

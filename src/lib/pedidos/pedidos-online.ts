@@ -16,6 +16,7 @@ import {
 import { gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
 import { ErrorCombo, resolverCombo, textoComponente } from '@/lib/combos/combos-reglas'
 import { datosTransferencia } from '@/lib/negocio/negocio'
+import { agotadosDelProducto, extraDisponibleEn, sinAgotados } from '@/lib/productos/extras-sucursal'
 import { estaAbierta } from '@/lib/sucursales/horario-online'
 import {
   camposCobertura, exigirRecargoAceptado, prepararCoberturaDelivery, sugerirDireccionesDelivery, verificarCoberturaActual,
@@ -127,10 +128,11 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
       sucursales: { where: { idSucursal }, select: { disponible: true, pausadoLocal: true } },
       variaciones: { where: { disponible: true }, select: { idVariacion: true, nombre: true, precioAdicional: true } },
       extras: {
-        where: { extra: { activo: true } },
+        where: { extra: extraDisponibleEn(idSucursal) },
         orderBy: { extra: { nombre: 'asc' } },
         select: { extra: { select: { idExtra: true, nombre: true, precioAdicional: true } } },
       },
+      extrasAgotados: agotadosDelProducto(idSucursal),
       gruposCombo: gruposComboDe(idSucursal),
     },
   })
@@ -163,7 +165,8 @@ export async function calcularLineas(tx: Prisma.TransactionClient, idSucursal: n
       return []
     }
     // En el orden del producto (por nombre), no en el que llegaron.
-    const elegidos = producto.extras.map(({ extra }) => extra).filter((extra) => extras.includes(extra.idExtra))
+    const elegidos = sinAgotados(producto.extras, producto.extrasAgotados)
+      .map(({ extra }) => extra).filter((extra) => extras.includes(extra.idExtra))
     if (elegidos.length !== extras.length) {
       noDisponibles.add(idProducto)
       return []

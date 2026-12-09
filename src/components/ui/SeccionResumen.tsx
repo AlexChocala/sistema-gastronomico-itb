@@ -32,7 +32,9 @@ export function SeccionResumen({ titulo, resumen, invalido = false, abierta, onA
           <h3 className="text-sm">{titulo}</h3>
           <p className={`text-sm ${invalido ? 'text-danger' : 'text-muted'}`}>{resumen}</p>
         </div>
+        {/* Con el mouse no toma el foco (así no queda recuadrado); con teclado, sí. */}
         <button type="button" onClick={onAlternar} aria-expanded={abierta} aria-controls={idContenido}
+          onMouseDown={(evento) => evento.preventDefault()}
           aria-label={`${abierta ? 'Cerrar' : 'Editar'} ${titulo}`}
           className={`${claseBotonTexto} shrink-0 py-2`}>
           {abierta ? 'Listo' : 'Editar'}

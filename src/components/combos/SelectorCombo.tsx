@@ -23,12 +23,13 @@ function porProducto(grupo: GrupoCombo) {
   return [...Map.groupBy(grupo.opciones, (opcion) => opcion.idProducto).values()]
 }
 
-const claseFila = 'flex min-h-12 items-center gap-3 py-2'
-const claseLista = 'divide-y divide-border/60 border-y border-border/60'
+// select-none: tocar rápido − o + no tiene que marcar el texto de la fila.
+const claseFila = 'flex min-h-12 select-none items-center gap-3 py-2'
+const claseLista = 'divide-y divide-border/60'
 const claseContador =
   'flex size-9 cursor-pointer items-center justify-center rounded-full bg-accent-soft text-accent transition-colors hover:bg-brand hover:text-on-brand focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-40 disabled:hover:bg-accent-soft disabled:hover:text-accent'
 
-export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pendiente }: {
+export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pendiente, ocultarIncluidos = false }: {
   grupos: GrupoCombo[]
   elecciones: EleccionCombo[]
   onCambiar: (elecciones: EleccionCombo[]) => void
@@ -36,6 +37,8 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
   nombreCampos: string
   // La parte que se pidió completar al intentar agregar (null = ninguna).
   pendiente: number | null
+  // No repetir lo que viene fijo cuando ya se leyó arriba, en la descripción del combo.
+  ocultarIncluidos?: boolean
 }) {
   const cantidadDe = (idOpcion: number) => elecciones.find((e) => e.idOpcion === idOpcion)?.cantidad ?? 0
 
@@ -59,6 +62,8 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
         const falta = !completa && pendiente === grupo.idGrupo
         if (esParteFija(grupo)) {
           const [opcion] = grupo.opciones
+          // Si suma precio se muestra igual: no puede haber un cobro que no se vea.
+          if (ocultarIncluidos && opcion.recargo === 0) return null
           return (
             <div key={grupo.idGrupo} className="flex shrink-0 items-start gap-2 text-sm">
               <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
@@ -72,13 +77,22 @@ export function SelectorCombo({ grupos, elecciones, onCambiar, nombreCampos, pen
         }
         return (
           <fieldset key={grupo.idGrupo} id={`${nombreCampos}-parte-${grupo.idGrupo}`} className="shrink-0 scroll-mt-4">
-            <legend className="mb-2 flex w-full flex-wrap items-baseline justify-between gap-x-3 text-sm">
-              <span className="font-semibold">
-                {grupo.nombre}
-                <span className="ml-1.5 font-normal text-muted">{grupo.permiteCombinar ? 'Elegí uno o varios' : `Elegí ${grupo.cantidad}`}</span>
+            <legend className="mb-1 flex w-full items-center justify-between gap-3 rounded-2xl bg-bg px-3 py-2 text-sm">
+              <span className="flex flex-col">
+                <span className="font-semibold">{grupo.nombre}</span>
+                <span className="font-normal text-muted">{grupo.permiteCombinar ? 'Elegí uno o varios' : `Elegí ${grupo.cantidad}`}</span>
               </span>
-              <span aria-live="polite" className={`font-normal tabular-nums ${falta ? 'text-danger' : completa ? 'text-success' : 'text-muted'}`}>
-                {grupo.permiteCombinar ? (falta ? 'Elegí al menos uno' : completa ? 'Listo' : 'Obligatorio') : falta ? `Te ${grupo.cantidad - elegidas === 1 ? 'falta' : 'faltan'} ${grupo.cantidad - elegidas}` : grupo.cantidad > 1 ? `Llevás ${elegidas} de ${grupo.cantidad}` : elegidas === 1 ? 'Listo' : 'Obligatorio'}
+              {/* Solo se avisa lo que falta: con la opción marcada ya se ve que está elegida. */}
+              <span aria-live="polite" className="shrink-0 font-normal tabular-nums">
+                {!grupo.permiteCombinar && grupo.cantidad > 1 ? (
+                  <span className={falta ? 'text-danger' : 'text-muted'}>
+                    {falta ? `Te ${grupo.cantidad - elegidas === 1 ? 'falta' : 'faltan'} ${grupo.cantidad - elegidas}` : `${elegidas} de ${grupo.cantidad}`}
+                  </span>
+                ) : !completa && (
+                  <span className={`rounded-full px-2.5 py-1 text-xs ${falta ? 'bg-danger/10 text-danger' : 'bg-accent-soft text-accent'}`}>
+                    Obligatorio
+                  </span>
+                )}
               </span>
             </legend>
             <div className={claseLista}>

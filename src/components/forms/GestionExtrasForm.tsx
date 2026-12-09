@@ -5,11 +5,18 @@ import { Package, Pencil, Plus, Power } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
 import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
+import { Buscador, coincideBusqueda } from '@/components/ui/Buscador'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
+import { FiltroEstado, type Estado } from '@/components/ui/FiltroEstado'
+import { FiltroSucursal } from '@/components/sucursal/FiltroSucursal'
 import { ListaCasillas } from '@/components/ui/ListaCasillas'
 import { Modal } from '@/components/ui/Modal'
 import { SeccionResumen } from '@/components/ui/SeccionResumen'
 import { crearExtra, desactivarExtra, editarExtra, listarExtras } from '@/lib/productos/extras-api'
 import type { Extra, RespuestaListadoExtras } from '@/lib/productos/extras-tipos'
+import { useExtrasAgotados } from '@/lib/productos/useExtrasAgotados'
+import { ExtraEnSucursal } from '@/components/productos/ExtraEnSucursal'
+import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 
 function claseChip(activo: boolean) {
   return `inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
@@ -39,7 +46,11 @@ function categoriaValida(datos: RespuestaListadoExtras, ...candidatas: (number |
   return candidatas.find((id) => id !== null && ids.includes(id)) ?? ids[0] ?? null
 }
 
-export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: number | null }) {
+export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = false }: {
+  idCategoriaInicial: number | null
+  // Supervisor: ve los extras activos y los marca agotados, sin tocar el catálogo.
+  soloDisponibilidad?: boolean
+}) {
   const [datos, setDatos] = useState(sinDatos)
   const [esEjemplo, setEsEjemplo] = useState(false)
   const [idCategoria, setIdCategoria] = useState<number | null>(idCategoriaInicial)
@@ -50,9 +61,25 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
   const [error, setError] = useState('')
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const cerrarMensaje = useCallback(() => setMensaje(''), [])
+  // Qué hay en la sucursal activa (la del supervisor, o la que eligió el administrador).
+  const { sucursal, puedeElegir } = useSucursalActiva()
+  const disponibilidad = useExtrasAgotados(sucursal?.idSucursal ?? null, setError)
+
+  const [busqueda, setBusqueda] = useState('')
+  const [filtroEstado, setFiltroEstado] = useState<Estado>('activos')
+  const [verTodasLasSucursales, setVerTodasLasSucursales] = useState(false)
+  const verTodas = !soloDisponibilidad && puedeElegir && verTodasLasSucursales
 
   const categoria = datos.categorias.find((actual) => actual.idCategoria === idCategoria)
-  const extrasDeCategoria = datos.extras.filter((extra) => extra.idCategoria === idCategoria)
+  // En una sucursal: los extras de lo que ahí se vende. Uno sin productos asignados no es de
+  // ninguna y se muestra siempre, para que no se pierda de vista.
+  const extrasVisibles = datos.extras.filter((extra) =>
+    extra.activo === (soloDisponibilidad || filtroEstado === 'activos')
+    && coincideBusqueda(extra.nombre, busqueda)
+    && (verTodas || !disponibilidad.cargado || extra.productos.length === 0
+      || extra.productos.some((producto) => disponibilidad.idProductos.includes(producto.idProducto))))
+  const extrasDeCategoria = extrasVisibles.filter((extra) => extra.idCategoria === idCategoria)
+  const hayExtrasCargados = datos.extras.some((extra) => extra.idCategoria === idCategoria)
   const productosDeCategoria = datos.productos.filter((producto) => producto.idCategoria === idCategoria)
   const [verProductos, setVerProductos] = useState(false)
   const productosMarcados = productosDeCategoria.filter((producto) => formulario.idProductos.includes(producto.idProducto)).length
@@ -176,18 +203,41 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className="page-title">Extras</h1>
-          <p className="mt-1 text-sm text-muted">
-            Agregados que el cliente puede sumar. Cada categoría tiene los suyos.
-          </p>
+      <EncabezadoGestion
+        titulo="Extras"
+        descripcion={soloDisponibilidad ? 'Marcá lo que se agotó en tu sucursal.' : 'Lo que el cliente puede sumar.'}
+        acciones={!soloDisponibilidad && (
+          <button type="button" className={claseBotonAcento} onClick={abrirNuevo} disabled={cargando || !categoria}>
+            <Plus className="size-4" />
+            Nuevo extra
+          </button>
+        )}
+        buscador={<Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar extra" etiqueta="Buscar extra por nombre" />}
+        filtros={!soloDisponibilidad && <>
+          {puedeElegir && sucursal && (
+            <FiltroSucursal nombre={sucursal.nombre} todas={verTodasLasSucursales} onCambiar={setVerTodasLasSucursales} />
+          )}
+          <FiltroEstado valor={filtroEstado} onElegir={setFiltroEstado} />
+        </>}
+      >
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorías">
+          {datos.categorias.map((actual) => (
+            <button
+              key={actual.idCategoria}
+              type="button"
+              role="tab"
+              aria-selected={actual.idCategoria === idCategoria}
+              onClick={() => elegirCategoria(actual.idCategoria)}
+              className={claseChip(actual.idCategoria === idCategoria)}
+            >
+              {actual.nombre}
+              <span className="rounded-full bg-bg px-2 text-xs text-muted tabular-nums">
+                {extrasVisibles.filter((extra) => extra.idCategoria === actual.idCategoria).length}
+              </span>
+            </button>
+          ))}
         </div>
-        <button type="button" className={`${claseBotonAcento} self-start`} onClick={abrirNuevo} disabled={cargando || !categoria}>
-          <Plus className="size-4" />
-          Nuevo extra
-        </button>
-      </header>
+      </EncabezadoGestion>
 
       {esEjemplo && (
         <Aviso tipo="info" titulo="Datos de ejemplo">
@@ -198,64 +248,54 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
         <Aviso tipo="error" onCerrar={() => setError('')}>{error}</Aviso>
       )}
 
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorías">
-        {datos.categorias.map((actual) => (
-          <button
-            key={actual.idCategoria}
-            type="button"
-            role="tab"
-            aria-selected={actual.idCategoria === idCategoria}
-            onClick={() => elegirCategoria(actual.idCategoria)}
-            className={claseChip(actual.idCategoria === idCategoria)}
-          >
-            {actual.nombre}
-            <span className="rounded-full bg-bg px-2 text-xs text-muted tabular-nums">
-              {datos.extras.filter((extra) => extra.idCategoria === actual.idCategoria).length}
-            </span>
-          </button>
-        ))}
-      </div>
-
       <section className="flex flex-col gap-4" aria-busy={cargando}>
         {cargando && datos.categorias.length === 0 && (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando extras...</p>
         )}
         {!cargando && datos.categorias.length === 0 && !error && (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">
-            No hay categorías activas. Creá una en Categorías para cargarle extras.
+            {soloDisponibilidad ? 'No hay productos con categorías activas asignados a tu sucursal.' : 'No hay categorías activas. Creá una en Categorías para cargarle extras.'}
           </p>
         )}
-        {categoria && extrasDeCategoria.length === 0 && (
+        {categoria && hayExtrasCargados && extrasDeCategoria.length === 0 && (
+          <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay extras con esos filtros.</p>
+        )}
+        {categoria && !hayExtrasCargados && (
           <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface p-10 text-center">
             <p>{categoria.nombre} no tiene extras.</p>
-            <p className="max-w-md text-sm text-muted">
-              Si sus productos no llevan agregados (como las bebidas), no hace falta cargar nada.
-            </p>
-            <button type="button" className={claseBotonSecundario} onClick={abrirNuevo} disabled={cargando}>
-              <Plus className="size-4" />
-              Agregar un extra a {categoria.nombre}
-            </button>
+            {!soloDisponibilidad && (<>
+              <p className="max-w-md text-sm text-muted">
+                Si sus productos no llevan agregados (como las bebidas), no hace falta cargar nada.
+              </p>
+              <button type="button" className={claseBotonSecundario} onClick={abrirNuevo} disabled={cargando}>
+                <Plus className="size-4" />
+                Agregar un extra a {categoria.nombre}
+              </button>
+            </>)}
           </div>
         )}
 
         <div className="grid-cards [--card-min:15rem]">
           {extrasDeCategoria.map((extra) => (
-            <article
-              key={extra.idExtra}
-              className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${extra.activo ? '' : 'opacity-60'}`}
-            >
-              {/* Solo se marca el inactivo: si todos dicen "Activo", la etiqueta no informa. */}
-              {!extra.activo && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                  <span className="size-1.5 rounded-full bg-muted" />
-                  Inactivo
-                </span>
-              )}
-
+            <article key={extra.idExtra} className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${extra.activo ? '' : 'opacity-60'}`}>
               <div className="min-w-0">
                 <h3 className="leading-tight">{extra.nombre}</h3>
                 <p className="mt-0.5 text-lg font-bold tabular-nums">{textoPrecio(extra.precioAdicional)}</p>
               </div>
+
+              {extra.activo && !verTodas && sucursal && disponibilidad.cargado && (
+                <ExtraEnSucursal
+                  idExtra={extra.idExtra}
+                  nombre={extra.nombre}
+                  sucursal={sucursal.nombre}
+                  productos={productosDeCategoria.filter((producto) => (
+                    disponibilidad.idProductos.includes(producto.idProducto)
+                    && extra.productos.some((p) => p.idProducto === producto.idProducto)
+                  ))}
+                  agotados={disponibilidad.agotados}
+                  onMarcar={disponibilidad.marcar}
+                />
+              )}
 
               <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
                 <p className="inline-flex items-center gap-2 text-sm text-muted">
@@ -270,28 +310,30 @@ export function GestionExtrasForm({ idCategoriaInicial }: { idCategoriaInicial: 
                     )}
                   </span>
                 </p>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    onClick={() => editar(extra)}
-                    disabled={cargando}
-                    aria-label={`Editar ${extra.nombre}`}
-                    title="Editar"
-                    className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
-                  >
-                    <Pencil className="size-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void cambiarEstado(extra)}
-                    disabled={cargando}
-                    aria-label={`${extra.activo ? 'Desactivar' : 'Activar'} ${extra.nombre}`}
-                    title={extra.activo ? 'Desactivar' : 'Activar'}
-                    className={`${claseBotonIcono} ${extra.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
-                  >
-                    <Power className="size-4" />
-                  </button>
-                </div>
+                {!soloDisponibilidad && (
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => editar(extra)}
+                      disabled={cargando}
+                      aria-label={`Editar ${extra.nombre}`}
+                      title="Editar"
+                      className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
+                    >
+                      <Pencil className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void cambiarEstado(extra)}
+                      disabled={cargando}
+                      aria-label={`${extra.activo ? 'Desactivar' : 'Activar'} ${extra.nombre}`}
+                      title={extra.activo ? 'Desactivar' : 'Activar'}
+                      className={`${claseBotonIcono} ${extra.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                    >
+                      <Power className="size-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </article>
           ))}

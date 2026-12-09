@@ -95,8 +95,8 @@ function VentanaRetiros({ caja, onSalir, onActualizar }: { caja: CajaConTurno; o
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           {aviso && <p role="status" className="text-sm text-success">{aviso}</p>}
         </form>
-        <section aria-label="Historial de retiros del turno" className="flex flex-col gap-2 border-t border-border pt-4">
-          <div className="flex items-center justify-between"><h3 className="font-semibold">Historial del turno</h3><button type="button" onClick={() => setVersion(v => v + 1)} disabled={enviando} className="cursor-pointer text-sm text-accent">Actualizar</button></div>
+        <section aria-label="Retiros de la caja actual" className="flex flex-col gap-2 border-t border-border pt-4">
+          <div className="flex items-center justify-between"><h3 className="font-semibold">Retiros de la caja actual</h3><button type="button" onClick={() => setVersion(v => v + 1)} disabled={enviando} className="cursor-pointer text-sm text-accent">Actualizar</button></div>
           {cargando && <p className="text-sm text-muted">Cargando retiros…</p>}
           {errorListado && <p role="alert" className="text-sm text-danger">{errorListado}</p>}
           {listado?.retiros.length === 0 && <p className="text-sm text-muted">Todavía no hay retiros en este turno.</p>}

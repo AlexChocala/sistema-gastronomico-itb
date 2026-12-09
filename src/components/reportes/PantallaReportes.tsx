@@ -12,16 +12,19 @@ import { Aviso } from '@/components/ui/Aviso'
 import { EVENTO_PEDIDOS_ACTUALIZADOS, INTERVALO_ACTUALIZACION_MS } from '@/lib/pedidos/pedidos-pantallas'
 import { fechasDelAtajo } from '@/lib/reportes/fechas'
 import type { NegocioReporte } from '@/lib/reportes/exportar-pdf'
-import { PESTANAS, estaVacia, formatear, type IdPestana } from '@/lib/reportes/pestanas'
+import { PESTANAS, formatear } from '@/lib/reportes/pestanas'
+import { SECCIONES, tablasDeSeccion, type IdSeccion } from '@/lib/reportes/secciones'
 import { obtenerReportes, type ResultadoReportes } from '@/lib/reportes/reportes-api'
 import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
 import type { OpcionSucursal } from '@/lib/sucursales/sucursal-activa'
 import { MENSAJES } from '@/lib/utils/mensajes'
 import { ExportarReporte, type ContextoDescarga } from './ExportarReporte'
 import { FiltrosReportes, type Filtros } from './FiltrosReportes'
-import { GraficoReporte } from './GraficoReporte'
-import { MapaDemanda } from './MapaDemanda'
 import { TablaReporte } from './TablaReporte'
+import { VistaCaja } from './VistaCaja'
+import { VistaCompras } from './VistaCompras'
+import { VistaProductos } from './VistaProductos'
+import { VistaVentas } from './VistaVentas'
 
 const DIA_MS = 24 * 60 * 60 * 1000
 
@@ -31,6 +34,12 @@ const COLUMNAS_DETALLE_VISIBLES = [
   'Estado del pedido', 'Pago', 'Vendido',
   'Subtotal', 'Recargo delivery', 'Total',
 ]
+
+// PNG de cada gráfico en el orden en que se ven, que es el de las tablas del PDF. Uno
+// que está plegado no se dibujó todavía y no tiene tamaño.
+function imagenesDe(panel: HTMLDivElement | null) {
+  return [...(panel?.querySelectorAll('canvas') ?? [])].map((canvas) => (canvas.width > 0 ? canvas.toDataURL('image/png') : null))
+}
 
 // El gráfico de período se agrupa solo según el largo del rango, para que no queden
 // cientos de barras: hasta 31 días, por día; hasta ~6 meses, por semana; más, por mes.
@@ -166,6 +175,7 @@ function ContenidoReportes({ negocio, sucursalInicial, sucursalFija, opciones }:
           <Resumen datos={datos} />
           <Pestanas
             datos={datos}
+            filtros={filtros}
             agrupacion={agrupacion}
             contexto={contexto}
             descargasHabilitadas={!cargando}
@@ -200,20 +210,19 @@ function Resumen({ datos }: { datos: DatosReportes }) {
 
 interface PestanasProps {
   datos: DatosReportes
+  filtros: Filtros
   agrupacion: Agrupacion
   contexto: ContextoDescarga
   // Falso mientras se cargan otros filtros: lo que se ve todavía es lo anterior.
   descargasHabilitadas: boolean
 }
 
-function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: PestanasProps) {
-  const [elegida, setElegida] = useState<IdPestana>('periodo')
+function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }: PestanasProps) {
+  const [elegida, setElegida] = useState<IdSeccion>('ventas')
   const [busqueda, setBusqueda] = useState('')
   const [idEmpleado, setIdEmpleado] = useState<number | null>(null)
   const panel = useRef<HTMLDivElement>(null)
-  const visibles = PESTANAS.filter((pestana) => !pestana.disponible || pestana.disponible(datos))
-  // "Por sucursal" desaparece al elegir una sucursal: se vuelve a la primera.
-  const actual = visibles.find((pestana) => pestana.id === elegida) ?? visibles[0]
+  const actual = SECCIONES.find((seccion) => seccion.id === elegida) ?? SECCIONES[0]
   // Si el elegido no aparece en el período nuevo, se vuelve a mostrar a todos.
   const empleados = empleadosDe(datos.pedidos)
   const empleado = empleados.find((persona) => persona.idUsuario === idEmpleado) ?? null
@@ -226,77 +235,77 @@ function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: Pestana
     busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : '',
   ].filter(Boolean).join(' · ')
   const contextoDescarga = actual.id === 'pedidos' && filtroDetalle ? { ...contexto, filtroPedidos: filtroDetalle } : contexto
-  const filas = actual.filas(datosVisibles, agrupacion)
-  const grafico = actual.grafico
-  const sinDatos = estaVacia(actual.id, datosVisibles)
+  const tablas = tablasDeSeccion(actual, datosVisibles, agrupacion)
+  const detalle = PESTANAS.find((pestana) => pestana.id === 'pedidos')!
+  const sinDatos = tablas.length === 0
 
   return (
     <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-sm">
-      <div className="flex min-w-0 items-center justify-between gap-3">
-        {actual.id === 'pedidos' && (
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="relative min-w-0 flex-1 sm:max-w-lg">
-              <label className="flex min-w-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 focus-within:border-accent">
-                <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
-                <span className="sr-only">Buscar pedidos por producto, cliente, empleado, número o sucursal</span>
-                <input
-                  type="search"
-                  value={busqueda}
-                  onChange={(evento) => setBusqueda(evento.target.value)}
-                  placeholder="Producto, cliente, empleado o N.º de pedido"
-                  aria-describedby="alcance-busqueda-pedidos"
-                  className="min-w-0 w-full bg-transparent pr-6 text-sm text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
-                />
-              </label>
-              {busqueda && (
-                <button
-                  type="button"
-                  onClick={() => setBusqueda('')}
-                  aria-label="Limpiar búsqueda"
-                  title="Limpiar búsqueda"
-                  className="absolute inset-y-0 right-1 my-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <X className="size-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            <p role="status" className="sr-only shrink-0 text-xs text-muted sm:not-sr-only">
-              {pedidosVisibles.length} de {datos.pedidos.length} pedidos
-            </p>
-            <p id="alcance-busqueda-pedidos" className="sr-only">La búsqueda y el empleado filtran el detalle y sus descargas. Los totales corresponden al período completo.</p>
-          </div>
-        )}
-        <div className="ml-auto shrink-0">
+      <div className="flex min-w-0 flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div role="tablist" aria-label="Reportes" className="flex min-w-0 gap-2 overflow-x-auto overflow-y-hidden">
+          {SECCIONES.map((seccion) => {
+            const seleccionada = seccion.id === actual.id
+            return (
+              <button
+                key={seccion.id}
+                id={`pestana-${seccion.id}`}
+                type="button"
+                role="tab"
+                aria-selected={seleccionada}
+                aria-controls="panel-reporte"
+                onClick={() => setElegida(seccion.id)}
+                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${seleccionada ? 'border-accent bg-accent text-on-brand' : 'border-border text-muted hover:text-text'}`}
+              >
+                {seccion.titulo}
+              </button>
+            )
+          })}
+        </div>
+        <div className="shrink-0 self-end sm:self-auto">
           <ExportarReporte
             datos={datosVisibles}
-            pestana={actual}
-            filas={filas}
+            titulo={actual.titulo}
+            tablas={tablas}
             agrupacion={agrupacion}
             contexto={contextoDescarga}
             deshabilitado={!descargasHabilitadas}
-            obtenerImagenGrafico={() => panel.current?.querySelector('canvas')?.toDataURL('image/png') ?? null}
+            obtenerImagenesGraficos={() => imagenesDe(panel.current)}
           />
         </div>
       </div>
-      <div role="tablist" aria-label="Reportes" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
-        {visibles.map((pestana) => {
-          const seleccionada = pestana.id === actual.id
-          return (
-            <button
-              key={pestana.id}
-              id={`pestana-${pestana.id}`}
-              type="button"
-              role="tab"
-              aria-selected={seleccionada}
-              aria-controls="panel-reporte"
-              onClick={() => setElegida(pestana.id)}
-              className={`-mb-px shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-accent ${seleccionada ? 'border-accent text-text' : 'border-transparent text-muted hover:text-text'}`}
-            >
-              {pestana.titulo}
-            </button>
-          )
-        })}
-      </div>
+      {actual.id === 'pedidos' && (
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="relative min-w-0 flex-1 sm:max-w-lg">
+            <label className="flex min-w-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 focus-within:border-accent">
+              <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
+              <span className="sr-only">Buscar pedidos por producto, cliente, empleado, número o sucursal</span>
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(evento) => setBusqueda(evento.target.value)}
+                placeholder="Producto, cliente, empleado o N.º de pedido"
+                aria-describedby="alcance-busqueda-pedidos"
+                className="min-w-0 w-full bg-transparent pr-6 text-sm text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
+              />
+            </label>
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda('')}
+                aria-label="Limpiar búsqueda"
+                title="Limpiar búsqueda"
+                className="absolute inset-y-0 right-1 my-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-bg hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <p role="status" className="sr-only shrink-0 text-xs text-muted sm:not-sr-only">
+            {pedidosVisibles.length} de {datos.pedidos.length} pedidos
+          </p>
+          <p id="alcance-busqueda-pedidos" className="sr-only">La búsqueda y el empleado filtran el detalle y sus descargas. Los totales corresponden al período completo.</p>
+        </div>
+      )}
 
       <div ref={panel} role="tabpanel" id="panel-reporte" aria-labelledby={`pestana-${actual.id}`} className="flex flex-col gap-5">
         {actual.id === 'pedidos' && empleados.length > 0 && (
@@ -320,28 +329,17 @@ function Pestanas({ datos, agrupacion, contexto, descargasHabilitadas }: Pestana
           <p className="text-sm text-muted">
             {actual.id === 'pedidos'
               ? datos.pedidos.length > 0 ? 'No hay pedidos que coincidan con los filtros.' : 'No hay pedidos registrados en este período.'
-              : actual.id === 'turnos' ? 'No se abrió ninguna caja en este período.' : 'No hay pedidos pagados en este período.'}
+              : actual.id === 'caja' ? 'No se abrió ninguna caja en este período.' : 'No hay pedidos pagados en este período.'}
           </p>
         ) : (
           <>
-            {grafico?.tipo === 'mapa' && <MapaDemanda demanda={datos.demanda} />}
-            {grafico && grafico.tipo !== 'mapa' && (
-              <GraficoReporte
-                tipo={grafico.tipo}
-                etiquetas={filas.map((fila) => String(fila[grafico.etiqueta]))}
-                valores={filas.map((fila) => Number(fila[grafico.valor]))}
-                nombreSerie={actual.columnas[grafico.valor].titulo}
-                formato={actual.columnas[grafico.valor].formato}
-              />
+            {actual.id === 'ventas' && <VistaVentas datos={datos} agrupacion={agrupacion} filtros={filtros} />}
+            {actual.id === 'productos' && <VistaProductos datos={datos} />}
+            {actual.id === 'compras' && <VistaCompras datos={datos} agrupacion={agrupacion} />}
+            {actual.id === 'pedidos' && (
+              <TablaReporte columnas={detalle.columnas} filas={tablas[0].filas} compacta soloColumnas={COLUMNAS_DETALLE_VISIBLES} />
             )}
-            {grafico?.tipo !== 'mapa' && (
-              <TablaReporte
-                columnas={actual.columnas}
-                filas={filas}
-                compacta={actual.id === 'pedidos'}
-                soloColumnas={actual.id === 'pedidos' ? COLUMNAS_DETALLE_VISIBLES : undefined}
-              />
-            )}
+            {actual.id === 'caja' && <VistaCaja turnos={datos.turnos} />}
           </>
         )}
       </div>

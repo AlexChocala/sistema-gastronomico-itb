@@ -12,6 +12,7 @@ import { aclaracionesPorDefecto } from './sugerencias-categorias'
 import { triggerHistorialActivo } from './historial-precios'
 import { grupoSinOpcionesEn, productoVendibleEn } from './disponibilidad-productos'
 import { validarExtra } from './extras-validacion'
+import { productoParaExtrasEn } from './extras-sucursal'
 import { ErrorImagen, subirImagen, quitarImagen, urlImagenPublica } from '@/lib/storage/imagenes'
 
 type Sesion = { user: { idUsuario: number } } | null
@@ -39,7 +40,7 @@ const camposProducto = {
   gruposCombo: {
     orderBy: [{ orden: 'asc' }, { idGrupo: 'asc' }],
     select: {
-      nombre: true, cantidad: true, permiteCombinar: true,
+      nombre: true, cantidad: true, permiteCombinar: true, sinRecargo: true, idCategoria: true,
       opciones: {
         orderBy: { idOpcion: 'asc' },
         select: { idProducto: true, idVariacion: true, recargo: true, predeterminada: true },
@@ -68,6 +69,12 @@ async function guardarCombo(tx: Prisma.TransactionClient, idProducto: number, gr
     })
     const porId = new Map(productos.map((producto) => [producto.idProducto, producto]))
     for (const grupo of grupos) {
+      if (grupo.idCategoria) {
+        const cuantos = await tx.producto.count({
+          where: { idCategoria: grupo.idCategoria, activo: true, gruposCombo: { none: {} }, idProducto: { not: idProducto }, categoria: { activa: true } },
+        })
+        if (cuantos === 0) throw new ErrorProducto(400, `La categoría de "${grupo.nombre}" no tiene productos para elegir.`)
+      }
       for (const opcion of grupo.opciones) {
         const producto = porId.get(opcion.idProducto)
         if (!producto) throw new ErrorProducto(400, `Hay una opción en "${grupo.nombre}" que ya no está activa.`)
@@ -85,7 +92,8 @@ async function guardarCombo(tx: Prisma.TransactionClient, idProducto: number, gr
   for (const [orden, grupo] of grupos.entries()) {
     await tx.comboGrupo.create({
       data: {
-        idCombo: idProducto, nombre: grupo.nombre, cantidad: grupo.cantidad, permiteCombinar: grupo.permiteCombinar ?? false, orden,
+        idCombo: idProducto, nombre: grupo.nombre, cantidad: grupo.cantidad, permiteCombinar: grupo.permiteCombinar ?? false, sinRecargo: grupo.sinRecargo ?? false, orden,
+        idCategoria: grupo.idCategoria ?? null,
         opciones: { create: grupo.opciones },
       },
     })
@@ -481,7 +489,8 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       }
       const resultado = await db.$transaction(async (tx) => ({
         productos: await tx.producto.findMany({
-          where, select: camposProductoEn(idSucursalAsignada), orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
+          // Los combos primero, como en la carta; después, por nombre.
+          where, select: camposProductoEn(idSucursalAsignada), orderBy: [{ gruposCombo: { _count: 'desc' } }, { nombre: 'asc' }, { idProducto: 'asc' }],
           skip: (pagina - 1) * limite, take: limite,
         }),
         // El formulario necesita también categorías que todavía no tienen productos.
@@ -512,7 +521,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
         productosParaCombo: idSucursalAsignada !== null ? [] : await tx.producto.findMany({
           where: { activo: true, gruposCombo: { none: {} } },
           select: {
-            idProducto: true, nombre: true, categoria: { select: { nombre: true } },
+            idProducto: true, nombre: true, precio: true, categoria: { select: { idCategoria: true, nombre: true } },
             variaciones: {
               where: { disponible: true },
               select: { idVariacion: true, nombre: true, precioAdicional: true },
@@ -798,28 +807,38 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       return responder({ mensaje: 'Categoría desactivada.', categoria })
     }),
 
-    // ----- Extras (solo admin) -----
+    // ----- Extras: catálogo del admin y consulta local del supervisor -----
 
-    listarExtras: (request: Request) => proteger(request, false, async () => {
+    listarExtras: (request: Request) => proteger(request, false, async (_rol, idSucursal) => {
+      const productoLocal = idSucursal === null ? null : productoParaExtrasEn(idSucursal)
       const resultado = await db.$transaction(async (tx) => ({
         categorias: await tx.categoria.findMany({
-          where: { activa: true },
+          where: { activa: true, ...(productoLocal ? { productos: { some: productoLocal } } : {}) },
           select: { idCategoria: true, nombre: true },
           orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
         }),
         productos: await tx.producto.findMany({
-          where: { activo: true, categoria: { activa: true } },
+          where: productoLocal ?? { activo: true, categoria: { activa: true } },
           select: { idProducto: true, idCategoria: true, nombre: true },
           orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
         }),
         extras: await tx.extra.findMany({
-          where: { categoria: { activa: true } },
-          select: camposExtra,
+          where: {
+            categoria: { activa: true },
+            ...(productoLocal ? { activo: true, productos: { some: { producto: productoLocal } } } : {}),
+          },
+          select: {
+            ...camposExtra,
+            productos: {
+              ...camposExtra.productos,
+              where: { producto: productoLocal ?? { activo: true } },
+            },
+          },
           orderBy: [{ nombre: 'asc' }, { idExtra: 'asc' }],
         }),
       }), { isolationLevel: 'RepeatableRead' })
       return responder(resultado)
-    }, soloAdmin),
+    }),
 
     crearExtra: (request: Request) => proteger(request, true, async () => {
       const datos = validarExtra(await leerCuerpo(request), false)

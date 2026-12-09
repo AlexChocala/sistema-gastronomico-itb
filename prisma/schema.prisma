@@ -97,6 +97,7 @@ model Sucursal {
   cajas               Caja[]
   horarios            HorarioSucursal[]
   accesosPantalla     AccesoPantalla[]
+  extrasAgotados      SucursalExtraAgotado[]
 }
 
 // Zonas de delivery: a qué localidades entrega cada sucursal y cuánto cobra el envío en
@@ -168,6 +169,7 @@ model Categoria {
 
   productos Producto[]
   extras    Extra[]
+  gruposCombo ComboGrupo[]
 }
 
 model Producto {
@@ -192,6 +194,7 @@ model Producto {
   gruposCombo       ComboGrupo[]
   opcionesCombo     ComboOpcion[]
   componentesPedido DetallePedidoComponente[]
+  extrasAgotados    SucursalExtraAgotado[]
 }
 
 model SucursalProducto {
@@ -236,6 +239,7 @@ model Extra {
 
   productos       ProductoExtra[]
   detallesElegidos DetallePedidoExtra[]
+  agotadoEn        SucursalExtraAgotado[]
 }
 
 model ProductoExtra {
@@ -357,6 +361,8 @@ model ComboGrupo {
   nombre   String @db.VarChar(60)
   cantidad Int    @default(1)
   permiteCombinar Boolean @default(false)
+  // Parte surtida sin extras: ningún producto de la categoría cobra diferencia.
+  sinRecargo Boolean @default(false)
   orden    Int    @default(0)
 
   idCombo Int
@@ -365,6 +371,11 @@ model ComboGrupo {
   opciones ComboOpcion[]
 
   @@index([idCombo])
+
+  // Si tiene categoría, las opciones son todos sus productos (docena surtida): no se
+  // cargan en ComboOpcion y un producto nuevo de la categoría aparece solo.
+  idCategoria Int?
+  categoria   Categoria? @relation(fields: [idCategoria], references: [idCategoria], onDelete: Restrict)
 }
 
 // Lo que se puede elegir en una parte: un producto del catálogo y, si corresponde, su tamaño.
@@ -584,6 +595,27 @@ model AccesoPantalla {
   sucursal   Sucursal @relation(fields: [idSucursal], references: [idSucursal])
 
   @@index([idSucursal])
+}
+
+// ---- Extras agotados por sucursal ----
+
+// Una fila significa "no hay": sin fila, el extra se ofrece. Sin producto, está agotado en
+// toda la sucursal; con producto, solo en ese. Extra.activo sigue siendo el apagado general.
+model SucursalExtraAgotado {
+  idExtraAgotado Int      @id @default(autoincrement())
+  creadoEn       DateTime @default(now())
+
+  idSucursal Int
+  sucursal   Sucursal @relation(fields: [idSucursal], references: [idSucursal], onDelete: Cascade)
+
+  idExtra Int
+  extra   Extra @relation(fields: [idExtra], references: [idExtra], onDelete: Cascade)
+
+  // Cascade: si se borrara el producto, la fila no debe pasar a valer para toda la sucursal.
+  idProducto Int?
+  producto   Producto? @relation(fields: [idProducto], references: [idProducto], onDelete: Cascade)
+
+  @@index([idSucursal, idExtra])
 }
 
 // Salidas de efectivo del turno. Se conservan para trazabilidad y arqueo.
