@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   return conPersonal(request, { escritura: true, permitirAdmin: true }, async (personal) => {
     exigirEncargado(personal)
-    await marcarAgotado(prisma, personal.idSucursal, await leerCuerpo(request))
+    await marcarAgotado(prisma, personal.idSucursal, await leerCuerpo(request), personal.rol === 'admin')
     return responder(await listarAgotados(prisma, personal.idSucursal))
   })
 }

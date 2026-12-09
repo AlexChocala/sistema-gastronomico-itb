@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import type { PrismaClient, Prisma } from '@prisma/client'
 import { crearControladorProductos } from '../src/lib/productos/productos-administracion'
 import { comboDisponible, gruposComboDe, gruposVigentes } from '../src/lib/combos/combos-consultas'
@@ -154,6 +154,59 @@ test('supervisor y empleado no pueden escribir el catálogo global, ni siquiera 
     }
   }
   assert.equal(e.escrituras(), 0)
+})
+
+test('el supervisor consulta extras solo de sus productos, incluso si están pausados', async () => {
+  const e = escenario()
+  e.asignaciones[0].pausadoLocal = true
+  const extras = [
+    { idExtra: 1, idCategoria: 1, nombre: 'Queso', activo: true, categoria: { activa: true }, ids: [1, 2] },
+    { idExtra: 2, idCategoria: 1, nombre: 'Solo otro local', activo: true, categoria: { activa: true }, ids: [2] },
+    { idExtra: 3, idCategoria: 1, nombre: 'Inactivo', activo: false, categoria: { activa: true }, ids: [1] },
+    { idExtra: 4, idCategoria: 1, nombre: 'Sin asignar', activo: true, categoria: { activa: true }, ids: [] },
+  ].map(extra => ({ ...extra, productos: extra.ids.map(idProducto => ({
+    idProducto, producto: { ...e.productos.find(p => p.idProducto === idProducto), sucursales: e.asignaciones.filter(a => a.idProducto === idProducto) },
+  })) }))
+  const lectura = mock.method(e.db.extra, 'findMany', async ({ where, select }: {
+    where: Filtro; select: { productos: { where: Filtro } }
+  }) => extras.filter(extra => coincideFiltro(extra, where)).map(extra => ({
+    ...extra, productos: extra.productos.filter(p => coincideFiltro(p, select.productos.where)).map(p => ({ idProducto: p.idProducto })),
+  })))
+  try {
+    const respuesta = await e.controlador().listarExtras(request(undefined, '?idSucursal=2'))
+    assert.equal(respuesta.status, 200)
+    const datos = await respuesta.json()
+    assert.deepEqual(datos.productos.map((p: { idProducto: number }) => p.idProducto), [1])
+    assert.deepEqual(datos.extras.map((p: { idExtra: number }) => p.idExtra), [1])
+    assert.deepEqual(datos.extras[0].productos, [{ idProducto: 1 }])
+    assert.equal(e.escrituras(), 0)
+    e.asignaciones[0].disponible = false
+    const retirados = await (await e.controlador().listarExtras(request())).json()
+    assert.deepEqual(retirados.productos, [])
+    assert.deepEqual(retirados.extras, [])
+    e.asignaciones[0].disponible = true
+    e.usuario.rol.nombre = 'admin'
+    const globales = await (await e.controlador().listarExtras(request())).json()
+    assert.deepEqual(globales.extras.map((p: { idExtra: number }) => p.idExtra), [1, 2, 3, 4])
+    assert.deepEqual(globales.extras[0].productos, [{ idProducto: 1 }, { idProducto: 2 }])
+    e.usuario.rol.nombre = 'empleado'
+    assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  } finally {
+    lectura.mock.restore()
+  }
+})
+
+test('consultar extras requiere sesión, usuario habilitado y sucursal activa para el supervisor', async () => {
+  const e = escenario()
+  assert.equal((await e.controlador(false).listarExtras(request())).status, 401)
+  e.usuario.activo = false
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  e.usuario.activo = true; e.usuario.debeCambiarContrasena = true
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  e.usuario.debeCambiarContrasena = false; e.usuario.idSucursal = null
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
+  e.usuario.idSucursal = 1; e.usuario.sucursal.activa = false
+  assert.equal((await e.controlador().listarExtras(request())).status, 403)
 })
 
 test('sin sesión, cuenta deshabilitada o contraseña pendiente no se cambia disponibilidad', async () => {

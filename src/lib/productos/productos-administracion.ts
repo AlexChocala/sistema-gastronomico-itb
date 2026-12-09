@@ -12,6 +12,7 @@ import { aclaracionesPorDefecto } from './sugerencias-categorias'
 import { triggerHistorialActivo } from './historial-precios'
 import { grupoSinOpcionesEn, productoVendibleEn } from './disponibilidad-productos'
 import { validarExtra } from './extras-validacion'
+import { productoParaExtrasEn } from './extras-sucursal'
 import { ErrorImagen, subirImagen, quitarImagen, urlImagenPublica } from '@/lib/storage/imagenes'
 
 type Sesion = { user: { idUsuario: number } } | null
@@ -806,28 +807,38 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       return responder({ mensaje: 'Categoría desactivada.', categoria })
     }),
 
-    // ----- Extras (solo admin) -----
+    // ----- Extras: catálogo del admin y consulta local del supervisor -----
 
-    listarExtras: (request: Request) => proteger(request, false, async () => {
+    listarExtras: (request: Request) => proteger(request, false, async (_rol, idSucursal) => {
+      const productoLocal = idSucursal === null ? null : productoParaExtrasEn(idSucursal)
       const resultado = await db.$transaction(async (tx) => ({
         categorias: await tx.categoria.findMany({
-          where: { activa: true },
+          where: { activa: true, ...(productoLocal ? { productos: { some: productoLocal } } : {}) },
           select: { idCategoria: true, nombre: true },
           orderBy: [{ orden: 'asc' }, { nombre: 'asc' }],
         }),
         productos: await tx.producto.findMany({
-          where: { activo: true, categoria: { activa: true } },
+          where: productoLocal ?? { activo: true, categoria: { activa: true } },
           select: { idProducto: true, idCategoria: true, nombre: true },
           orderBy: [{ nombre: 'asc' }, { idProducto: 'asc' }],
         }),
         extras: await tx.extra.findMany({
-          where: { categoria: { activa: true } },
-          select: camposExtra,
+          where: {
+            categoria: { activa: true },
+            ...(productoLocal ? { activo: true, productos: { some: { producto: productoLocal } } } : {}),
+          },
+          select: {
+            ...camposExtra,
+            productos: {
+              ...camposExtra.productos,
+              where: { producto: productoLocal ?? { activo: true } },
+            },
+          },
           orderBy: [{ nombre: 'asc' }, { idExtra: 'asc' }],
         }),
       }), { isolationLevel: 'RepeatableRead' })
       return responder(resultado)
-    }, soloAdmin),
+    }),
 
     crearExtra: (request: Request) => proteger(request, true, async () => {
       const datos = validarExtra(await leerCuerpo(request), false)

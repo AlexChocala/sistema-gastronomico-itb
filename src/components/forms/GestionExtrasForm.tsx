@@ -254,7 +254,7 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
         )}
         {!cargando && datos.categorias.length === 0 && !error && (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">
-            No hay categorías activas. Creá una en Categorías para cargarle extras.
+            {soloDisponibilidad ? 'No hay productos con categorías activas asignados a tu sucursal.' : 'No hay categorías activas. Creá una en Categorías para cargarle extras.'}
           </p>
         )}
         {categoria && hayExtrasCargados && extrasDeCategoria.length === 0 && (
