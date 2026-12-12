@@ -15,11 +15,12 @@ type OpcionesExcel = {
   sucursal: string
   nombreArchivo: string
   filtroPedidos?: string
+  filtroRetiros?: string
 }
 
 const FORMATO_PESOS = '"$" #,##0'
 
-export async function exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, nombreArchivo, filtroPedidos }: OpcionesExcel) {
+export async function exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, nombreArchivo, filtroPedidos, filtroRetiros }: OpcionesExcel) {
   const XLSX = await import('xlsx')
   const libro = XLSX.utils.book_new()
 
@@ -33,6 +34,7 @@ export async function exportarExcel({ negocio, datos, agrupacion, periodo, sucur
     ['Pedidos pagados', cantidadPedidos],
     ['Ticket promedio', ticketPromedio],
     ...(filtroPedidos ? [['Filtro en detalle de pedidos', filtroPedidos]] : []),
+    ...(filtroRetiros ? [['Filtro en retiros de caja', filtroRetiros]] : []),
   ])
   resumen.B5.z = FORMATO_PESOS
   resumen.B7.z = FORMATO_PESOS

@@ -12,7 +12,7 @@ export const SECCIONES: Seccion[] = [
   { id: 'productos', titulo: 'Productos', tablas: ['productos', 'combos'] },
   { id: 'compras', titulo: 'Cómo te compran', tablas: ['pago', 'origen', 'entrega'] },
   { id: 'pedidos', titulo: 'Pedidos', tablas: ['pedidos'] },
-  { id: 'caja', titulo: 'Caja', tablas: ['turnos'] },
+  { id: 'caja', titulo: 'Caja', tablas: ['turnos', 'retiros'] },
 ]
 
 // Las horas y los días sin pedidos no se muestran: solo agregan filas en cero.

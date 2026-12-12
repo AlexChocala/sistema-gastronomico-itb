@@ -18,6 +18,7 @@ export type ContextoDescarga = {
   sufijoArchivo: string
   // Solo se aplica al detalle; los otros reportes conservan el período completo.
   filtroPedidos?: string
+  filtroRetiros?: string
 }
 
 interface ExportarReporteProps {
@@ -37,9 +38,10 @@ function aNombreDeArchivo(texto: string) {
 }
 
 export function ExportarReporte({ datos, titulo, tablas, agrupacion, contexto, deshabilitado, obtenerImagenesGraficos }: ExportarReporteProps) {
-  const { negocio, periodo, sucursal, sufijoArchivo, filtroPedidos } = contexto
-  const sufijoDescarga = filtroPedidos ? `${sufijoArchivo}_filtrado` : sufijoArchivo
-  const periodoPdf = filtroPedidos ? `${periodo} · ${filtroPedidos}` : periodo
+  const { negocio, periodo, sucursal, sufijoArchivo, filtroPedidos, filtroRetiros } = contexto
+  const filtro = filtroPedidos ?? filtroRetiros
+  const sufijoDescarga = filtro ? `${sufijoArchivo}_filtrado` : sufijoArchivo
+  const periodoPdf = filtro ? `${periodo} · ${filtro}` : periodo
   const sinDatos = deshabilitado || tablas.length === 0
 
   const grupos: GrupoExportar[] = [
@@ -57,7 +59,7 @@ export function ExportarReporte({ datos, titulo, tablas, agrupacion, contexto, d
         },
         {
           texto: 'Excel con todos los reportes',
-          generar: () => exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, filtroPedidos, nombreArchivo: `reportes_${sufijoDescarga}.xlsx` }),
+          generar: () => exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, filtroPedidos, filtroRetiros, nombreArchivo: `reportes_${sufijoDescarga}.xlsx` }),
         },
       ],
     },

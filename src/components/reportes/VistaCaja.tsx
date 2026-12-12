@@ -54,15 +54,6 @@ export function VistaCaja({ turnos }: { turnos: TurnoReporte[] }) {
                   <Dato nombre="Tenía que haber" valor={turno.efectivoEsperado === null ? '-' : precio(turno.efectivoEsperado)} />
                   <Dato nombre="Se contó" valor={turno.efectivoContado === null ? '-' : precio(turno.efectivoContado)} />
                 </dl>
-                {turno.retiros && turno.retiros.length > 0 && (
-                  <ul className="flex flex-col gap-1 text-sm text-muted">
-                    {turno.retiros.map((retiro, indice) => (
-                      <li key={indice} className="break-words">
-                        {diaYHora(retiro.fecha)} · {retiro.responsable} · {precio(retiro.monto)} · {retiro.motivo}
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </div>
             </details>
           </li>

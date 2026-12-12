@@ -685,9 +685,9 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                       Inactivo
                     </span>
                   )}
-                  {!puedeAdministrar && producto.activo && (
-                    <span className={`text-xs ${disponibleLocal ? 'text-success' : 'text-muted'}`}>
-                      {!producto.categoria.activa ? 'Categoría inactiva' : pausadoLocal ? 'Pausado en esta sucursal' : disponibleLocal ? 'Disponible en esta sucursal' : 'Combo sin opciones disponibles'}
+                  {!puedeAdministrar && producto.activo && (!disponibleLocal || !producto.categoria.activa || pausadoLocal) && (
+                    <span className="text-xs text-muted">
+                      {!producto.categoria.activa ? 'Categoría inactiva' : pausadoLocal ? 'Pausado en esta sucursal' : 'Combo sin opciones disponibles'}
                     </span>
                   )}
                   {puedeAdministrar && sucursalesPausadas > 0 && (

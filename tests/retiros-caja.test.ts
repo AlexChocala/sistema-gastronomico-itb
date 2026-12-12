@@ -102,7 +102,7 @@ test('retiros: valida monto positivo, centavos, motivo, turno y referencia', () 
   assert.equal(validarRetiro(datos(MAX_MONTO_RETIRO)).monto, MAX_MONTO_RETIRO)
   for (const cambio of [
     { monto: 0 }, { monto: -1 }, { monto: Infinity }, { monto: NaN }, { monto: '100' }, { monto: 1.001 }, { monto: MAX_MONTO_RETIRO + 1 },
-    { motivo: '' }, { motivo: 'ab' }, { motivo: 'a'.repeat(201) }, { motivo: null }, { idCaja: 0 }, { idTurno: 1.5 }, { idTurno: 2147483648 },
+    { motivo: '' }, { motivo: 'ab' }, { motivo: 'a'.repeat(51) }, { motivo: null }, { idCaja: 0 }, { idTurno: 1.5 }, { idTurno: 2147483648 },
     { referencia: 'x' }, { referencia: null }, { pin: 1234 }, { pin: '12' }, { idUsuario: 4 }, { fecha: 'inventada' },
   ]) assert.throws(() => validarRetiro({ ...datos(), ...cambio }), errorEstado(400))
   for (const cuerpo of [null, [], 'x']) assert.throws(() => validarRetiro(cuerpo), errorEstado(400))
@@ -294,9 +294,18 @@ test('retiros: Reportes y sus exportaciones muestran monto, motivo, responsable 
   const p = PESTANAS.find(p => p.id === 'turnos')!
   const fila = p.filas(d, 'dia')[0]
   assert.equal(fila[p.columnas.findIndex(c => c.titulo === 'Retiros de efectivo')], 3000)
-  const detalle = String(fila[p.columnas.findIndex(c => c.titulo === 'Detalle de retiros')])
-  assert.match(detalle, /Supervisor Uno/)
-  assert.match(detalle, /Pago a proveedor/)
-  assert.match(detalle, /3[.,]000/)
-  assert.match(detalle, /15:00/)
+  assert.equal(p.columnas.some(c => c.titulo === 'Detalle de retiros'), false)
+  d.retiros = [{ idRetiro: 1, idTurno: 10, idCaja: 1, idUsuario: 1, fecha: '2026-12-08T15:00', caja: 'Caja 1', sucursal: 'Avellaneda', responsable: 'Supervisor Uno', motivo: 'Pago a proveedor', monto: 3000 }]
+  const tablaRetiros = PESTANAS.find(p => p.id === 'retiros')!
+  const filaRetiro = tablaRetiros.filas(d, 'dia')[0]
+  assert.equal(filaRetiro.length, tablaRetiros.columnas.length)
+  assert.equal(filaRetiro[tablaRetiros.columnas.findIndex(c => c.titulo === 'Responsable')], 'Supervisor Uno')
+  assert.equal(filaRetiro[tablaRetiros.columnas.findIndex(c => c.titulo === 'Motivo')], 'Pago a proveedor')
+  assert.equal(filaRetiro[tablaRetiros.columnas.findIndex(c => c.titulo === 'Monto')], 3000)
+  assert.match(String(filaRetiro[0]), /15:00/)
+})
+
+test('retiros: acepta 50 caracteres y rechaza 51 sin truncar el motivo', () => {
+  assert.equal(validarRetiro({ ...datos(), motivo: 'a'.repeat(50) }).motivo.length, 50)
+  assert.throws(() => validarRetiro({ ...datos(), motivo: 'a'.repeat(51) }), /50 caracteres/)
 })

@@ -4,8 +4,13 @@
 import Link from 'next/link'
 import { claseBotonAcento, TarjetaAcceso } from '@/components/acceso/ElementosAcceso'
 import { ArrowRight, UtensilsCrossed } from '@/components/icons'
+import { redirect } from 'next/navigation'
+import { destinoDeMiSesion } from '@/lib/auth/acciones-cuenta'
 
-export default function AccesoPage() {
+export default async function AccesoPage() {
+  const destino = await destinoDeMiSesion()
+  if (destino) redirect(destino)
+
   return (
     <TarjetaAcceso
       icono={UtensilsCrossed}

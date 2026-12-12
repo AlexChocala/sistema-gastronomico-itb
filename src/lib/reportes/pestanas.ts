@@ -7,7 +7,7 @@ import { formatearPrecio } from '@/lib/utils/precio'
 import { textoCambios, textoCobradoPor } from './participacion'
 import type { Agrupacion, DatosReportes } from './tipos'
 
-export type IdPestana = 'periodo' | 'horario' | 'productos' | 'combos' |'sucursales' | 'pago' | 'origen' | 'entrega' | 'demanda' | 'pedidos' | 'turnos'
+export type IdPestana = 'periodo' | 'horario' | 'productos' | 'combos' |'sucursales' | 'pago' | 'origen' | 'entrega' | 'demanda' | 'pedidos' | 'turnos' | 'retiros'
 export type Formato = 'texto' | 'numero' | 'precio'
 export type Valor = string | number
 export type Columna = { titulo: string; formato: Formato; multilinea?: boolean }
@@ -156,7 +156,7 @@ export const PESTANAS: Pestana[] = [
   {
     // Arqueo de cada turno de caja: lo cobrado y la diferencia entre lo esperado y lo contado.
     id: 'turnos',
-    titulo: 'Cajas y turnos',
+    titulo: 'Aperturas y cierres',
     columnas: [
       { titulo: 'Caja', formato: 'texto' },
       { titulo: 'Sucursal', formato: 'texto' },
@@ -169,7 +169,6 @@ export const PESTANAS: Pestana[] = [
       { titulo: 'Efectivo cobrado', formato: 'precio', multilinea: true },
       { titulo: 'Transferencias', formato: 'precio' },
       { titulo: 'Retiros de efectivo', formato: 'precio', multilinea: true },
-      { titulo: 'Detalle de retiros', formato: 'texto', multilinea: true },
       { titulo: 'Esperado', formato: 'precio' },
       { titulo: 'Contado', formato: 'precio' },
       { titulo: 'Diferencia', formato: 'precio' },
@@ -179,9 +178,21 @@ export const PESTANAS: Pestana[] = [
         t.caja, t.sucursal, t.abrio, t.cerro ?? 'Abierta',
         t.cerroOtraPersona === null ? '-' : t.cerroOtraPersona ? 'No, otra persona' : 'Sí', fechaYHora(t.apertura), t.cierre ? fechaYHora(t.cierre) : '-',
         t.montoInicial, t.efectivoCobrado, t.transferenciaCobrada,
-        t.efectivoRetirado ?? 0, (t.retiros ?? []).map(r => `${fechaYHora(r.fecha)} · ${r.responsable} · ${formatear(r.monto, 'precio')} · ${r.motivo}`).join('\n') || '-',
+        t.efectivoRetirado ?? 0,
         t.efectivoEsperado ?? '-', t.efectivoContado ?? '-', t.diferencia ?? '-',
       ]),
+  },
+  {
+    id: 'retiros', titulo: 'Retiros de caja',
+    columnas: [
+      { titulo: 'Fecha', formato: 'texto', multilinea: true },
+      { titulo: 'Caja', formato: 'texto' },
+      { titulo: 'Sucursal', formato: 'texto' },
+      { titulo: 'Responsable', formato: 'texto', multilinea: true },
+      { titulo: 'Motivo', formato: 'texto', multilinea: true },
+      { titulo: 'Monto', formato: 'precio' },
+    ],
+    filas: datos => (datos.retiros ?? []).map(r => [fechaYHora(r.fecha), r.caja, r.sucursal, r.responsable, r.motivo, r.monto]),
   },
 ]
 
@@ -189,6 +200,7 @@ export const PESTANAS: Pestana[] = [
 export function estaVacia(id: IdPestana, datos: DatosReportes) {
   if (id === 'pedidos') return datos.pedidos.length === 0
   if (id === 'turnos') return datos.turnos.length === 0
+  if (id === 'retiros') return !datos.retiros?.length
   if (id === 'combos') return datos.componentesVendidos.length === 0
   return datos.resumen.cantidadPedidos === 0
 }

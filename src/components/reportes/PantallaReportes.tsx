@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from '@/components/icons'
 import { buscarPedidos } from '@/lib/reportes/buscar-pedidos'
+import { buscarRetiros } from '@/lib/reportes/buscar-retiros'
 import { empleadosDe, pedidosDeEmpleado, resumenDeEmpleado } from '@/lib/reportes/participacion'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { Aviso } from '@/components/ui/Aviso'
@@ -221,6 +222,8 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
   const [elegida, setElegida] = useState<IdSeccion>('ventas')
   const [busqueda, setBusqueda] = useState('')
   const [idEmpleado, setIdEmpleado] = useState<number | null>(null)
+  const [busquedaRetiros, setBusquedaRetiros] = useState('')
+  const [idResponsableRetiro, setIdResponsableRetiro] = useState<number | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const actual = SECCIONES.find((seccion) => seccion.id === elegida) ?? SECCIONES[0]
   // Si el elegido no aparece en el período nuevo, se vuelve a mostrar a todos.
@@ -228,13 +231,19 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
   const empleado = empleados.find((persona) => persona.idUsuario === idEmpleado) ?? null
   const pedidosDelEmpleado = empleado ? pedidosDeEmpleado(datos.pedidos, empleado.idUsuario) : datos.pedidos
   const pedidosVisibles = buscarPedidos(pedidosDelEmpleado, busqueda)
-  const datosVisibles = actual.id === 'pedidos' ? { ...datos, pedidos: pedidosVisibles } : datos
+  const responsablesRetiros = [...new Map((datos.retiros ?? []).map(r => [r.idUsuario, r.responsable])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'))
+  const responsableRetiro = responsablesRetiros.find(([id]) => id === idResponsableRetiro)
+  const retirosVisibles = buscarRetiros(datos.retiros ?? [], busquedaRetiros, responsableRetiro?.[0] ?? null)
+  const datosVisibles = actual.id === 'pedidos' ? { ...datos, pedidos: pedidosVisibles }
+    : actual.id === 'caja' ? { ...datos, retiros: retirosVisibles } : datos
   // Lo que se filtró en el detalle: va en el encabezado y en el nombre de las descargas.
   const filtroDetalle = [
     empleado ? `Empleado: ${empleado.nombre}` : '',
     busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : '',
   ].filter(Boolean).join(' · ')
-  const contextoDescarga = actual.id === 'pedidos' && filtroDetalle ? { ...contexto, filtroPedidos: filtroDetalle } : contexto
+  const filtroRetiros = [responsableRetiro ? `Responsable: ${responsableRetiro[1]}` : '', busquedaRetiros.trim() ? `Búsqueda de retiros: ${busquedaRetiros.trim()}` : ''].filter(Boolean).join(' · ')
+  const contextoDescarga = actual.id === 'pedidos' && filtroDetalle ? { ...contexto, filtroPedidos: filtroDetalle }
+    : actual.id === 'caja' && filtroRetiros ? { ...contexto, filtroRetiros } : contexto
   const tablas = tablasDeSeccion(actual, datosVisibles, agrupacion)
   const detalle = PESTANAS.find((pestana) => pestana.id === 'pedidos')!
   const sinDatos = tablas.length === 0
@@ -325,11 +334,11 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
             {empleado && <p className="text-sm text-muted">{resumenDeEmpleado(pedidosDelEmpleado, empleado.idUsuario)}</p>}
           </div>
         )}
-        {sinDatos ? (
+        {sinDatos && actual.id !== 'caja' ? (
           <p className="text-sm text-muted">
             {actual.id === 'pedidos'
               ? datos.pedidos.length > 0 ? 'No hay pedidos que coincidan con los filtros.' : 'No hay pedidos registrados en este período.'
-              : actual.id === 'caja' ? 'No se abrió ninguna caja en este período.' : 'No hay pedidos pagados en este período.'}
+              : 'No hay pedidos pagados en este período.'}
           </p>
         ) : (
           <>
@@ -339,7 +348,31 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
             {actual.id === 'pedidos' && (
               <TablaReporte columnas={detalle.columnas} filas={tablas[0].filas} compacta soloColumnas={COLUMNAS_DETALLE_VISIBLES} />
             )}
-            {actual.id === 'caja' && <VistaCaja turnos={datos.turnos} />}
+            {actual.id === 'caja' && <>
+              <section className="flex flex-col gap-3" aria-labelledby="titulo-aperturas-cierres">
+                <h2 id="titulo-aperturas-cierres" className="text-lg font-semibold">Aperturas y cierres</h2>
+                {datos.turnos.length ? <VistaCaja turnos={datos.turnos} /> : <p className="text-sm text-muted">No se abrió ninguna caja en este período.</p>}
+              </section>
+              <section className="mt-4 flex flex-col gap-3 border-t border-border pt-5" aria-labelledby="titulo-retiros-reporte">
+                <h2 id="titulo-retiros-reporte" className="text-lg font-semibold">Retiros de caja</h2>
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-border px-4 py-2 text-sm">
+                    <Search className="size-4 shrink-0 text-muted" />
+                    <span className="sr-only">Buscar retiros por motivo, responsable, caja o sucursal</span>
+                    <input type="search" value={busquedaRetiros} onChange={e => setBusquedaRetiros(e.target.value)} placeholder="Motivo, responsable, caja o sucursal" className="min-w-0 w-full bg-transparent outline-none" />
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">Responsable
+                    <select value={responsableRetiro?.[0] ?? ''} onChange={e => setIdResponsableRetiro(e.target.value ? Number(e.target.value) : null)} className="rounded-full border border-border bg-surface px-4 py-2">
+                      <option value="">Todos</option>
+                      {responsablesRetiros.map(([id, nombre]) => <option key={id} value={id}>{nombre}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <p className="text-sm text-muted">{retirosVisibles.length} retiros · Total: {formatear(retirosVisibles.reduce((suma, r) => suma + r.monto, 0), 'precio')}</p>
+                {retirosVisibles.length ? <TablaReporte columnas={PESTANAS.find(p => p.id === 'retiros')!.columnas} filas={PESTANAS.find(p => p.id === 'retiros')!.filas(datosVisibles, agrupacion)} />
+                  : <p className="text-sm text-muted">{datos.retiros?.length ? 'No hay retiros que coincidan con los filtros.' : 'No hay retiros registrados en este período.'}</p>}
+              </section>
+            </>}
           </>
         )}
       </div>

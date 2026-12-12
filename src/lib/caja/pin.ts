@@ -1,7 +1,6 @@
 // PIN de 4 números de cada empleado: identifica quién cobra en Caja y en "Entregado y
-// cobrado". Lo genera el sistema (ver generarPin). No se guarda el PIN sino su HMAC con una
-// clave del servidor (Usuario.pinClave, único): dos personas no pueden tener el mismo PIN y,
-// al escribirlo, se sabe de quién es.
+// cobrado". Su HMAC único identifica al responsable; una copia cifrada permite consultarlo
+// exclusivamente al dueño después de confirmar su contraseña.
 // Solo servidor.
 
 import { createHmac, randomInt } from 'node:crypto'
@@ -9,6 +8,7 @@ import type { PrismaClient } from '@prisma/client'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
 import { LARGO_PIN, MENSAJE_PIN, pinValido } from './pin-formato'
 import { obtenerReglas } from '@/lib/negocio/modo'
+import { cifrarPin, descifrarPin } from './pin-cifrado'
 
 // A quién se busca cuando alguien escribe un PIN: empleados y supervisores de la sucursal y,
 // en equipo chico, también el administrador (que no tiene sucursal asignada).
@@ -25,8 +25,7 @@ export const MAX_CAMBIOS_PIN = 5
 export const MINUTOS_VENTANA_CAMBIOS = 60
 const INTENTOS_PIN_LIBRE = 50
 
-export function clavePin(pin: string) {
-  const secreto = process.env.NEXTAUTH_SECRET
+export function clavePin(pin: string, secreto = process.env.NEXTAUTH_SECRET) {
   if (!secreto) throw new Error('Falta NEXTAUTH_SECRET.')
   return createHmac('sha256', secreto).update(`pin:${pin}`).digest('hex')
 }
@@ -45,11 +44,12 @@ export function estadoCambios(cambios: number, desde: Date | null, ahora = new D
 
 // El sistema genera el PIN: 4 números al azar que nadie más tenga. La persona no lo elige, así
 // nunca hace falta decirle que un PIN está en uso (eso revelaría el PIN de otra persona).
-// Se devuelve una sola vez: la base guarda solo su HMAC y no se puede volver a ver.
-export async function generarPin(db: PrismaClient, idUsuario: number): Promise<string> {
+// El HMAC identifica al responsable; la copia cifrada permite consultar el PIN propio
+// después de verificar la contraseña en la ruta de Perfil.
+export async function generarPin(db: PrismaClient, idUsuario: number, secreto = process.env.NEXTAUTH_SECRET ?? ''): Promise<string> {
   const usuario = await db.usuario.findUnique({
-    where: { idUsuario },
-    select: { pinCambios: true, pinCambiosDesde: true },
+    where: { idUsuario, activo: true, debeCambiarContrasena: false },
+    select: { pinClave: true, pinCambios: true, pinCambiosDesde: true },
   })
   if (!usuario) throw new ErrorPedido(404, 'No se encontró el usuario.')
 
@@ -60,12 +60,14 @@ export async function generarPin(db: PrismaClient, idUsuario: number): Promise<s
 
   for (let intento = 0; intento < INTENTOS_PIN_LIBRE; intento++) {
     const pin = pinAlAzar()
+    if (clavePin(pin, secreto) === usuario.pinClave) continue
     // Solo se cuenta el cambio si la fila sigue como se leyó: dos pedidos a la vez no pueden
     // saltarse el límite.
     const resultado = await db.usuario.updateMany({
-      where: { idUsuario, pinCambios: usuario.pinCambios, pinCambiosDesde: usuario.pinCambiosDesde },
+      where: { idUsuario, activo: true, debeCambiarContrasena: false, pinCambios: usuario.pinCambios, pinCambiosDesde: usuario.pinCambiosDesde },
       data: {
-        pinClave: clavePin(pin),
+        pinClave: clavePin(pin, secreto),
+        pinCifrado: cifrarPin(pin, idUsuario, secreto),
         pinIntentosFallidos: 0,
         pinBloqueadoHasta: null,
         pinCambios: estado.usados + 1,
@@ -81,6 +83,25 @@ export async function generarPin(db: PrismaClient, idUsuario: number): Promise<s
     return pin
   }
   throw new ErrorPedido(503, 'No se pudo generar el PIN. Intentá nuevamente.')
+}
+
+export async function consultarPin(db: PrismaClient, idUsuario: number, secreto = process.env.NEXTAUTH_SECRET ?? '') {
+  const usuario = await db.usuario.findUnique({
+    where: { idUsuario, activo: true, debeCambiarContrasena: false }, select: { pinClave: true, pinCifrado: true, pinCambios: true, pinCambiosDesde: true },
+  })
+  if (!usuario) throw new ErrorPedido(404, 'No se encontró el usuario.')
+  let pin: string | null = null
+  if (usuario.pinClave && usuario.pinCifrado) {
+    try {
+      pin = descifrarPin(usuario.pinCifrado, idUsuario, secreto)
+      if (clavePin(pin, secreto) !== usuario.pinClave) throw new Error('PIN desactualizado.')
+    } catch {
+      throw new ErrorPedido(409, 'No se puede consultar este PIN. Generá uno nuevo para habilitar la consulta.')
+    }
+  }
+  const cambios = estadoCambios(usuario.pinCambios, usuario.pinCambiosDesde)
+  return { pin, tienePin: usuario.pinClave !== null, requiereRegenerar: usuario.pinClave !== null && !usuario.pinCifrado,
+    cambiosRestantes: Math.max(0, MAX_CAMBIOS_PIN - cambios.usados), minutosRestantes: cambios.minutosRestantes }
 }
 
 // Devuelve el idUsuario dueño del PIN. Se llama ANTES de abrir la transacción del cobro (con

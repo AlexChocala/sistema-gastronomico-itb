@@ -13,6 +13,7 @@ export default async function CambiarContrasenaPage() {
     select: { activo: true, debeCambiarContrasena: true },
   })
   if (!usuario?.activo) redirect('/acceso/login')
+  if (!usuario.debeCambiarContrasena) redirect('/perfil?cambiarContrasena=1')
 
   async function actualizarContrasena(datos: DatosCambioContrasena) {
     'use server'
