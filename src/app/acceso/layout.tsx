@@ -3,7 +3,7 @@
 // página hija. Columna derecha: identidad del sistema (decorativa).
 
 import type { ReactNode } from 'react'
-import { Bike, ChartColumn, ChefHat, Wallet } from '@/components/icons'
+import { Bike, BookOpen, ChartColumn, ChefHat, Wallet } from '@/components/icons'
 
 // Panel decorativo con la identidad del sistema.
 function PanelMarca() {
@@ -22,8 +22,8 @@ function PanelMarca() {
             <br />
             en un solo lugar.
           </p>
-          <p className="mt-3 max-w-sm text-sm text-on-brand/80">
-            Tomá pedidos, seguí la cocina en tiempo real y controlá las ventas de cada sucursal.
+          <p className="mt-3 max-w-md text-sm text-on-brand/80">
+            Tomá pedidos en el local y online, seguí la cocina en tiempo real, manejá la caja y anticipá la demanda de cada sucursal.
           </p>
         </div>
 
@@ -33,6 +33,7 @@ function PanelMarca() {
             { texto: 'Cocina', icono: ChefHat },
             { texto: 'Delivery', icono: Bike },
             { texto: 'Reportes', icono: ChartColumn },
+            { texto: 'Carta online', icono: BookOpen },
           ].map(({ texto, icono: Icono }) => (
             <li key={texto} className="inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2 text-text shadow-sm">
               <Icono className="size-4" />

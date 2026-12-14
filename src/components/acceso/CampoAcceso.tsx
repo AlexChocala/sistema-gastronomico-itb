@@ -24,9 +24,11 @@ export function CampoAcceso({ id, label, icono: Icono, type = 'text', ...props }
         <input
           id={id}
           type={esPassword && visible ? 'text' : type}
-          className={`w-full rounded-full border border-border bg-surface py-3 pl-11 text-sm outline-none transition-colors placeholder:text-muted focus:border-accent disabled:opacity-60 ${esPassword ? 'pr-12' : 'pr-4'}`}
+          className={`w-full rounded-full border border-border bg-surface py-3 pl-11 text-sm outline-none transition-colors placeholder:text-muted focus:border-accent focus:placeholder:text-transparent disabled:opacity-60 ${esPassword ? 'pr-12' : 'pr-4'}`}
           // 72 es el tope de bcrypt; 150, el del email en la base.
           maxLength={esPassword ? 72 : 150}
+          // Puntos de ejemplo, como el email de arriba.
+          placeholder={esPassword ? '••••••••' : undefined}
           {...props}
         />
         {esPassword && (

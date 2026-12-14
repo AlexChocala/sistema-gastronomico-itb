@@ -15,6 +15,7 @@ import { obtenerNegocioPublico } from '@/lib/negocio/negocio'
 import { listarSucursalesPublicas, type SucursalPublica } from '@/lib/sucursales/sucursales-publicas'
 import { linkWhatsapp } from '@/lib/sucursales/sucursales-validacion'
 import { BotonTema } from '@/components/tema/BotonTema'
+import { LogoTipoMise } from '@/components/ui/LogoTipoMise'
 
 export async function generateMetadata(): Promise<Metadata> {
   await connection()
@@ -81,6 +82,18 @@ export default async function Home() {
             </>
           )}
         </section>
+
+        {/* Firma del sistema: al pie, para que la portada siga siendo del restaurante. */}
+        <footer className="mt-auto flex flex-col items-center gap-2 pt-6 text-center text-xs text-muted">
+          <p className="flex items-end gap-1.5 leading-none">
+            Hecho con
+            <Link href="/acceso" title="Ingresar al sistema"
+              className="rounded-sm transition-opacity hover:opacity-70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <LogoTipoMise className="h-4 w-auto" />
+            </Link>
+          </p>
+          <p>Gestión de pedidos y demanda para restaurantes</p>
+        </footer>
       </main>
     </div>
   )
