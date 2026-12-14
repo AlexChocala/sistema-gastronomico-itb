@@ -8,7 +8,7 @@
 import { useRouter } from 'next/navigation'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { AvisoError } from '@/components/acceso/ElementosAcceso'
-import { CircleCheck, ImagePlus, Trash2 } from '@/components/icons'
+import { CircleCheck, IconoFacebook, IconoInstagram, IconoTikTok, ImagePlus, Trash2 } from '@/components/icons'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
 import {
   TEXTO_FORMATOS_IMAGEN, TIPOS_IMAGEN, quitarImagen, subirImagen, validarImagen,
@@ -20,7 +20,6 @@ import {
   MAX_TITULAR_TRANSFERENCIA,
   REDES_SOCIALES,
   cuitValido,
-  formatearCuit,
   validarNegocio,
   type RedSocial,
 } from '@/lib/negocio/negocio-validacion'
@@ -73,28 +72,21 @@ function valoresDe(negocio: NegocioApi): ValoresNegocio {
   }
 }
 
-function Seccion({ id, titulo, descripcion, children }: { id: string; titulo: string; descripcion: string; children: ReactNode }) {
+function Seccion({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-5 rounded-3xl bg-surface p-6 shadow-sm">
-      <div>
-        <h2 id={id} className="font-semibold">{titulo}</h2>
-        <p className="mt-1 text-sm text-muted">{descripcion}</p>
-      </div>
+    <section aria-labelledby={id} className="flex flex-col gap-4 rounded-3xl bg-surface p-6 shadow-sm">
+      <h2 id={id} className="font-semibold">{titulo}</h2>
       {children}
     </section>
   )
 }
 
-// Debajo del CUIT: la indicación mientras se escribe y, con los 11 números, cómo lo va a
-// ver el cliente (o el aviso si el número no existe).
+const ICONOS_RED = { instagram: IconoInstagram, tiktok: IconoTikTok, facebook: IconoFacebook }
+
+// Debajo del CUIT: solo avisa si el número no existe; si está bien, no dice nada.
 function AyudaCuit({ id, cuit }: { id: string; cuit: string }) {
-  if (cuit.length < 11) {
-    return <p id={id} className="text-xs text-muted">Solo números, sin guiones ni espacios (11 dígitos).</p>
-  }
-  if (!cuitValido(cuit)) {
-    return <p id={id} className="text-xs text-danger">Ese CUIT/CUIL no es válido. Revisá que esté bien escrito.</p>
-  }
-  return <p id={id} className="text-xs text-muted">Así lo ve el cliente: <span className="text-text">{formatearCuit(cuit)}</span></p>
+  if (cuit.length < 11 || cuitValido(cuit)) return null
+  return <p id={id} className="text-xs text-danger">Ese CUIT/CUIL no es válido. Revisá que esté bien escrito.</p>
 }
 
 function Contador({ id, actual, maximo }: { id: string; actual: number; maximo: number }) {
@@ -209,13 +201,12 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
     }
   }
 
+  const datosTransferencia = [valores.transferenciaTitular, valores.transferenciaAlias, valores.transferenciaCuit]
+  const faltanDatos = datosTransferencia.some((dato) => dato.trim()) && datosTransferencia.some((dato) => !dato.trim())
+
   return (
-    <form onSubmit={manejarSubmit} className="grid gap-6 lg:grid-cols-2">
-      <Seccion
-        id="seccion-restaurante"
-        titulo="Tu restaurante"
-        descripcion="Así ven tu restaurante tus clientes en el menú digital."
-      >
+    <form onSubmit={manejarSubmit} className="grid items-start gap-6 lg:grid-cols-[1.2fr_1fr]">
+      <Seccion id="seccion-restaurante" titulo="Tu restaurante">
         <div className="flex flex-wrap items-center gap-4">
           {previaLogo || logo.logoUrl ? (
             // URL del bucket o vista previa local: no pasan por next/image.
@@ -223,18 +214,18 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
             <img
               src={previaLogo ?? logo.logoUrl ?? undefined}
               alt={previaLogo ? 'Logo nuevo, subiendo' : 'Logo actual del restaurante'}
-              className={`size-20 shrink-0 rounded-full object-cover transition-opacity ${previaLogo ? 'opacity-50' : ''}`}
+              className={`size-16 shrink-0 rounded-full object-cover transition-opacity ${previaLogo ? 'opacity-50' : ''}`}
             />
           ) : (
             <span
               aria-label="Sin logo: se muestran las iniciales del restaurante"
               role="img"
-              className="flex size-20 shrink-0 items-center justify-center rounded-full bg-brand text-2xl font-bold text-on-brand ring-4 ring-accent-soft"
+              className="flex size-16 shrink-0 items-center justify-center rounded-full bg-brand text-xl font-bold text-on-brand ring-4 ring-accent-soft"
             >
               {iniciales(valores.nombre)}
             </span>
           )}
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap gap-2">
               <input
                 ref={inputLogo} type="file" accept={TIPOS_IMAGEN.join(',')} className="sr-only" tabIndex={-1}
@@ -253,106 +244,96 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
                   className={`${claseBotonSecundario} text-danger hover:bg-danger/10`}
                 >
                   <Trash2 className="size-4" />
-                  {quitandoLogo ? 'Quitando...' : 'Quitar logo'}
+                  {quitandoLogo ? 'Quitando...' : 'Quitar'}
                 </button>
               )}
             </div>
-            <p id="logo-ayuda" className="text-xs text-muted">
-              {TEXTO_FORMATOS_IMAGEN}
-              {!logo.tieneLogo && ' Sin logo se muestran las iniciales.'}
-            </p>
+            <p id="logo-ayuda" className="text-xs text-muted">{TEXTO_FORMATOS_IMAGEN}</p>
             {errorLogo && <p role="alert" className="text-xs text-danger">{errorLogo}</p>}
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
-            <label htmlFor="negocio-nombre" className="text-sm">Nombre del restaurante</label>
+            <label htmlFor="negocio-nombre" className="text-sm font-medium">Nombre</label>
             <Contador id="negocio-nombre-contador" actual={valores.nombre.length} maximo={MAX_NOMBRE_NEGOCIO} />
           </div>
           <input
             id="negocio-nombre" value={valores.nombre} onChange={(e) => cambiar('nombre', e.target.value)}
-            required maxLength={MAX_NOMBRE_NEGOCIO} autoComplete="organization"
+            required maxLength={MAX_NOMBRE_NEGOCIO} autoComplete="organization" placeholder="Ej: Kiddo"
             aria-describedby="negocio-nombre-contador"
             className={claseInput}
           />
         </div>
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between gap-3">
-            <label htmlFor="negocio-descripcion" className="text-sm">Descripción (opcional)</label>
+            <label htmlFor="negocio-descripcion" className="text-sm font-medium">
+              Descripción <span className="font-normal text-muted">(opcional)</span>
+            </label>
             <Contador id="negocio-descripcion-contador" actual={valores.descripcion.length} maximo={MAX_DESCRIPCION_NEGOCIO} />
           </div>
-          <textarea
-            id="negocio-descripcion" value={valores.descripcion} onChange={(e) => cambiar('descripcion', e.target.value)}
-            maxLength={MAX_DESCRIPCION_NEGOCIO} rows={2} placeholder="Ej: Parrilla y algo más"
-            aria-describedby="negocio-descripcion-contador"
-            className="w-full resize-none rounded-2xl border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent"
-          />
-        </div>
-      </Seccion>
-
-      <Seccion
-        id="seccion-transferencias"
-        titulo="Datos para transferencias"
-        descripcion="Se muestran al cliente solo si elige pagar por transferencia. Si no los cargás, el menú no ofrece esa opción."
-      >
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="negocio-transferencia-titular" className="text-sm">Titular de la cuenta</label>
           <input
-            id="negocio-transferencia-titular" value={valores.transferenciaTitular}
-            onChange={(e) => cambiar('transferenciaTitular', e.target.value)}
-            maxLength={MAX_TITULAR_TRANSFERENCIA} autoComplete="off" placeholder="Ej: Juan Pérez"
+            id="negocio-descripcion" value={valores.descripcion} onChange={(e) => cambiar('descripcion', e.target.value)}
+            maxLength={MAX_DESCRIPCION_NEGOCIO} placeholder="Ej: Hamburguesería"
+            aria-describedby="negocio-descripcion-contador"
             className={claseInput}
           />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="negocio-transferencia-alias" className="text-sm">Alias</label>
-            <input
-              id="negocio-transferencia-alias" value={valores.transferenciaAlias}
-              onChange={(e) => cambiar('transferenciaAlias', e.target.value)}
-              maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: mi.local.mp"
-              className={claseInput}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="negocio-transferencia-cuit" className="text-sm">CUIT o CUIL del titular</label>
-            <input
-              id="negocio-transferencia-cuit" value={valores.transferenciaCuit}
-              // Solo dígitos: lo demás (letras, guiones, espacios) se descarta al escribir o pegar.
-              onChange={(e) => cambiar('transferenciaCuit', e.target.value.replace(/\D/g, ''))}
-              maxLength={11} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="Ej: 20123456786"
-              aria-describedby="ayuda-cuit"
-              className={claseInput}
-            />
-            <AyudaCuit id="ayuda-cuit" cuit={valores.transferenciaCuit} />
-          </div>
-        </div>
-        <p className="text-xs text-muted">
-          Hacen falta los tres datos. El CUIT/CUIL permite al cliente verificar al titular.
-        </p>
-      </Seccion>
-
-      <div className="lg:col-span-2">
-        <Seccion
-          id="seccion-redes"
-          titulo="Redes sociales"
-          descripcion="Solo aparecen en el menú digital las redes que cargues."
-        >
-          <div className="grid gap-4 md:grid-cols-3">
-            {redes.map((red) => (
-              <div key={red} className="flex flex-col gap-1.5">
-                <label htmlFor={`negocio-${red}`} className="text-sm">{REDES_SOCIALES[red].etiqueta} (opcional)</label>
+        <fieldset className="flex flex-col gap-2.5">
+          <legend className="mb-1 text-sm font-medium">Tus redes <span className="font-normal text-muted">(opcional)</span></legend>
+          {redes.map((red) => {
+            const Icono = ICONOS_RED[red]
+            return (
+              <div key={red} className="flex items-center gap-2.5">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-bg text-muted">
+                  <Icono className="size-5" />
+                </span>
                 <input
-                  id={`negocio-${red}`} value={valores[red]} onChange={(e) => cambiar(red, e.target.value)}
+                  aria-label={REDES_SOCIALES[red].etiqueta} value={valores[red]} onChange={(e) => cambiar(red, e.target.value)}
                   type="text" inputMode="url" autoComplete="url" spellCheck={false}
                   maxLength={MAX_LINK_RED_SOCIAL} placeholder={REDES_SOCIALES[red].ejemplo}
-                  className={claseInput}
+                  className={`${claseInput} min-w-0 flex-1`}
                 />
               </div>
-            ))}
-          </div>
-        </Seccion>
-      </div>
+            )
+          })}
+        </fieldset>
+      </Seccion>
+
+      <Seccion id="seccion-transferencias" titulo="Cobro por transferencia">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="negocio-transferencia-alias" className="text-sm font-medium">Alias</label>
+          <input
+            id="negocio-transferencia-alias" value={valores.transferenciaAlias}
+            onChange={(e) => cambiar('transferenciaAlias', e.target.value)}
+            maxLength={20} autoComplete="off" spellCheck={false} placeholder="mi.alias.mp"
+            className={claseInput}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="negocio-transferencia-titular" className="text-sm font-medium">Titular</label>
+          <input
+            id="negocio-transferencia-titular" value={valores.transferenciaTitular}
+            onChange={(e) => cambiar('transferenciaTitular', e.target.value)}
+            maxLength={MAX_TITULAR_TRANSFERENCIA} autoComplete="off" placeholder="Nombre y apellido"
+            className={claseInput}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="negocio-transferencia-cuit" className="text-sm font-medium">CUIT / CUIL</label>
+          <input
+            id="negocio-transferencia-cuit" value={valores.transferenciaCuit}
+            // Solo dígitos: lo demás (letras, guiones, espacios) se descarta al escribir o pegar.
+            onChange={(e) => cambiar('transferenciaCuit', e.target.value.replace(/\D/g, ''))}
+            maxLength={11} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="20123456789"
+            aria-describedby="ayuda-cuit"
+            className={claseInput}
+          />
+          <AyudaCuit id="ayuda-cuit" cuit={valores.transferenciaCuit} />
+        </div>
+        {faltanDatos && (
+          <p role="status" className="text-xs text-muted">Completá los tres datos para ofrecer transferencia.</p>
+        )}
+      </Seccion>
 
       {avisoLogo && <AvisoFlotante mensaje={avisoLogo} onCerrar={() => setAvisoLogo('')} />}
 

@@ -45,7 +45,7 @@ export { KeyRound, Copy, ArrowUpDown } from 'lucide-react'
 export { FileUp, Download } from 'lucide-react'
 
 // Configuración — logo del negocio
-export { ImagePlus } from 'lucide-react'
+export { ImagePlus, Link } from 'lucide-react'
 
 // UI
 export { GripVertical } from 'lucide-react'

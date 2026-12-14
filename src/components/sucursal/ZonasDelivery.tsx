@@ -21,8 +21,8 @@ export interface ZonaFormulario {
   elegida: boolean
 }
 
-// Para mandar a la API: solo las tildadas. Un costo vacío viaja como inválido (no como 0),
-// así el servidor avisa en vez de dejar el envío gratis sin querer.
+// Para mandar a la API: solo las tildadas. Los costos nuevos arrancan en 0 (gratis) y el campo
+// vuelve a 0 si queda vacío; un vacío que llegue igual viaja como inválido, no como gratis.
 export function zonasParaEnviar(zonas: ZonaFormulario[]): ZonaDelivery[] {
   return zonas
     .filter((z) => z.elegida)
@@ -38,14 +38,16 @@ export function zonasParaEditar(filas: { costoEnvio: number; localidad: { nombre
 type LocalidadCercana = { nombre: string; provincia: string; partido: string | null }
 export type ConsultaCercanas = { direccion: string; localidad: string; provincia: string }
 
-const claseCosto = 'w-28 shrink-0 rounded-full border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40 aria-invalid:border-danger'
+const claseCosto = 'shrink-0 rounded-full border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 
-export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar }: {
+export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar, listaBaja = false }: {
   idPrefijo: string
   zonas: ZonaFormulario[]
   // Null mientras falten la localidad o la dirección del local.
   consulta: ConsultaCercanas | null
   onCambiar: (zonas: ZonaFormulario[]) => void
+  // Lista más corta, para que el paso del asistente entre en la pantalla sin scroll.
+  listaBaja?: boolean
 }) {
   const [estadoBusqueda, setEstado] = useState<'buscando' | 'listo' | 'error'>('listo')
   const [error, setError] = useState('')
@@ -98,7 +100,7 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar }: {
   function agregar(localidad: { nombre: string; provincia: string; partido?: string | null }) {
     setBusqueda('')
     setAvisoBusqueda('')
-    onCambiar([...zonas, { nombre: localidad.nombre, provincia: localidad.provincia, partido: localidad.partido ?? null, costo: '', elegida: true }])
+    onCambiar([...zonas, { nombre: localidad.nombre, provincia: localidad.provincia, partido: localidad.partido ?? null, costo: '0', elegida: true }])
   }
 
   const esDelLocal = (zona: ZonaFormulario) =>
@@ -109,44 +111,58 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar }: {
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sm font-medium">¿A qué localidades hacés delivery?</p>
-      <p className="text-xs text-muted">
-        Tildá las localidades donde hacés delivery y poné el costo de envío (0 = gratis).
-      </p>
+    <div className={`flex flex-col gap-2 ${listaBaja ? 'flex-1' : ''}`}>
+      {listaBaja ? (
+        <p className="text-sm font-medium">Localidades y costo de envío <span className="font-normal text-muted">(0 = gratis)</span></p>
+      ) : (
+        <>
+          <p className="text-sm font-medium">¿A qué localidades hacés delivery?</p>
+          <p className="text-xs text-muted">
+            Tildá las localidades donde hacés delivery y poné el costo de envío (0 = gratis).
+          </p>
+        </>
+      )}
 
-      {estado === 'esperando' && zonas.length === 0 && (
+      {!listaBaja && estado === 'esperando' && zonas.length === 0 && (
         <p className="text-sm text-muted">Completá la localidad y la dirección del local para ver las localidades cercanas.</p>
       )}
-      {estado === 'buscando' && <p className="text-sm text-muted" aria-live="polite">Buscando localidades cercanas…</p>}
-      {estado === 'error' && <p className="text-sm text-danger" role="alert">{error}</p>}
+      {!listaBaja && estado === 'buscando' && <p className="text-sm text-muted" aria-live="polite">Buscando localidades cercanas…</p>}
+      {!listaBaja && estado === 'error' && <p className="text-sm text-danger" role="alert">{error}</p>}
 
-      {zonas.length > 0 && (
-        <ul className="flex max-h-96 flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-surface p-2">
+      {(zonas.length > 0 || listaBaja) && (
+        <ul className={`flex ${listaBaja ? 'max-h-[14.25rem] min-h-32 flex-1 basis-0' : 'max-h-96'} flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-surface p-2`}>
+          {zonas.length === 0 && (
+            <li className="m-auto px-3 text-center text-sm text-muted" aria-live="polite">
+              {estado === 'error' ? error : 'Buscando localidades cercanas…'}
+            </li>
+          )}
           {zonas.map((zona, indice) => {
             const idZona = `${idPrefijo}zona-${indice}`
-            const faltaCosto = zona.elegida && zona.costo.trim() === ''
-            return (
+                        return (
               <li key={claveLugar(zona.nombre, zona.provincia)} className="flex items-center gap-3 rounded-xl px-2 py-1.5">
                 <input
                   id={idZona} type="checkbox" checked={zona.elegida}
-                  onChange={(e) => cambiarZona(indice, { elegida: e.target.checked })}
+                  onChange={(e) => cambiarZona(indice, { elegida: e.target.checked, ...(e.target.checked && zona.costo.trim() === '' ? { costo: '0' } : {}) })}
                   className="size-4 shrink-0 accent-accent"
                 />
                 <label htmlFor={idZona} className="flex min-w-0 flex-1 flex-col text-sm">
                   <span className="truncate">
                     {zona.nombre}
-                    {esDelLocal(zona) && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">Donde está el local</span>}
+                    {!listaBaja && esDelLocal(zona) && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">Donde está el local</span>}
                   </span>
-                  {detalle(zona) && <span className="truncate text-xs text-muted">{detalle(zona)}</span>}
+                  {listaBaja && esDelLocal(zona)
+                    ? <span className="truncate text-xs text-accent">Donde está el local</span>
+                    : detalle(zona) && <span className="truncate text-xs text-muted">{detalle(zona)}</span>}
                 </label>
                 <span className="text-sm text-muted">$</span>
                 <input
                   id={`${idZona}-costo`} aria-label={`Costo del envío a ${zona.nombre}`}
                   type="number" min="0" max={MAX_RECARGO_DELIVERY} step="1" inputMode="numeric" placeholder="Costo"
-                  disabled={!zona.elegida} value={zona.costo} aria-invalid={faltaCosto || undefined}
+                  disabled={!zona.elegida} value={zona.costo}
                   onChange={(e) => cambiarZona(indice, { costo: e.target.value })}
-                  className={claseCosto}
+                  // Si lo deja vacío, vuelve a 0 (gratis) en vez de quedar con un error.
+                  onBlur={() => { if (zona.costo.trim() === '') cambiarZona(indice, { costo: '0' }) }}
+                  className={`${listaBaja ? 'w-20' : 'w-28'} ${claseCosto}`}
                 />
               </li>
             )
@@ -154,9 +170,9 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar }: {
         </ul>
       )}
 
-      {estado !== 'esperando' && (
+      {(listaBaja || estado !== 'esperando') && (
         <div className="flex flex-col gap-1">
-          <label htmlFor={`${idPrefijo}zona-buscar`} className="text-sm">¿Falta alguna? Buscala y elegila de la lista</label>
+          <label htmlFor={`${idPrefijo}zona-buscar`} className="text-sm">{listaBaja ? '¿Falta alguna?' : '¿Falta alguna? Buscala y elegila de la lista'}</label>
           <CampoConSugerencias
             id={`${idPrefijo}zona-buscar`}
             valor={busqueda}
@@ -196,7 +212,7 @@ function mezclar(actuales: ZonaFormulario[], cercanas: LocalidadCercana[], local
     usadas.add(clave)
     const actual = porClave.get(clave)
     if (actual) return { ...actual, partido: l.partido ?? actual.partido }
-    return { nombre: l.nombre, provincia: l.provincia, partido: l.partido, costo: '', elegida: clave === claveLocal }
+    return { nombre: l.nombre, provincia: l.provincia, partido: l.partido, costo: '0', elegida: clave === claveLocal }
   })
   return [...lista, ...actuales.filter((z) => z.elegida && !usadas.has(claveLugar(z.nombre, z.provincia)))]
 }

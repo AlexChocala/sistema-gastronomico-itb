@@ -9,7 +9,7 @@ import { obtenerReglas } from '@/lib/negocio/modo'
 import { puedeConfigurarPin, validarPeticionPin } from '@/lib/caja/pin-peticion'
 
 export async function POST(request: Request) {
-  return conPersonal(request, { escritura: true }, async ({ idUsuario, rol }) => {
+  return conPersonal(request, { escritura: true, permitirAdmin: true }, async ({ idUsuario, rol }) => {
     if (!puedeConfigurarPin(rol, (await obtenerReglas(prisma)).modo)) {
       throw new ErrorPedido(403, 'Tu cuenta no utiliza PIN en este modo.')
     }

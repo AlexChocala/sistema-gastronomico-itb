@@ -86,7 +86,8 @@ const trazoIcono = 1.75
 // equipo chico desde Configuración y Usuarios vuelve a aparecer).
 const soloEnEquipo = new Set(['/pantallas/cocina', '/pantallas/entregas', '/pantallas/pedidos-mostrador'])
 
-// adminOpera (emprendedor y equipo chico): el administrador también atiende, así que ve Pantallas.
+// adminOpera (emprendedor y equipo chico): el administrador también atiende, así que ve todas
+// las Pantallas. En equipo grande ve solo Caja, para retirar efectivo.
 export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = false, adminOpera = false }: { rol: string; nombreNegocio: string; logoUrl?: string | null; sinCocina?: boolean; adminOpera?: boolean }) {
   const rutaActual = usePathname()
   const seccionesVisibles = secciones.filter((seccion) => esVisible(seccion.roles, rol))
@@ -159,8 +160,8 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = f
                 </span>
               )
             })}
-            {/* En equipo grande el admin no opera pedidos: Caja y Cocina no son para él. */}
-            {seccion.conPantallas && (rol !== 'admin' || adminOpera) && (
+            {/* En equipo grande el admin no opera pedidos: de las pantallas, solo Caja. */}
+            {seccion.conPantallas && (
               <details className="group">
                 <summary className={claseItem + ' cursor-pointer list-none text-muted hover:bg-surface-muted/60 hover:text-text [&::-webkit-details-marker]:hidden'}>
                   <MonitorPlay strokeWidth={trazoIcono} className={claseIcono} />
@@ -168,7 +169,7 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = f
                   <ChevronDown size={16} strokeWidth={trazoIcono} className="ml-auto transition-transform group-open:rotate-180" />
                 </summary>
                 <div className="mt-1 ml-5 flex flex-col gap-1 border-l border-border pl-1.5">
-                  {pantallas.filter((pantalla) => !sinCocina || !soloEnEquipo.has(pantalla.href)).map((pantalla) => {
+                  {pantallas.filter((pantalla) => (rol !== 'admin' || adminOpera || pantalla.href === '/pantallas/caja') && (!sinCocina || !soloEnEquipo.has(pantalla.href))).map((pantalla) => {
                     const Icono = pantalla.icono
                     return (
                       <a key={pantalla.href} href={pantalla.href} target="_blank" rel="noopener noreferrer" className={claseSubItem + ' text-muted hover:bg-surface-muted/60 hover:text-text'}>

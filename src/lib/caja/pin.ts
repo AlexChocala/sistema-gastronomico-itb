@@ -11,11 +11,11 @@ import { obtenerReglas } from '@/lib/negocio/modo'
 import { cifrarPin, descifrarPin } from './pin-cifrado'
 
 // A quién se busca cuando alguien escribe un PIN: empleados y supervisores de la sucursal y,
-// en equipo chico, también el administrador (que no tiene sucursal asignada).
-function duenosPosibles(idSucursal: number, adminUsaPin: boolean) {
+// si corresponde, también el administrador (que no tiene sucursal asignada).
+function duenosPosibles(idSucursal: number, admiteAdmin: boolean) {
   return [
     { idSucursal, rol: { nombre: { in: ['empleado', 'supervisor'] } } },
-    ...(adminUsaPin ? [{ rol: { nombre: 'admin' } }] : []),
+    ...(admiteAdmin ? [{ rol: { nombre: 'admin' } }] : []),
   ]
 }
 
@@ -113,11 +113,11 @@ export async function consultarPin(db: PrismaClient, idUsuario: number, secreto 
 // inexistentes).
 const fallosPorSucursal = new Map<number, { fallos: number; bloqueadoHasta: number }>()
 
-async function identificarSinSesion(db: PrismaClient, idSucursal: number, pin: string, adminUsaPin: boolean): Promise<number> {
+async function identificarSinSesion(db: PrismaClient, idSucursal: number, pin: string, admiteAdmin: boolean): Promise<number> {
   const registro = fallosPorSucursal.get(idSucursal) ?? { fallos: 0, bloqueadoHasta: 0 }
   if (registro.bloqueadoHasta > Date.now()) throw new ErrorPedido(429, `Demasiados PIN incorrectos. Esperá ${MINUTOS_BLOQUEO_PIN} minutos.`)
   const dueno = await db.usuario.findFirst({
-    where: { pinClave: clavePin(pin), activo: true, OR: duenosPosibles(idSucursal, adminUsaPin) },
+    where: { pinClave: clavePin(pin), activo: true, OR: duenosPosibles(idSucursal, admiteAdmin) },
     select: { idUsuario: true },
   })
   if (!dueno) {
@@ -135,15 +135,20 @@ export async function identificarPorPin(
   db: PrismaClient,
   sesion: { idUsuario: number | null; idSucursal: number },
   pin: unknown,
+  // `retiro`: el PIN es para retirar efectivo, no para cobrar ni para manejar el turno.
+  { retiro = false }: { retiro?: boolean } = {},
 ): Promise<number> {
   const reglas = await obtenerReglas(db)
+  // En equipo grande el PIN del administrador vale solo para retiros: nunca para cobrar,
+  // tampoco escrito desde la sesión de otra persona.
+  const admiteAdmin = reglas.adminUsaPin && (reglas.adminCobra || retiro)
   // Emprendedor: el administrador trabaja solo y cobra sin PIN; el responsable es él.
   if (sesion.idUsuario !== null && reglas.adminCobra && !reglas.adminUsaPin) {
     const quien = await db.usuario.findUnique({ where: { idUsuario: sesion.idUsuario }, select: { rol: { select: { nombre: true } } } })
     if (quien?.rol.nombre === 'admin') return sesion.idUsuario
   }
   if (!pinValido(pin)) throw new ErrorPedido(400, MENSAJE_PIN)
-  if (sesion.idUsuario === null) return identificarSinSesion(db, sesion.idSucursal, pin, reglas.adminUsaPin)
+  if (sesion.idUsuario === null) return identificarSinSesion(db, sesion.idSucursal, pin, admiteAdmin)
   const idSesion = sesion.idUsuario
 
   const sesionActual = await db.usuario.findUnique({ where: { idUsuario: idSesion }, select: { pinBloqueadoHasta: true } })
@@ -153,7 +158,7 @@ export async function identificarPorPin(
 
   const dueno = await db.usuario.findFirst({
     where: {
-      pinClave: clavePin(pin), activo: true, OR: duenosPosibles(sesion.idSucursal, reglas.adminUsaPin),
+      pinClave: clavePin(pin), activo: true, OR: duenosPosibles(sesion.idSucursal, admiteAdmin),
     },
     select: { idUsuario: true },
   })

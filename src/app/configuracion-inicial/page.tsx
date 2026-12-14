@@ -1,4 +1,4 @@
-// Asistente de primera configuración: datos del negocio y primeras sucursales. Vive
+// Asistente de primera configuración: datos del negocio y primera sucursal. Vive
 // fuera de (panel) porque el layout del panel manda acá mientras el sistema no esté
 // configurado (ver lib/negocio/configuracion-inicial.ts); si estuviera adentro, se redirigiría
 // a sí mismo sin fin.
@@ -16,9 +16,9 @@ import { Settings, TriangleAlert } from '@/components/icons'
 
 function PantallaConfiguracion({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-bg p-6 md:p-10">
+    <div className="flex min-h-screen flex-col bg-bg px-4 py-4 md:px-10 md:py-5 [@media(max-height:760px)]:py-2">
       <LogoMise />
-      <main className="flex flex-1 items-center justify-center py-10">{children}</main>
+      <main className="flex flex-1 items-center justify-center py-4 [@media(max-height:760px)]:py-2">{children}</main>
     </div>
   )
 }
@@ -55,13 +55,12 @@ export default async function ConfiguracionInicialPage() {
     )
   }
 
-  const [negocio, localidades, totalSucursales, sucursalesActivas] = await Promise.all([
+  const [negocio, localidades, sucursalesActivas] = await Promise.all([
     prisma.negocio.findUnique({ where: { idNegocio: 1 }, select: { idNegocio: true } }),
     prisma.localidad.findMany({
       select: { idLocalidad: true, nombre: true, provincia: { select: { nombre: true } } },
       orderBy: [{ nombre: 'asc' }, { idLocalidad: 'asc' }],
     }),
-    prisma.sucursal.count(),
     prisma.sucursal.count({ where: { activa: true } }),
   ])
 
@@ -89,7 +88,6 @@ export default async function ConfiguracionInicialPage() {
     <PantallaConfiguracion>
       <ConfiguracionInicialForm
         localidades={localidades}
-        totalSucursales={totalSucursales}
         sucursalesActivas={sucursalesActivas}
       />
     </PantallaConfiguracion>

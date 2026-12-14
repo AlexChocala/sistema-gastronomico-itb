@@ -15,7 +15,7 @@ test('solo se aceptan los 3 modos', () => {
 test('reglas de cada modo', () => {
   assert.deepEqual(reglasDelModo('emprendedor'), { adminCobra: true, adminUsaPin: false, unaSolaSucursal: true, maxUsuarios: 1 })
   assert.deepEqual(reglasDelModo('chico'), { adminCobra: true, adminUsaPin: true, unaSolaSucursal: true, maxUsuarios: 5 })
-  assert.deepEqual(reglasDelModo('grande'), { adminCobra: false, adminUsaPin: false, unaSolaSucursal: false, maxUsuarios: null })
+  assert.deepEqual(reglasDelModo('grande'), { adminCobra: false, adminUsaPin: true, unaSolaSucursal: false, maxUsuarios: null })
 })
 
 test('obtenerModo lee el modo guardado', async () => {
@@ -48,4 +48,27 @@ test('en emprendedor el administrador cobra sin PIN', async () => {
 test('en equipo chico y grande hace falta el PIN', async () => {
   await assert.rejects(quienCobra('chico', 'admin', null), /PIN/)
   await assert.rejects(quienCobra('grande', 'empleado', null), /PIN/)
+})
+
+// ¿Se busca al administrador entre los posibles dueños del PIN?
+async function admiteAlAdmin(modo: string, retiro: boolean) {
+  const { identificarPorPin } = await import('../src/lib/caja/pin')
+  process.env.NEXTAUTH_SECRET ??= 'secreto-de-prueba'
+  let roles = ''
+  const db = {
+    negocio: { findUnique: async () => ({ modo }) },
+    usuario: {
+      findUnique: async () => ({ rol: { nombre: 'empleado' }, pinBloqueadoHasta: null }),
+      findFirst: async ({ where }: { where: { OR: unknown } }) => { roles = JSON.stringify(where.OR); return { idUsuario: 1 } },
+      update: async () => ({}),
+    },
+  }
+  await identificarPorPin(db as never, { idUsuario: 7, idSucursal: 1 }, '1234', { retiro })
+  return roles.includes('admin')
+}
+
+test('en equipo grande el PIN del administrador sirve para retirar y no para cobrar', async () => {
+  assert.equal(await admiteAlAdmin('grande', true), true)
+  assert.equal(await admiteAlAdmin('grande', false), false)
+  assert.equal(await admiteAlAdmin('chico', false), true)
 })

@@ -1,6 +1,5 @@
 // Reglas compartidas por el formulario, la API y el cierre. Un retiro solo mueve efectivo;
 // no modifica ventas ni transferencias.
-import { reglasDelModo, type ModoSistema } from '@/lib/negocio/modos'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
 
 export const MAX_MONTO_RETIRO = 100_000_000
@@ -8,8 +7,8 @@ export const MAX_MOTIVO_RETIRO = 50
 const idValido = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0 && v <= 2147483647
 const uuidValido = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)
 
-export function puedeRegistrarRetiro(rol: string, modo: ModoSistema) {
-  return rol === 'supervisor' || (rol === 'admin' && reglasDelModo(modo).adminCobra)
+export function puedeRegistrarRetiro(rol: string) {
+  return rol === 'supervisor' || rol === 'admin'
 }
 
 export function saldoEfectivo(inicial: number, cobrado: number, retirado: number) {

@@ -9,8 +9,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
-import { Radio } from '@/components/ui/Radio'
-import { INFO_MODOS, MODOS, type ModoSistema } from '@/lib/negocio/modos'
+import { TarjetasModo } from '@/components/configuracion/TarjetasModo'
+import { INFO_MODOS, type ModoSistema } from '@/lib/negocio/modos'
 import { olvidarCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
 interface Requisito {
@@ -97,31 +97,14 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
 
   return (
     <section aria-labelledby="titulo-modo" className="flex flex-col gap-5 rounded-3xl bg-surface p-6 shadow-sm">
-      <div>
-        <h2 id="titulo-modo" className="font-semibold">¿Cómo trabaja tu equipo?</h2>
-        <p className="mt-1 text-sm text-muted">El sistema se adapta según el tamaño de tu equipo.</p>
-      </div>
+      <h2 id="titulo-modo" className="font-semibold">Cómo trabaja tu equipo</h2>
 
-      <fieldset className="grid gap-3 md:grid-cols-3">
-        <legend className="sr-only">Modo del sistema</legend>
-        {MODOS.map((opcion) => (
-          <label
-            key={opcion}
-            className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition-colors ${
-              elegido === opcion ? 'border-accent bg-bg' : 'border-border hover:bg-bg'
-            }`}
-          >
-            <Radio name="modo-sistema" value={opcion} checked={elegido === opcion} onChange={() => { setElegido(opcion); setRequisitos([]); setError('') }} />
-            <span className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold">
-                {INFO_MODOS[opcion].titulo}
-                {actual === opcion && <span className="ml-2 text-xs font-normal text-muted">(actual)</span>}
-              </span>
-              <span className="text-sm text-muted">{INFO_MODOS[opcion].descripcion}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <TarjetasModo
+        nombre="modo-sistema"
+        elegido={elegido}
+        actual={actual}
+        onElegir={(opcion) => { setElegido(opcion); setRequisitos([]); setError('') }}
+      />
 
       {requisitos.length > 0 && (
         <Aviso tipo="info" titulo={`Para pasar a ${INFO_MODOS[elegido].titulo}`}>
@@ -142,9 +125,9 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
 
       {error && <Aviso tipo="error">{error}</Aviso>}
 
-      {requisitos.length === 0 && (
+      {requisitos.length === 0 && elegido !== actual && (
         <div>
-          <button type="button" onClick={guardar} disabled={guardando || elegido === actual} className={claseBoton}>
+          <button type="button" onClick={guardar} disabled={guardando} className={claseBoton}>
             {guardando ? 'Guardando…' : 'Cambiar modo'}
           </button>
         </div>

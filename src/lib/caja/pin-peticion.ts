@@ -1,8 +1,8 @@
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
-import type { ModoSistema } from '@/lib/negocio/modos'
+import { reglasDelModo, type ModoSistema } from '@/lib/negocio/modos'
 
 export function puedeConfigurarPin(rol: string, modo: ModoSistema) {
-  return rol === 'empleado' || rol === 'supervisor' || (rol === 'admin' && modo === 'chico')
+  return rol === 'empleado' || rol === 'supervisor' || (rol === 'admin' && reglasDelModo(modo).adminUsaPin)
 }
 
 export function validarPeticionPin(cuerpo: unknown) {

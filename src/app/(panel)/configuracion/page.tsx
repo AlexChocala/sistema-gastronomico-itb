@@ -37,10 +37,7 @@ export default async function ConfiguracionPage() {
   return (
     <main className="flex flex-col gap-6 p-6" lang="es">
       <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="page-title">Configuración</h1>
-          <p className="mt-1 text-sm text-muted">{esAdmin ? 'La apariencia del sistema y los datos de tu restaurante.' : 'Personalizá la apariencia del sistema.'}</p>
-        </div>
+        <h1 className="page-title">Configuración</h1>
         <ConfiguracionApariencia />
       </header>
 

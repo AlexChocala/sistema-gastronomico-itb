@@ -29,8 +29,8 @@ export function mismoOrigen(request: Request) {
 export type Personal = { idUsuario: number; idSucursal: number; rol: string }
 
 // Persona con sesión que opera una sucursal: la sucursal sale de la sesión, nunca del cliente.
-// `escritura` exige además el mismo origen. El administrador solo mira, salvo en los modos
-// emprendedor y equipo chico, donde también cobra.
+// `escritura` exige además el mismo origen. En equipo grande el administrador no opera la
+// caja: solo entra donde se pide `permitirAdmin` (consultas, retiros y su propio PIN).
 export async function conPersonal(
   request: Request,
   { escritura, permitirAdmin = false }: { escritura: boolean; permitirAdmin?: boolean },

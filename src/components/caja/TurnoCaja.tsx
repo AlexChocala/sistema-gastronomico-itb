@@ -169,3 +169,40 @@ export function CierreCaja({
     </div>
   )
 }
+
+// Equipo grande: lo que ve el administrador en Caja. No cobra ni abre o cierra turnos; solo
+// retira efectivo de una caja abierta (`children` es el botón de retiros).
+export function CajaSoloRetiros({
+  cajas, caja, onElegirCaja, children,
+}: {
+  cajas: CajaConTurno[]
+  caja: CajaConTurno
+  onElegirCaja: (idCaja: number) => void
+  children: React.ReactNode
+}) {
+  return (
+    <main className="flex min-h-screen flex-col gap-6 bg-bg p-6">
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="page-title">Caja</h1>
+        <PastillaSucursal />
+      </header>
+      <div className="m-auto flex w-full max-w-sm flex-col items-center gap-4 rounded-3xl bg-surface p-6 text-center shadow-sm">
+        <span className="flex size-14 items-center justify-center rounded-full bg-accent-soft text-accent">
+          <Wallet className="size-6" aria-hidden="true" />
+        </span>
+        <h2 className="text-lg font-semibold">Retiro de efectivo</h2>
+        {cajas.length > 1 && (
+          <select
+            aria-label="Caja" value={caja.idCaja} onChange={(e) => onElegirCaja(Number(e.target.value))}
+            className={claseCampoCaja}
+          >
+            {cajas.map((c) => (
+              <option key={c.idCaja} value={c.idCaja}>{c.nombre}</option>
+            ))}
+          </select>
+        )}
+        {caja.turno ? children : <p className="text-sm text-muted">Esta caja está cerrada. La abre el personal del local.</p>}
+      </div>
+    </main>
+  )
+}

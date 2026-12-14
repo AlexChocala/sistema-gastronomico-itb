@@ -88,13 +88,11 @@ function escenario() {
   }
 }
 
-test('retiros: permisos por rol y modo', () => {
-  for (const modo of ['emprendedor', 'chico', 'grande'] as const) {
-    assert.equal(puedeRegistrarRetiro('supervisor', modo), true)
-    assert.equal(puedeRegistrarRetiro('empleado', modo), false)
-    assert.equal(puedeRegistrarRetiro('admin', modo), modo !== 'grande')
-    assert.equal(puedeRegistrarRetiro('otro', modo), false)
-  }
+test('retiros: permisos por rol', () => {
+  assert.equal(puedeRegistrarRetiro('supervisor'), true)
+  assert.equal(puedeRegistrarRetiro('admin'), true)
+  assert.equal(puedeRegistrarRetiro('empleado'), false)
+  assert.equal(puedeRegistrarRetiro('otro'), false)
 })
 
 test('retiros: valida monto positivo, centavos, motivo, turno y referencia', () => {
@@ -193,12 +191,11 @@ test('retiros: relee permisos, cuentas activas y contraseña antes de escribir',
   }
 })
 
-test('retiros: administrador solo registra en emprendedor y equipo chico', async () => {
+test('retiros: el administrador puede registrarlos en los tres modos', async () => {
   for (const modo of ['emprendedor', 'chico', 'grande']) {
     const e = escenario(); e.modo(modo)
     const accion = registrarRetiro(e.db, { ...personal, idUsuario: 4 }, 4, datos())
-    if (modo === 'grande') await assert.rejects(accion, errorEstado(403))
-    else assert.equal((await accion).retiro.responsable, 'Admin Uno')
+    assert.equal((await accion).retiro.responsable, 'Admin Uno')
   }
 })
 

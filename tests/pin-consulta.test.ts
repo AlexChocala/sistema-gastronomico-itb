@@ -95,7 +95,7 @@ test('no muestra una copia cifrada adulterada ni un PIN que no coincide con el H
 
 test('solo los roles y modos que usan PIN pueden configurarlo', () => {
   for (const modo of ['emprendedor', 'chico', 'grande'] as const) {
-    assert.equal(puedeConfigurarPin('admin', modo), modo === 'chico')
+    assert.equal(puedeConfigurarPin('admin', modo), modo !== 'emprendedor')
     assert.equal(puedeConfigurarPin('supervisor', modo), true)
     assert.equal(puedeConfigurarPin('empleado', modo), true)
     assert.equal(puedeConfigurarPin('desconocido', modo), false)

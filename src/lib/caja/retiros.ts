@@ -1,6 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { ErrorPedido } from '@/lib/pedidos/pedidos-validacion'
-import { obtenerModo } from '@/lib/negocio/modo'
 import { efectivoCobradoEnTurno, efectivoRetiradoEnTurno, exigirTurnoAbierto } from './turnos'
 import { puedeRegistrarRetiro, saldoEfectivo, validarRetiro, type DatosRetiro } from './retiros-reglas'
 
@@ -13,8 +12,7 @@ async function exigirPermiso(db: Db, idUsuario: number, idSucursal: number) {
   const usuario = await db.usuario.findUnique({ where: { idUsuario }, select: {
     activo: true, debeCambiarContrasena: true, idSucursal: true, sucursal: { select: { activa: true } }, rol: { select: { nombre: true } },
   } })
-  const modo = await obtenerModo(db)
-  if (!usuario?.activo || usuario.debeCambiarContrasena || !puedeRegistrarRetiro(usuario.rol.nombre, modo)) throw new ErrorPedido(403, 'No tenés permiso para registrar retiros de caja.')
+  if (!usuario?.activo || usuario.debeCambiarContrasena || !puedeRegistrarRetiro(usuario.rol.nombre)) throw new ErrorPedido(403, 'No tenés permiso para registrar retiros de caja.')
   if (usuario.rol.nombre === 'supervisor' && (usuario.idSucursal !== idSucursal || !usuario.sucursal?.activa)) throw new ErrorPedido(403, 'Solo podés registrar retiros en tu sucursal activa.')
 }
 

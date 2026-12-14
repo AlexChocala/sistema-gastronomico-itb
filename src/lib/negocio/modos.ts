@@ -33,9 +33,11 @@ export function esModo(valor: unknown): valor is ModoSistema {
 }
 
 export interface ReglasModo {
-  // El administrador puede tomar pedidos, cobrar y registrar retiros de caja.
+  // El administrador puede tomar pedidos, cobrar y abrir o cerrar la caja. Los retiros de
+  // efectivo los puede registrar en todos los modos.
   adminCobra: boolean
-  // El administrador cobra con PIN (en emprendedor cobra sin PIN: siempre es él).
+  // El administrador tiene PIN de caja (en emprendedor no hace falta: siempre es él). En
+  // equipo grande le sirve solo para retirar efectivo.
   adminUsaPin: boolean
   // Se trabaja con una sola sucursal.
   unaSolaSucursal: boolean
@@ -50,6 +52,6 @@ export function reglasDelModo(modo: ModoSistema): ReglasModo {
     case 'chico':
       return { adminCobra: true, adminUsaPin: true, unaSolaSucursal: true, maxUsuarios: MAX_USUARIOS_EQUIPO_CHICO }
     case 'grande':
-      return { adminCobra: false, adminUsaPin: false, unaSolaSucursal: false, maxUsuarios: null }
+      return { adminCobra: false, adminUsaPin: true, unaSolaSucursal: false, maxUsuarios: null }
   }
 }

@@ -42,7 +42,7 @@ import { OpcionesItem } from '@/components/pedidos/OpcionesItem'
 import { CampoMonto, CampoPinCaja } from '@/components/caja/CamposCaja'
 import { Casilla } from '@/components/ui/Casilla'
 import { Radio } from '@/components/ui/Radio'
-import { AperturaCaja, CierreCaja } from '@/components/caja/TurnoCaja'
+import { AperturaCaja, CajaSoloRetiros, CierreCaja } from '@/components/caja/TurnoCaja'
 import { RetirosCaja } from '@/components/caja/RetirosCaja'
 import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
 import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
@@ -881,6 +881,13 @@ export default function CajaPage() {
   }
   if (!turnos.caja) {
     return <p role="alert" className="p-10 text-center text-muted">Esta sucursal no tiene cajas. Pedile al administrador que cree una.</p>
+  }
+  if (turnos.soloRetiros) {
+    return (
+      <CajaSoloRetiros cajas={turnos.cajas} caja={turnos.caja} onElegirCaja={turnos.elegirCaja}>
+        <RetirosCaja caja={turnos.caja} onActualizar={() => { void turnos.recargar() }} />
+      </CajaSoloRetiros>
+    )
   }
   // Mientras se ve el resumen del cierre, el turno todavía figura abierto: así no desaparece.
   if (!turnos.turno) {

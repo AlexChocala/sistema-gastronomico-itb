@@ -12,12 +12,15 @@ export const MAX_NOMBRE_NEGOCIO = 100
 export const MAX_DESCRIPCION_NEGOCIO = 150
 export const MAX_LINK_RED_SOCIAL = 200
 
+export type RedSocial = 'instagram' | 'tiktok' | 'facebook'
+
 type DatosNegocioInicial = {
   nombre: string
   descripcion: string | null
-}
-
-export type RedSocial = 'instagram' | 'tiktok' | 'facebook'
+  transferenciaAlias?: string | null
+  transferenciaCuit?: string | null
+  transferenciaTitular?: string | null
+} & Partial<Record<RedSocial, string | null>>
 
 // Dominios aceptados por red (se comparan en minúsculas, tal como los deja URL). Así el
 // menú digital nunca muestra un "Instagram" que en realidad lleva a otro sitio.
@@ -173,14 +176,24 @@ export function normalizarRedSocial(red: RedSocial, valor: unknown): string | nu
 
 export function validarNegocioInicial(cuerpo: unknown): DatosNegocioInicial {
   const datos = objetoNegocio(cuerpo)
-  const permitidos = ['nombre', 'descripcion']
+  const redes = Object.keys(REDES_SOCIALES) as RedSocial[]
+  const transferencia = ['transferenciaAlias', 'transferenciaCuit', 'transferenciaTitular']
+  const permitidos = ['nombre', 'descripcion', ...redes, ...transferencia]
   if (Object.keys(datos).some((c) => !permitidos.includes(c))) {
     throw new ErrorConfiguracion(400, 'Los datos del negocio tienen campos que no se reconocen.')
   }
-  return {
+  const salida: DatosNegocioInicial = {
     nombre: validarNombre(datos.nombre),
     descripcion: 'descripcion' in datos ? validarDescripcion(datos.descripcion) : null,
   }
+  // Redes y datos de transferencia: opcionales, con las mismas reglas que en Configuración.
+  for (const red of redes) {
+    if (red in datos) salida[red] = normalizarRedSocial(red, datos[red])
+  }
+  if ('transferenciaAlias' in datos) salida.transferenciaAlias = validarAlias(datos.transferenciaAlias)
+  if ('transferenciaCuit' in datos) salida.transferenciaCuit = validarCuit(datos.transferenciaCuit)
+  if ('transferenciaTitular' in datos) salida.transferenciaTitular = validarTitular(datos.transferenciaTitular)
+  return salida
 }
 
 // Edición desde Configuración. El logo no pasa por acá: tiene su propio endpoint.

@@ -97,6 +97,11 @@ interface CamposSucursalProps {
   extraTrasDatos?: React.ReactNode
   // Bloque extra al final de la columna izquierda (solo con dosColumnas).
   extraIzquierda?: React.ReactNode
+  // Asistente de configuración inicial: 'local' muestra solo nombre, WhatsApp y ubicación,
+  // sin títulos de sección; 'entrega' muestra solo las formas de entrega con sus localidades.
+  modo?: 'completo' | 'local' | 'entrega'
+  // Línea extra justo debajo del nombre (solo con modo 'local').
+  bajoNombre?: React.ReactNode
   onCambiar: <C extends keyof ValoresSucursal>(campo: C, valor: ValoresSucursal[C]) => void
   onCambiarLocalidadNueva: (campo: keyof ValoresLocalidadNueva, valor: string) => void
   onUsarLocalidadNueva: (usar: boolean) => void
@@ -112,6 +117,8 @@ export function CamposSucursal({
   dosColumnas = false,
   extraTrasDatos,
   extraIzquierda,
+  modo = 'completo',
+  bajoNombre,
   onCambiar,
   onCambiarLocalidadNueva,
   onUsarLocalidadNueva,
@@ -188,18 +195,35 @@ export function CamposSucursal({
       </SeccionFormulario>
   )
 
-  const ubicacion = (
-      <SeccionFormulario icono={MapPin} titulo="Ubicación" tarjeta={dosColumnas}>
-        <div className="grid gap-4 sm:grid-cols-2">
+  // En el asistente los campos van en una sola columna (al lado está la vista previa).
+  const enColumna = modo === 'local'
+  const anchoCompleto = enColumna ? '' : 'sm:col-span-2'
+  const claseCampo = enColumna ? 'flex flex-col gap-1.5 [@media(max-height:760px)]:gap-0.5' : 'flex flex-col gap-1.5'
+
+  const cargaAMano = (
+    <>
+      ¿No aparece?{' '}
+      <button
+        type="button"
+        onClick={() => { onUsarLocalidadNueva(true); setManual(true) }}
+        className="cursor-pointer text-accent hover:underline"
+      >
+        Cargarla a mano
+      </button>
+    </>
+  )
+
+  const contenidoUbicacion = (
+        <div className={enColumna ? 'flex flex-col gap-3 [@media(max-height:760px)]:gap-1.5' : 'grid gap-4 sm:grid-cols-2'}>
           {/* Localidad: un solo campo que arranca vacío. Buscás, elegís una sugerencia y queda fija. */}
-          <div className={`flex flex-col gap-1.5 ${manual ? 'sm:col-span-2' : ''}`}>
+          <div className={`${claseCampo} ${manual ? anchoCompleto : ''}`}>
             <span className={claseEtiqueta}>Localidad</span>
             {manual ? (
               <>
                 {avisoGeoref && (
                   <p className={claseAyuda}>No pudimos consultar el buscador de localidades. Cargala a mano.</p>
                 )}
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className={enColumna ? 'grid gap-2 [@media(max-height:760px)]:grid-cols-2' : 'grid gap-3 sm:grid-cols-2'}>
                   <input
                     id={id('localidad-nueva')}
                     aria-label="Nombre de la localidad"
@@ -254,26 +278,19 @@ export function CamposSucursal({
                     setManual(true)
                   }}
                   textoSinResultados="No encontramos esa localidad."
+                  pie={enColumna ? cargaAMano : undefined}
                   placeholder="Escribí y elegí (ej: Avellaneda)"
                   required
                   maxLength={100}
                   className={claseInput}
                 />
-                <p className={claseAyuda}>
-                  ¿No aparece?{' '}
-                  <button
-                    type="button"
-                    onClick={() => { onUsarLocalidadNueva(true); setManual(true) }}
-                    className="cursor-pointer text-accent hover:underline"
-                  >
-                    Cargarla a mano
-                  </button>
-                </p>
+                {/* En el asistente la opción aparece recién dentro de la lista, al buscar. */}
+                {!enColumna && <p className={claseAyuda}>{cargaAMano}</p>}
               </>
             )}
           </div>
 
-          <div className={`flex flex-col gap-1.5 ${manual ? 'sm:col-span-2' : ''}`}>
+          <div className={`${claseCampo} ${manual ? anchoCompleto : ''}`}>
             <label htmlFor={id('direccion')} className={claseEtiqueta}>Dirección</label>
             <CampoConSugerencias
               id={id('direccion')}
@@ -294,7 +311,7 @@ export function CamposSucursal({
             />
           </div>
 
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
+          <div className={`${claseCampo} ${anchoCompleto}`}>
             <div className="flex items-center gap-2">
               <label htmlFor={id('linkMaps')} className={claseEtiqueta}>Link de Google Maps</label>
               <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Opcional</span>
@@ -320,16 +337,21 @@ export function CamposSucursal({
             {linkMapsInvalido ? (
               <p className="text-xs text-danger">{MENSAJE_LINK_MAPS}</p>
             ) : (
-              <p className={claseAyuda}>En Google Maps: Compartir, Copiar link.</p>
+              modo !== 'local' && <p className={claseAyuda}>En Google Maps: Compartir, Copiar link.</p>
             )}
           </div>
         </div>
+  )
+
+  const ubicacion = (
+      <SeccionFormulario icono={MapPin} titulo="Ubicación" tarjeta={dosColumnas}>
+        {contenidoUbicacion}
       </SeccionFormulario>
   )
 
-  const entrega = (
-      <SeccionFormulario icono={Bike} titulo="Formas de entrega" tarjeta={dosColumnas}>
-        <fieldset className="grid gap-3 sm:grid-cols-2">
+  const contenidoEntrega = (
+      <>
+        <fieldset className={modo === 'entrega' ? 'mb-4 grid grid-cols-2 gap-2 [@media(max-height:760px)]:mb-1' : 'grid gap-3 sm:grid-cols-2'}>
           <legend className="sr-only">Formas de entrega</legend>
           {formasEntrega.map(({ campo, etiqueta, icono: Icono }) => (
             <label
@@ -344,7 +366,7 @@ export function CamposSucursal({
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg text-muted transition-colors group-has-checked:bg-brand group-has-checked:text-on-brand">
                 <Icono className="size-4" strokeWidth={1.75} aria-hidden="true" />
               </span>
-              <span className="min-w-0 flex-1 text-sm font-medium">{etiqueta}</span>
+              <span className="min-w-0 flex-1 text-sm font-medium">{modo === 'entrega' && campo === 'ofreceRetiro' ? 'Retiro' : etiqueta}</span>
               <span
                 aria-hidden="true"
                 className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-border text-on-brand transition-colors group-has-checked:border-accent group-has-checked:bg-brand"
@@ -356,6 +378,7 @@ export function CamposSucursal({
         </fieldset>
         {valores.ofreceDelivery && (
           <ZonasDelivery
+            listaBaja={modo === 'entrega'}
             idPrefijo={idPrefijo}
             zonas={valores.zonas}
             onCambiar={(zonas) => onCambiar('zonas', zonas)}
@@ -364,8 +387,46 @@ export function CamposSucursal({
             } : null}
           />
         )}
+      </>
+  )
+
+  const entrega = (
+      <SeccionFormulario icono={Bike} titulo="Formas de entrega" tarjeta={dosColumnas}>
+        {contenidoEntrega}
       </SeccionFormulario>
   )
+
+  if (modo === 'local') {
+    return (
+      <div className="flex flex-col gap-3 [@media(max-height:760px)]:gap-1.5">
+        <div className={claseCampo}>
+          <label htmlFor={id('nombre')} className={claseEtiqueta}>Nombre del local</label>
+          <input
+            id={id('nombre')} name="nombre" value={valores.nombre} onChange={cambiar} required maxLength={100}
+            placeholder="Ej: Avellaneda" autoFocus
+            className={claseInput}
+          />
+          {bajoNombre}
+        </div>
+        <div className={claseCampo}>
+          <label htmlFor={id('whatsapp')} className={claseEtiqueta}>WhatsApp</label>
+          <input
+            id={id('whatsapp')} name="whatsapp" type="tel" inputMode="numeric"
+            placeholder="Ej: 1123493023"
+            pattern="[\s\-\(\)]*[1-9]([\s\-\(\)]*\d){9}[\s\-\(\)]*"
+            title={MENSAJE_WHATSAPP}
+            value={valores.whatsapp} onChange={cambiar}
+            className={claseInput}
+          />
+        </div>
+        {contenidoUbicacion}
+      </div>
+    )
+  }
+
+  if (modo === 'entrega') {
+    return <div className="flex flex-1 flex-col gap-3">{contenidoEntrega}</div>
+  }
 
   if (dosColumnas) {
     return (

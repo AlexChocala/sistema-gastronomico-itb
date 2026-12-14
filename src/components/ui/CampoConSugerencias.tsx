@@ -5,7 +5,7 @@
 // descarta la respuesta de una búsqueda vieja si ya se tipeó otra cosa. Sin `buscar` es un
 // input común. Si la búsqueda falla avisa con `onFalla` y el campo sigue siendo escribible.
 
-import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { MapPin } from '@/components/icons'
 
 const PAUSA_MS = 300
@@ -27,6 +27,8 @@ interface CampoConSugerenciasProps<T extends OpcionSugerida> {
   onFalla?: () => void
   // Qué decir cuando la búsqueda no encuentra nada.
   textoSinResultados: string
+  // Salida alternativa al final de la lista, cuando la búsqueda ya respondió.
+  pie?: ReactNode
   placeholder?: string
   deshabilitado?: boolean
   required?: boolean
@@ -36,7 +38,7 @@ interface CampoConSugerenciasProps<T extends OpcionSugerida> {
 }
 
 export function CampoConSugerencias<T extends OpcionSugerida>({
-  id, name, valor, onCambiar, buscar, onElegir, onFalla, textoSinResultados,
+  id, name, valor, onCambiar, buscar, onElegir, onFalla, textoSinResultados, pie,
   placeholder, deshabilitado, required, maxLength, className, ariaLabel,
 }: CampoConSugerenciasProps<T>) {
   const [abierto, setAbierto] = useState(false)
@@ -116,14 +118,16 @@ export function CampoConSugerencias<T extends OpcionSugerida>({
   const hayLista = abierto && estado !== 'quieto'
 
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onBlur={(evento) => { if (!evento.currentTarget.contains(evento.relatedTarget)) setAbierto(false) }}
+    >
       <input
         id={id}
         name={name}
         value={valor}
         onChange={alEscribir}
         onKeyDown={alPresionarTecla}
-        onBlur={() => setAbierto(false)}
         autoComplete="off"
         required={required}
         maxLength={maxLength}
@@ -170,6 +174,7 @@ export function CampoConSugerencias<T extends OpcionSugerida>({
               <span className="flex-1 truncate">{opcion.texto}</span>
             </li>
           ))}
+          {estado === 'listo' && pie && <li role="presentation" className="px-3 py-2 text-xs text-muted">{pie}</li>}
         </ul>
       )}
     </div>
