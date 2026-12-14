@@ -53,6 +53,8 @@ export type Estados = Pick<PedidoTransicion, 'estado' | 'estadoPago'>
 // Cocina, Pedidos, Dashboard). Celular, dirección e indicaciones son datos personales:
 // esta forma NUNCA se devuelve en una respuesta pública (ver PedidoMostrador).
 export interface ItemPedidoPantalla {
+  // La línea dentro del pedido: con esto se cambia su cantidad o se quita.
+  idDetalle: number
   idProducto: number
   cantidad: number
   producto: string

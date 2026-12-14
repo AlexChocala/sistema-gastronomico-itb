@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth/auth'
 import { prisma } from '@/lib/db/prisma'
 import { comboDisponible, gruposComboDe, gruposVigentes } from '@/lib/combos/combos-consultas'
 import { agotadosDelProducto, extraDisponibleEn, sinAgotados } from '@/lib/productos/extras-sucursal'
+import { unidadesVendidas } from '@/lib/productos/orden-productos'
 import { ordenarVariaciones } from '@/lib/productos/variacion-principal'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
 import { obtenerSucursalActiva } from '@/lib/sucursales/sucursal-activa'
@@ -82,6 +83,8 @@ export async function GET() {
       return NextResponse.json({ error: 'La sucursal asignada no está disponible.' }, { status: 404 })
     }
 
+    const vendidas = await unidadesVendidas(prisma, sucursal.idSucursal)
+
     return NextResponse.json({
       sucursal: { idSucursal: sucursal.idSucursal, nombre: sucursal.nombre },
       productos: sucursal.productos.map(({ producto, disponible, pausadoLocal }) => ({
@@ -89,6 +92,7 @@ export async function GET() {
         nombre: producto.nombre,
         categoria: producto.categoria.nombre,
         precio: producto.precio,
+        vendidos: vendidas.get(producto.idProducto) ?? 0,
         imagenUrl: urlImagenPublica(producto.imagenPath),
         // En el orden de su categoría: la primera es la principal.
         variaciones: ordenarVariaciones(producto.variaciones, producto.categoria.nombresVariaciones),

@@ -8,6 +8,7 @@ import { coberturaConfigurada, coordenadasValidas, MENSAJE_ZONAS, type ZonaDeliv
 import { localidadesCercanas, ubicarLocal } from './geocodificacion'
 import { camposZonas } from './cobertura-delivery'
 import { textoHorario } from './horario-bloques'
+import { estaAbierta } from './horario-online'
 import { excesoSucursales } from '@/lib/negocio/limites-modo'
 
 type Sesion = { user: { idUsuario: number } } | null
@@ -228,14 +229,23 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
   return {
     listar: (request: Request) => proteger(request, false, async () => {
       const [sucursales, localidades] = await db.$transaction([
-        db.sucursal.findMany({ select: camposSucursal, orderBy: [{ nombre: 'asc' }, { idSucursal: 'asc' }] }),
+        db.sucursal.findMany({ select: { ...camposSucursal, pausaPedidosOnline: true }, orderBy: [{ nombre: 'asc' }, { idSucursal: 'asc' }] }),
         db.localidad.findMany({
           select: { idLocalidad: true, nombre: true, provincia: { select: { idProvincia: true, nombre: true } } },
           orderBy: [{ nombre: 'asc' }],
         }),
       ])
       // El horario que se muestra sale del horario cargado (con los días), no del texto viejo.
-      return responder({ sucursales: sucursales.map(({ horarios, ...sucursal }) => ({ ...sucursal, horario: textoHorario(horarios) })), localidades })
+      // `abierta` es lo mismo que ve el cliente en la carta: horario y pausa de pedidos online.
+      return responder({
+        sucursales: sucursales.map(({ horarios, pausaPedidosOnline, ...sucursal }) => ({
+          ...sucursal,
+          horario: textoHorario(horarios),
+          pausada: pausaPedidosOnline,
+          abierta: estaAbierta({ pausaPedidosOnline, horarios }),
+        })),
+        localidades,
+      })
     }),
 
     // Localidades cercanas a la dirección del local, para elegir a cuáles hacer delivery.

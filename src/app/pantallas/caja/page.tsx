@@ -7,6 +7,7 @@
 //   3. POST /api/pedidos/caja: el pedido entra PAGADO a Cocina como "recibido", con el
 //      número que le da la base, y se imprime el ticket del cliente.
 
+import { claseBotonSecundario, claseBotonTexto } from '@/components/ui/estilos-formulario'
 import { ajusteDeFoto } from '@/lib/storage/imagenes-cliente'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -16,8 +17,8 @@ import { SelectorCantidad } from '@/components/carta/compartidos/SelectorCantida
 import { IconoCategoria } from '@/components/icons/IconoCategoria'
 import { Campanita } from '@/components/notificaciones/Campanita'
 import { TicketsPedido } from '@/components/pantallas/TicketsPedido'
-import { CotizadorDelivery, useCotizacionDelivery } from '@/components/pedidos/CotizadorDelivery'
-import { CamposDelivery, VALORES_DELIVERY_VACIOS, type ValoresDelivery } from '@/components/pedidos/CamposDelivery'
+import { useCotizacionDelivery } from '@/components/pedidos/CotizadorDelivery'
+import { VALORES_DELIVERY_VACIOS, type ValoresDelivery } from '@/components/pedidos/CamposDelivery'
 import { DatosEntrega } from '@/components/pedidos/DatosEntrega'
 import { PastillaSucursal } from '@/components/sucursal/SucursalActiva'
 import {
@@ -34,11 +35,12 @@ import {
 } from '@/lib/pedidos/pedidos-validacion'
 import { itemsParaPedido } from '@/lib/pedidos/items-pedido'
 import { AclaracionLinea } from '@/components/pedidos/AclaracionLinea'
+import { CampoAclaracion } from '@/components/pedidos/CampoAclaracion'
+import { EntregaCaja } from '@/components/caja/EntregaCaja'
 import { SelectorCombo, recargoElegido } from '@/components/combos/SelectorCombo'
 import {
   eleccionesIniciales, esParteFija, partePendiente, textosCombo, type EleccionCombo, type GrupoCombo,
 } from '@/lib/combos/combos-reglas'
-import { OpcionesItem } from '@/components/pedidos/OpcionesItem'
 import { CampoMonto, CampoPinCaja } from '@/components/caja/CamposCaja'
 import { Casilla } from '@/components/ui/Casilla'
 import { Radio } from '@/components/ui/Radio'
@@ -48,6 +50,9 @@ import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
 import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
 const TODAS = 'Todos'
+// Filtro extra, no es una categoría: los que más salieron en la sucursal.
+const MAS_VENDIDOS = 'Más vendidos'
+const CANTIDAD_MAS_VENDIDOS = 12
 // Billetes que circulan en Argentina: atajos del panel de cobro.
 const BILLETES = [100, 200, 500, 1000, 2000, 10000, 20000]
 
@@ -65,6 +70,8 @@ type ProductoCaja = {
   idProducto: number
   nombre: string
   categoria: string
+  // Unidades cobradas en los últimos 30 días.
+  vendidos: number
   // URL pública de la foto (Supabase Storage); null si no tiene.
   imagenUrl: string | null
   // Precio de la variación más barata (o el único, si no tiene variaciones).
@@ -136,7 +143,7 @@ function TarjetaProducto({
       onClick={onElegir}
       disabled={!producto.disponible || bloqueado}
       aria-haspopup={abreVentana(producto) ? 'dialog' : undefined}
-      className="flex cursor-pointer flex-col items-center gap-3 rounded-3xl bg-surface p-4 text-center shadow-sm transition-shadow hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:shadow-sm"
+      className="flex min-w-0 cursor-pointer flex-col items-center gap-2 rounded-3xl bg-surface p-3 text-center sm:gap-3 sm:p-4 shadow-sm transition-shadow hover:shadow-md disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:shadow-sm"
     >
       <span className={`inline-flex items-center gap-1.5 text-xs ${producto.disponible ? 'text-success' : 'text-danger'}`}>
         <span className={`size-1.5 rounded-full ${producto.disponible ? 'bg-success' : 'bg-danger'}`} />
@@ -164,9 +171,9 @@ function TarjetaProducto({
 }
 
 // Ventana para elegir en Caja. Siempre en el mismo orden, tenga lo que tenga el producto:
-// opción (solo si hay dos o más; con una sola queda elegida y se nombra arriba), extras, y
-// abajo la cantidad junto a "Agregar" con el total. Cada vez se agrega una combinación;
-// para pedir otra opción se vuelve a tocar el producto.
+// opción (solo si hay dos o más; con una sola queda elegida y se nombra arriba), extras,
+// unidades y aclaración; fijo abajo, solo "Agregar" con el total. Cada vez se agrega una
+// combinación; para pedir otra opción se vuelve a tocar el producto.
 // <dialog> nativo: Esc, la X o tocar el fondo cierran sin agregar.
 function ModalProductoCaja({
   producto,
@@ -174,7 +181,7 @@ function ModalProductoCaja({
   onCerrar,
 }: {
   producto: ProductoCaja
-  onAgregar: (combinacion: Combinacion, cantidad: number) => void
+  onAgregar: (combinacion: Combinacion, cantidad: number, aclaracion: string) => void
   onCerrar: () => void
 }) {
   const dialogo = useRef<HTMLDialogElement>(null)
@@ -182,6 +189,7 @@ function ModalProductoCaja({
   // Arranca elegida la principal (la primera).
   const [idVariacion, setIdVariacion] = useState(variaciones[0]?.idVariacion ?? null)
   const [cantidad, setCantidad] = useState(1)
+  const [aclaracion, setAclaracion] = useState('')
   const [idExtras, setIdExtras] = useState<number[]>([])
   const grupos = producto.combo ?? []
   const [elecciones, setElecciones] = useState(() => eleccionesIniciales(grupos))
@@ -303,15 +311,23 @@ function ModalProductoCaja({
               )}
             </fieldset>
           )}
+
+          <div className="flex shrink-0 items-center justify-between gap-3 rounded-2xl border border-border py-2 pr-2 pl-4">
+            <span className="font-semibold">Unidades</span>
+            <SelectorCantidad
+              nombre={producto.nombre}
+              cantidad={cantidad}
+              onSumar={() => setCantidad((actual) => Math.min(MAX_CANTIDAD_ITEM, actual + 1))}
+              onRestar={() => setCantidad((actual) => Math.max(1, actual - 1))}
+            />
+          </div>
+
+          {producto.permiteAclaraciones && (
+            <CampoAclaracion categoria={producto.categoria} valor={aclaracion} onCambiar={setAclaracion} />
+          )}
         </div>
 
-        <div className="flex items-center gap-3 border-t border-border/60 p-5 pt-4">
-          <SelectorCantidad
-            nombre={producto.nombre}
-            cantidad={cantidad}
-            onSumar={() => setCantidad((actual) => Math.min(MAX_CANTIDAD_ITEM, actual + 1))}
-            onRestar={() => setCantidad((actual) => Math.max(1, actual - 1))}
-          />
+        <div className="border-t border-border/60 p-5 pt-4">
           <button
             type="button"
             onClick={() => {
@@ -320,10 +336,10 @@ function ModalProductoCaja({
                 document.getElementById(`caja-combo-parte-${falta.grupo.idGrupo}`)?.scrollIntoView({ block: 'center' })
                 return
               }
-              onAgregar(combinacion, cantidad)
+              onAgregar(combinacion, cantidad, aclaracion.trim())
               dialogo.current?.close()
             }}
-            className="inline-flex flex-1 cursor-pointer items-center justify-between gap-2 rounded-full bg-brand px-5 py-3.5 text-on-brand transition-colors hover:bg-brand-hover"
+            className="inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-full bg-brand px-5 py-3.5 text-on-brand transition-colors hover:bg-brand-hover"
           >
             <span>Agregar</span>
             <span className="font-bold tabular-nums">{formatoPrecio.format(total)}</span>
@@ -356,24 +372,17 @@ function LineaCarritoItem({
   onConfirmarQuitar: () => void
 }) {
   const { producto, variacion, extras, cantidad } = linea
+  const detalle = [variacion?.nombre, ...textosCombo(producto.combo ?? [], linea.combo), ...extras.map((extra) => `+ ${extra.nombre}`)].filter(Boolean).join(' · ')
 
   return (
-    <li className="flex flex-col gap-3 rounded-2xl bg-bg p-4">
+    <li className="flex flex-col gap-2 rounded-2xl bg-bg p-3">
       <div className="flex items-start justify-between gap-3">
-        <span className="leading-tight">
+        <span className="min-w-0 leading-tight">
           {producto.nombre}
-          <OpcionesItem
-            variacion={variacion?.nombre ?? null}
-            extras={extras.map((extra) => extra.nombre)}
-            componentes={textosCombo(producto.combo ?? [], linea.combo)}
-          />
+          {detalle && <span className="block text-xs break-words text-muted">{detalle}</span>}
         </span>
         <span className="shrink-0 font-semibold">{formatoPrecio.format(precioUnitario(linea) * cantidad)}</span>
       </div>
-
-      {producto.permiteAclaraciones && (
-        <AclaracionLinea producto={producto.nombre} categoria={producto.categoria} valor={linea.aclaracion} onCambiar={onCambiarAclaracion} />
-      )}
 
       {confirmando ? (
         <div
@@ -400,13 +409,14 @@ function LineaCarritoItem({
           </div>
         </div>
       ) : (
-        <div className="flex items-center justify-between">
+        // El campo de aclaración, al abrirse, ocupa su propia fila debajo.
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 [&>input]:order-last">
           <div className="flex items-center gap-1 rounded-full bg-surface p-1">
             <button
               type="button"
               onClick={onRestar}
               aria-label={`Quitar una unidad de ${producto.nombre}`}
-              className="flex size-7 cursor-pointer items-center justify-center rounded-full hover:bg-bg"
+              className="flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-bg sm:size-8"
             >
               <Minus className="size-4" />
             </button>
@@ -415,16 +425,19 @@ function LineaCarritoItem({
               type="button"
               onClick={onSumar}
               aria-label={`Agregar una unidad de ${producto.nombre}`}
-              className="flex size-7 cursor-pointer items-center justify-center rounded-full hover:bg-bg"
+              className="flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-bg sm:size-8"
             >
               <Plus className="size-4" />
             </button>
           </div>
+          {producto.permiteAclaraciones && (
+            <AclaracionLinea producto={producto.nombre} categoria={producto.categoria} valor={linea.aclaracion} onCambiar={onCambiarAclaracion} />
+          )}
           <button
             type="button"
             onClick={onPedirQuitar}
             aria-label={`Eliminar ${producto.nombre}`}
-            className="flex size-8 cursor-pointer items-center justify-center rounded-full text-danger hover:bg-surface"
+            className="ml-auto flex size-8 cursor-pointer items-center justify-center rounded-full text-danger hover:bg-surface"
           >
             <Trash2 className="size-4" />
           </button>
@@ -636,6 +649,14 @@ export default function CajaPage() {
   const [errorProductos, setErrorProductos] = useState('')
 
   const [categoria, setCategoria] = useState(TODAS)
+  const [panelPedido, setPanelPedido] = useState<HTMLElement | null>(null)
+  const [pedidoALaVista, setPedidoALaVista] = useState(false)
+  useEffect(() => {
+    if (!panelPedido) return
+    const observador = new IntersectionObserver(([entrada]) => setPedidoALaVista(entrada.isIntersecting))
+    observador.observe(panelPedido)
+    return () => observador.disconnect()
+  }, [panelPedido])
   const [busqueda, setBusqueda] = useState('')
   const [carrito, setCarrito] = useState<LineaCarrito[]>([])
   const [cliente, setCliente] = useState('')
@@ -643,11 +664,13 @@ export default function CajaPage() {
   // Solo se mandan en delivery; se conservan si se vuelve a retiro por error.
   const [entrega, setEntrega] = useState<ValoresDelivery>(VALORES_DELIVERY_VACIOS)
   const cotizador = useCotizacionDelivery(entrega.direccion)
+  const [zonaEntrega, setZonaEntrega] = useState<string | null>(null)
   // Línea (id) que espera confirmación antes de salir del carrito.
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<number | null>(null)
   const siguienteId = useRef(1)
   // Aclaración para la cocina, de todo el pedido.
   const [aclaracion, setAclaracion] = useState('')
+  const [conNota, setConNota] = useState(false)
   // Producto con variaciones cuya ventana está abierta (null = cerrada).
   const [eligiendo, setEligiendo] = useState<ProductoCaja | null>(null)
 
@@ -708,16 +731,20 @@ export default function CajaPage() {
   }, [ordenImpresion])
 
   const categorias = useMemo(
-    () => [TODAS, ...new Set(productos.map((producto) => producto.categoria))],
+    // El chip aparece solo si ya hay ventas para mostrar.
+    () => [TODAS, ...(productos.some((producto) => producto.vendidos > 0) ? [MAS_VENDIDOS] : []), ...new Set(productos.map((producto) => producto.categoria))],
     [productos],
   )
 
   // Primero lo que se puede vender y al final lo que no tiene stock. El orden estable
   // respeta en cada grupo el de la API: por categoría y, dentro de ella, de la A a la Z.
-  const productosVisibles = productos
+  const masVendidos = productos.filter((producto) => producto.vendidos > 0)
+    .sort((a, b) => b.vendidos - a.vendidos)
+    .slice(0, CANTIDAD_MAS_VENDIDOS)
+  const productosVisibles = (categoria === MAS_VENDIDOS ? masVendidos : productos)
     .filter(
       (producto) =>
-        (categoria === TODAS || producto.categoria === categoria) &&
+        (categoria === TODAS || categoria === MAS_VENDIDOS || producto.categoria === categoria) &&
         producto.nombre.toLowerCase().includes(busqueda.trim().toLowerCase()),
     )
     .sort((a, b) => Number(b.disponible) - Number(a.disponible))
@@ -740,10 +767,10 @@ export default function CajaPage() {
         ? 'Completá los datos del delivery para cobrar.'
         : recargoDelivery === null ? 'Calculá el envío antes de cobrar.' : ''
 
-  // Lo que se agrega desde los productos llega sin aclaración: se suma solo a una línea
-  // igual que tampoco la tenga, para no heredar el "sin cebolla" de otra.
-  function agregar(combinacion: Combinacion, cantidad = 1) {
-    const clave = claveDe(combinacion)
+  // Solo se suma a una línea igual con la misma aclaración (tocando la tarjeta llega vacía),
+  // para no heredar el "sin cebolla" de otra.
+  function agregar(combinacion: Combinacion, cantidad = 1, aclaracion = '') {
+    const clave = claveDe(combinacion, aclaracion)
     const id = siguienteId.current++
     setUltimoCobrado(null)
     setAvisoCarrito(null)
@@ -755,7 +782,7 @@ export default function CajaPage() {
               ? { ...linea, cantidad: Math.min(MAX_CANTIDAD_ITEM, linea.cantidad + cantidad) }
               : linea,
           )
-        : [...actual, { ...combinacion, id, aclaracion: '', cantidad }]
+        : [...actual, { ...combinacion, id, aclaracion, cantidad }]
     })
   }
 
@@ -874,6 +901,8 @@ export default function CajaPage() {
     setAclaracion('')
     setTipoEntrega('retiro')
     setEntrega(VALORES_DELIVERY_VACIOS)
+    setZonaEntrega(null)
+    setConNota(false)
   }
 
   if (turnos.cargando) {
@@ -896,50 +925,44 @@ export default function CajaPage() {
 
   return (
     <>
-      <main className="grid min-h-screen gap-6 bg-bg p-6 print:hidden lg:grid-cols-[minmax(0,1fr)_24rem]">
-        <section className="flex flex-col gap-5">
-          <header className="flex items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="page-title">Caja</h1>
-              <PastillaSucursal />
+      <main className="pagina grid min-h-screen grid-cols-[minmax(0,1fr)] content-start gap-6 bg-bg print:hidden lg:grid-cols-[minmax(0,1fr)_24rem]">
+        <section className="flex min-w-0 flex-col gap-5">
+          {/* En celular: título, sucursal y campanita; debajo, los dos botones mitad y mitad. */}
+          <header className="flex flex-wrap items-center gap-3">
+            <h1 className="page-title">Caja</h1>
+            <PastillaSucursal />
+            <div className="flex gap-2 max-sm:order-3 max-sm:w-full [&>*]:max-sm:flex-1">
               {turnos.puedeRetirar && <RetirosCaja caja={turnos.caja} onActualizar={() => { void turnos.recargar() }} />}
-              {/* Con borde, para que se note que es un botón (la sucursal de al lado solo informa). */}
-              <button
-                type="button"
-                onClick={() => setCerrandoCaja(true)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border px-4 py-2 text-sm transition-colors hover:bg-surface"
-              >
+              <button type="button" onClick={() => setCerrandoCaja(true)} className={claseBotonSecundario}>
                 <LockKeyhole className="size-4 text-muted" />
                 Cerrar caja
               </button>
             </div>
-            <Campanita />
+            <div className="ml-auto max-sm:order-1"><Campanita /></div>
           </header>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              {categorias.map((nombre) => (
-                <button
-                  key={nombre}
-                  type="button"
-                  onClick={() => setCategoria(nombre)}
-                  className={`cursor-pointer rounded-full px-4 py-2 text-sm transition-colors ${categoria === nombre ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
-                >
-                  {nombre}
-                </button>
-              ))}
-            </div>
-            <label className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2 shadow-sm sm:w-64">
+          {/* Mismo buscador y mismos chips que Productos; en celular se deslizan de costado. */}
+          <div className="flex flex-col gap-3 sm:flex-row-reverse sm:items-start sm:justify-between">
+            <label className="control flex w-full items-center gap-2 rounded-full bg-surface px-4 shadow-sm sm:w-64 sm:shrink-0">
               <Search className="size-4 text-muted" />
               <input
                 type="search"
+                maxLength={100}
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
                 placeholder="Buscar producto"
                 aria-label="Buscar producto"
-                className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
+                className="w-full bg-transparent outline-none placeholder:text-muted"
               />
             </label>
+            <div className="fila-filtros min-w-0">
+              {categorias.map((nombre) => (
+                <button key={nombre} type="button" onClick={() => setCategoria(nombre)}
+                  aria-pressed={categoria === nombre} className="filtro-item">
+                  {nombre}
+                </button>
+              ))}
+            </div>
           </div>
 
           {errorProductos ? (
@@ -951,7 +974,7 @@ export default function CajaPage() {
           ) : productosVisibles.length === 0 ? (
             <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay productos para mostrar.</p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] sm:gap-4">
               {productosVisibles.map((producto) => (
                 <TarjetaProducto
                   key={producto.idProducto}
@@ -964,7 +987,16 @@ export default function CajaPage() {
           )}
         </section>
 
-        <aside className="flex flex-col gap-5 rounded-3xl bg-surface p-5 lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)]">
+        {/* En celular el pedido queda debajo de todos los productos: esta barra lo tiene a mano
+            y se oculta cuando el pedido ya está en pantalla. */}
+        {carrito.length > 0 && !cobrando && !pedidoALaVista && (
+          <a href="#nuevo-pedido" className="fixed inset-x-4 bottom-4 z-20 flex min-h-14 items-center justify-between gap-3 rounded-full bg-brand px-6 text-on-brand shadow-lg lg:hidden">
+            <span>Ver pedido · {cantidadItems}</span>
+            <strong className="font-bold">{formatoPrecio.format(total)}</strong>
+          </a>
+        )}
+
+        <aside ref={setPanelPedido} id="nuevo-pedido" className="flex scroll-mt-4 flex-col gap-5 rounded-3xl bg-surface p-5 lg:sticky lg:top-6 lg:h-[calc(100vh-3rem)]">
           {/* El número lo asigna la base al registrar el pedido: se ve en la confirmación. */}
           <h2 className="text-lg">
             <strong className="font-bold">Nuevo pedido</strong>
@@ -1011,7 +1043,7 @@ export default function CajaPage() {
                       key={valor}
                       type="button"
                       onClick={() => setTipoEntrega(valor)}
-                      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full py-2 transition-colors ${tipoEntrega === valor ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+                      className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full py-2 transition-colors sm:min-h-0 ${tipoEntrega === valor ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
                     >
                       <Icono className="size-4" />
                       {texto}
@@ -1019,12 +1051,13 @@ export default function CajaPage() {
                   ))}
                 </div>
                 {tipoEntrega === 'delivery' && (
-                  <CamposDelivery
-                    id="caja-delivery"
+                  <EntregaCaja
                     valores={entrega}
                     errores={erroresEntrega}
+                    cotizador={cotizador}
+                    zona={zonaEntrega}
+                    onElegirZona={setZonaEntrega}
                     onCambiar={(campo, valor) => setEntrega((previos) => ({ ...previos, [campo]: valor }))}
-                    onElegirDireccion={(direccion, ubicacion) => void cotizador.calcular(direccion, ubicacion)}
                   />
                 )}
               </div>
@@ -1073,13 +1106,21 @@ export default function CajaPage() {
                 ))}
               </ul>
 
-              {carrito.length > 0 && (
+              {carrito.length > 0 && !conNota && !aclaracion && (
+                <button type="button" onClick={() => setConNota(true)} className={`${claseBotonTexto} min-h-11 shrink-0 sm:min-h-8`}>
+                  <Plus className="size-3.5" />
+                  Nota para todo el pedido
+                </button>
+              )}
+              {carrito.length > 0 && (conNota || aclaracion) && (
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="caja-aclaracion" className="text-sm">Aclaración para todo el pedido (opcional)</label>
+                  <label htmlFor="caja-aclaracion" className="text-sm">Nota para todo el pedido</label>
                   <textarea
                     id="caja-aclaracion"
                     value={aclaracion}
+                    autoFocus={conNota}
                     onChange={(e) => setAclaracion(e.target.value)}
+                    onBlur={() => { if (!aclaracion.trim()) { setAclaracion(''); setConNota(false) } }}
                     maxLength={MAX_ACLARACION}
                     rows={2}
                     placeholder="Ej: mandar cubiertos"
@@ -1089,17 +1130,16 @@ export default function CajaPage() {
               )}
               </div>
 
-              {tipoEntrega === 'delivery' && <CotizadorDelivery cotizador={cotizador} disabled={enviando || !entrega.direccion.trim()} />}
-              {tipoEntrega === 'delivery' && <p className="text-sm">Subtotal: {formatoPrecio.format(subtotal)} · Envío: {recargoDelivery === null ? 'por calcular' : formatoPrecio.format(recargoDelivery)}</p>}
               <div className="flex flex-col gap-4 border-t border-border pt-4">
                 <div className="flex items-end justify-between">
                   <div>
                     <p className="text-sm">Total</p>
                     <p className="text-xs text-muted">
                       {cantidadItems} {cantidadItems === 1 ? 'producto' : 'productos'}
+                      {tipoEntrega === 'delivery' && (recargoDelivery === null ? ' · falta el envío' : ` · envío ${formatoPrecio.format(recargoDelivery)}`)}
                     </p>
                   </div>
-                  <p className="text-3xl font-bold">{recargoDelivery === null ? 'Por calcular' : formatoPrecio.format(total)}</p>
+                  <p className="text-3xl font-bold">{formatoPrecio.format(total)}</p>
                 </div>
                 <button
                   type="button"

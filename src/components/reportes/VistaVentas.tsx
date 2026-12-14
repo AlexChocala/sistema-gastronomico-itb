@@ -5,15 +5,13 @@ import { useEffect, useState } from 'react'
 import { ChevronDown } from '@/components/icons'
 import { PESTANAS, formatear } from '@/lib/reportes/pestanas'
 import { obtenerReportes } from '@/lib/reportes/reportes-api'
-import { barrasDePeriodo, filasDe, horasConVentas, rangoDibujado } from '@/lib/reportes/secciones'
+import { barrasDePeriodo, filasDe, franjasHorarias, rangoDibujado } from '@/lib/reportes/secciones'
 import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
 import { BloqueCircular } from './BloqueCircular'
 import type { Filtros } from './FiltrosReportes'
-import { GraficoReporte } from './GraficoReporte'
+import { GraficoLinea, GraficoReporte } from './GraficoReporte'
 import { MapaDemanda } from './MapaDemanda'
 import { TablaReporte } from './TablaReporte'
-
-const PERIODOS = { hoy: 'Últimos 7 días', semana: 'Esta semana', mes: 'Este mes', elegir: 'En estas fechas' }
 
 // Con "Hoy" un solo día no se compara con nada: se piden también los 6 anteriores.
 function useUltimosDias(datos: DatosReportes, { rango, hasta, sucursal }: Filtros) {
@@ -54,17 +52,16 @@ export function VistaVentas({ datos, agrupacion, filtros }: { datos: DatosReport
     ultimos ?? datos.ventasPorPeriodo, agrupacion, rangoDibujado(filtros.rango, filtros.desde, filtros.hasta),
   )
   const mejor = barras.reduce((a, b) => (b.total > a.total ? b : a), barras[0])
-  const articulo = unidad === 'semana' ? 'la semana ' : 'el '
 
-  const horas = horasConVentas(datos.ventasPorHora)
-  const pico = Math.max(0, ...horas.map((f) => f.cantidadPedidos))
-  const horasPico = horas.filter((f) => f.cantidadPedidos === pico).map((f) => `${f.hora} h`)
+  const franjas = franjasHorarias(datos.ventasPorHora)
+  const pico = Math.max(0, ...franjas.map((f) => f.cantidadPedidos))
+  const mejoresFranjas = franjas.filter((f) => f.cantidadPedidos === pico).map((f) => `${f.desde} a ${f.hasta} h`)
 
   return (
     <>
       {/* El PDF toma los gráficos en este orden. */}
       <Tarjeta
-        titulo={`${PERIODOS[filtros.rango]} · vendiste más ${articulo}`}
+        titulo={`${filtros.rango === 'hoy' ? 'Últimos 7 días · tu' : 'Tu'} mejor ${unidad}:`}
         respuesta={`${mejor.nombre}: ${formatear(mejor.total, 'precio')}`}
       >
         <GraficoReporte
@@ -77,15 +74,13 @@ export function VistaVentas({ datos, agrupacion, filtros }: { datos: DatosReport
       </Tarjeta>
 
       <Tarjeta
-        titulo={horasPico.length > 1 ? 'Horas pico:' : 'Hora pico:'}
-        respuesta={`${new Intl.ListFormat('es-AR').format(horasPico)} (${pico} ${pico === 1 ? 'pedido' : 'pedidos'}${horasPico.length > 1 ? ' cada una' : ''})`}
+        titulo="Cuando más te compran:"
+        respuesta={`${new Intl.ListFormat('es-AR').format(mejoresFranjas)} (${pico} ${pico === 1 ? 'pedido' : 'pedidos'}${mejoresFranjas.length > 1 ? ' cada una' : ''})`}
       >
-        <GraficoReporte
-          destacarMayor
-          etiquetas={horas.map((f) => `${f.hora} h`)}
-          valores={horas.map((f) => f.cantidadPedidos)}
+        <GraficoLinea
+          etiquetas={franjas.map((f) => `${f.desde}–${f.hasta} h`)}
+          valores={franjas.map((f) => f.cantidadPedidos)}
           nombreSerie="Pedidos"
-          formato="numero"
         />
       </Tarjeta>
 

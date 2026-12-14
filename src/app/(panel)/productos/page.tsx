@@ -16,7 +16,7 @@ export default async function ProductosPage() {
   }
 
   return (
-    <main className="p-6" lang="es">
+    <main className="pagina" lang="es">
       <GestionProductosForm rol={sesion.user.rol} />
     </main>
   )

@@ -10,7 +10,7 @@ export default async function DashboardPage() {
   const { adminCobra } = await obtenerReglas(prisma)
 
   return (
-    <main className="p-6" lang="es">
+    <main className="pagina" lang="es">
       <ResumenDelDia nombre={sesion?.user.name ?? 'Usuario'} puedeAbrirCaja={sesion?.user.rol !== 'admin' || adminCobra} />
     </main>
   )

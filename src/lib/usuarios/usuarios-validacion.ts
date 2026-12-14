@@ -1,3 +1,7 @@
+// Largos máximos: los usan el formulario y el servidor.
+export const MAX_NOMBRE_USUARIO = 80
+export const MAX_EMAIL = 150
+
 export class ErrorUsuario extends Error {
   constructor(public estado: number, mensaje: string) {
     super(mensaje)
@@ -40,19 +44,19 @@ export function validarUsuario(cuerpo: unknown, parcial: boolean): DatosUsuario 
   }
   const salida: DatosUsuario = {}
   if (!parcial || 'nombre' in datos) {
-    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > 80) {
+    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > MAX_NOMBRE_USUARIO) {
       throw new ErrorUsuario(400, 'El nombre debe tener entre 1 y 80 caracteres.')
     }
     salida.nombre = datos.nombre.trim()
   }
   if (!parcial || 'apellido' in datos) {
-    if (typeof datos.apellido !== 'string' || !datos.apellido.trim() || datos.apellido.trim().length > 80) {
+    if (typeof datos.apellido !== 'string' || !datos.apellido.trim() || datos.apellido.trim().length > MAX_NOMBRE_USUARIO) {
       throw new ErrorUsuario(400, 'El apellido debe tener entre 1 y 80 caracteres.')
     }
     salida.apellido = datos.apellido.trim()
   }
   if (!parcial || 'email' in datos) {
-    if (typeof datos.email !== 'string' || !EMAIL_REGEX.test(datos.email.trim()) || datos.email.trim().length > 150) {
+    if (typeof datos.email !== 'string' || !EMAIL_REGEX.test(datos.email.trim()) || datos.email.trim().length > MAX_EMAIL) {
       throw new ErrorUsuario(400, 'Indicá un email válido.')
     }
     salida.email = datos.email.trim().toLowerCase()

@@ -31,10 +31,10 @@ export { Receipt, Flame, Globe, CalendarDays, Clock, CheckCheck, Truck } from 'l
 export { Mail, MailCheck, LockKeyhole, Eye, EyeOff, ArrowRight, ShieldCheck, TriangleAlert } from 'lucide-react'
 
 // Landing pública y menú digital
-export { MapPin, ShoppingCart, Info } from 'lucide-react'
+export { MapPin, House, ShoppingCart, Info } from 'lucide-react'
 
 // Pedidos — datos de entrega del delivery
-export { Phone } from 'lucide-react'
+export { Phone, MessageCircle } from 'lucide-react'
 // Logos de redes (lucide no trae marcas): dibujados en ./Redes.tsx
 export { IconoInstagram, IconoTikTok, IconoFacebook, IconoWhatsapp } from './Redes'
 
@@ -49,7 +49,7 @@ export { ImagePlus, Link } from 'lucide-react'
 
 // UI
 export { GripVertical } from 'lucide-react'
-export { ChevronDown, ExternalLink, RotateCcw } from 'lucide-react'
+export { ChevronDown, ExternalLink, RotateCcw, Menu } from 'lucide-react'
 
 // Avisos (Aviso / AvisoFlotante)
 export { CircleX } from 'lucide-react'

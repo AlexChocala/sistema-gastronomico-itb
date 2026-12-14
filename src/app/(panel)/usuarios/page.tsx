@@ -4,17 +4,22 @@
 // los mismos usuarios en otro estado, por eso comparten tabla, búsqueda y filtros.
 'use client'
 
-import { useEffect, useState } from 'react'
+import { MAX_NOMBRE_USUARIO, MAX_EMAIL } from '@/lib/usuarios/usuarios-validacion'
+import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { ModalCambiosSinGuardar } from '@/components/ui/ModalCambiosSinGuardar'
+import { useSalidaConCambios } from '@/lib/utils/useSalidaConCambios'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import {
-  ArrowUpDown, Copy, KeyRound, LockKeyhole, Pencil, Plus, Power, RotateCcw, Search, ShieldCheck, Store, Trash2, X,
-} from '@/components/icons'
+import { ArrowUpDown, Copy, KeyRound, LockKeyhole, Pencil, Plus, Power, RotateCcw, ShieldCheck, Store, Trash2, X, Mail, User, type LucideIcon } from '@/components/icons'
+import { Buscador } from '@/components/ui/Buscador'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
 import { Desplegable } from '@/components/ui/Desplegable'
 import { ExportarImportar } from '@/components/ui/ExportarImportar'
 import { hoyEnArgentina } from '@/lib/reportes/fechas'
 import { etiquetaRol, rolSinSucursal } from '@/lib/usuarios/roles'
 import type { DatosExportables } from '@/lib/utils/exportar'
+import { claseBotonAcento, claseBotonIcono, claseBotonPie, claseBotonSecundario, clasePieVentana } from '@/components/ui/estilos-formulario'
 
 const COLUMNAS_EXPORTAR = ['ID', 'Nombre', 'Apellido', 'Email', 'Rol', 'Sucursal', 'Estado']
 
@@ -44,12 +49,6 @@ interface Sucursal {
 
 const claseCampo =
   'w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent'
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm transition-colors hover:bg-bg'
-const claseBotonAcento =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover'
-const claseBotonIcono =
-  'flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors'
 type Vista = 'activos' | 'archivados'
 type Orden = 'nombre' | 'apellido' | 'rol' | 'sucursal'
 
@@ -91,17 +90,25 @@ function Campo({
   id,
   label,
   className = '',
+  icono: Icono,
   children,
 }: {
   id?: string
   label: string
+  // Ícono decorativo dentro del campo, a la izquierda.
+  icono?: LucideIcon
   className?: string
   children: React.ReactNode
 }) {
   return (
     <div className={`flex flex-col gap-2 ${className}`}>
       {id ? <label htmlFor={id} className="text-sm">{label}</label> : <span className="text-sm">{label}</span>}
-      {children}
+      {Icono ? (
+        <div className="relative [&>input]:w-full [&>input]:pl-11">
+          <Icono aria-hidden className="pointer-events-none absolute top-1/2 left-4 z-10 size-4 -translate-y-1/2 text-accent" />
+          {children}
+        </div>
+      ) : children}
     </div>
   )
 }
@@ -159,6 +166,14 @@ export default function UsuariosPage() {
   const usuarioEditado = usuarios.find((u) => u.idUsuario === editandoId) ?? null
 
   const [form, setForm] = useState(formVacio)
+  // Cambios sin guardar: antes de cerrar el formulario se pregunta.
+  const [huellaInicial, setHuellaInicial] = useState('')
+  const [preguntando, setPreguntando] = useState(false)
+  const formulario = useRef<HTMLFormElement>(null)
+  const hayCambios = mostrarForm && JSON.stringify(form) !== huellaInicial
+  // La ventana tapa el menú: solo importa el aviso al recargar o cerrar.
+  const [sinEnlaces] = useState(() => () => {})
+  useSalidaConCambios(hayCambios, sinEnlaces)
   const rolElegido = roles.find((r) => r.idRol === form.idRol) ?? null
   // El admin no elige sucursal: trabaja con todas.
   const llevaSucursal = !rolElegido || !rolSinSucursal(rolElegido.nombre)
@@ -207,15 +222,14 @@ export default function UsuariosPage() {
   useEffect(() => {
     if (!mostrarForm) return
     function alPresionarTecla(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return
-      setMostrarForm(false)
-      setEditandoId(null)
-      setForm(formVacio)
-      setError('')
+      // Si un desplegable o el aviso ya usaron el Escape, el formulario queda abierto.
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (hayCambios) setPreguntando(true)
+      else cerrarForm()
     }
     window.addEventListener('keydown', alPresionarTecla)
     return () => window.removeEventListener('keydown', alPresionarTecla)
-  }, [mostrarForm])
+  })
 
   // La confirmación de restablecer contraseña también se cierra con Escape.
   useEffect(() => {
@@ -234,19 +248,22 @@ export default function UsuariosPage() {
   function abrirNuevo() {
     setEditandoId(null)
     setForm(formVacio)
+    setHuellaInicial(JSON.stringify(formVacio))
     setError('')
     setMostrarForm(true)
   }
 
   function abrirEditar(u: Usuario) {
     setEditandoId(u.idUsuario)
-    setForm({
+    const valores = {
       nombre: u.nombre,
       apellido: u.apellido,
       email: u.email,
       idRol: u.idRol,
       idSucursal: u.idSucursal,
-    })
+    }
+    setForm(valores)
+    setHuellaInicial(JSON.stringify(valores))
     setError('')
     setMostrarForm(true)
   }
@@ -256,6 +273,11 @@ export default function UsuariosPage() {
     setEditandoId(null)
     setForm(formVacio)
     setError('')
+  }
+
+  function intentarCerrar() {
+    if (hayCambios) setPreguntando(true)
+    else cerrarForm()
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -383,45 +405,96 @@ export default function UsuariosPage() {
     }
   }
 
-  const encabezado = (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-      <div>
-        <h1 className="page-title">Usuarios</h1>
-        <p className="mt-1 text-sm text-muted">Administrá las cuentas, roles y sucursales del personal.</p>
-      </div>
-      {esAdmin && (
-        <div className="flex flex-wrap items-start gap-2">
-          <ExportarImportar
-            entidad="usuarios"
-            columnas={COLUMNAS_EXPORTAR}
-            nombreArchivo={`usuarios_${hoyEnArgentina()}`}
-            cantidad={usuariosVisibles.length}
-            aclaracionCantidad={vista === 'archivados' || hayFiltros ? 'Los que se ven en la lista, con la búsqueda y los filtros.' : undefined}
-            obtenerDatos={datosParaExportar}
-            puedeImportar={esAdmin}
-            onImportado={() => void cargarDatos()}
-          />
-          <button type="button" className={claseBotonAcento} onClick={abrirNuevo}>
-            <Plus className="size-4" />
-            Nuevo usuario
-          </button>
-        </div>
-      )}
-    </header>
+  const acciones = esAdmin && (
+    <>
+      <ExportarImportar
+        entidad="usuarios"
+        columnas={COLUMNAS_EXPORTAR}
+        nombreArchivo={`usuarios_${hoyEnArgentina()}`}
+        cantidad={usuariosVisibles.length}
+        aclaracionCantidad={vista === 'archivados' || hayFiltros ? 'Los que se ven en la lista, con la búsqueda y los filtros.' : undefined}
+        obtenerDatos={datosParaExportar}
+        puedeImportar={esAdmin}
+        onImportado={() => void cargarDatos()}
+      />
+      <button type="button" className={claseBotonAcento} onClick={abrirNuevo}>
+        <Plus className="size-4" />
+        Nuevo usuario
+      </button>
+    </>
   )
+  const titulos = { titulo: 'Usuarios', descripcion: 'Administrá las cuentas, roles y sucursales del personal.' }
 
   if (loading) {
     return (
-      <main className="flex flex-col gap-6 p-6">
-        {encabezado}
+      <main className="pagina flex flex-col gap-6">
+        <EncabezadoGestion {...titulos} acciones={acciones} />
         <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando usuarios...</p>
       </main>
     )
   }
 
   return (
-    <main className="flex flex-col gap-6 p-6">
-      {encabezado}
+    <main className="pagina flex flex-col gap-6">
+      <EncabezadoGestion
+        {...titulos}
+        acciones={acciones}
+        vistas={<nav aria-label="Estado de las cuentas" className="segmentado">
+          {([
+            { valor: 'activos', texto: 'Activos', href: '/usuarios', cantidad: usuarios.length },
+            { valor: 'archivados', texto: 'Archivados', href: '/usuarios/archivados', cantidad: archivados.length },
+          ] as const).map((opcion) => (
+            <Link
+              key={opcion.valor}
+              href={opcion.href}
+              aria-current={vista === opcion.valor ? 'page' : undefined}
+              className="segmentado-item"
+            >
+              {opcion.texto}
+              <span className="rounded-full bg-bg px-2 text-xs tabular-nums text-muted">{opcion.cantidad}</span>
+            </Link>
+          ))}
+        </nav>}
+        // Filtra al escribir: la lista de personal es corta y llega completa.
+        buscador={<Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar por nombre o email" etiqueta="Buscar usuario por nombre, apellido o email" />}
+        filtros={<>
+          <div className="w-full sm:w-52">
+            <Desplegable
+              etiqueta="Rol"
+              icono={ShieldCheck}
+              opciones={[{ valor: '', texto: 'Todos los roles' }, ...roles.map((r) => ({ valor: String(r.idRol), texto: etiquetaRol(r.nombre) }))]}
+              valor={filtroRol}
+              onElegir={setFiltroRol}
+              textoVacio="Todos los roles"
+            />
+          </div>
+          <div className="w-full sm:w-64">
+            <Desplegable
+              etiqueta="Sucursal"
+              icono={Store}
+              opciones={[
+                { valor: '', texto: 'Todas las sucursales' },
+                ...sucursales.map((s) => ({ valor: String(s.idSucursal), texto: nombreSucursal(s.nombre) })),
+                // El admin no tiene sucursal asignada: trabaja con todas.
+                { valor: 'todas', texto: 'Sin sucursal fija (admin)' },
+              ]}
+              valor={filtroSucursal}
+              onElegir={setFiltroSucursal}
+              textoVacio="Todas las sucursales"
+            />
+          </div>
+          <div className="w-full sm:w-64">
+            <Desplegable
+              etiqueta="Orden"
+              icono={ArrowUpDown}
+              opciones={ORDENES}
+              valor={orden}
+              onElegir={setOrden}
+              textoVacio="Ordenar por nombre"
+            />
+          </div>
+        </>}
+      />
 
       {passwordGenerada && (
         <div className="flex flex-col gap-3 rounded-3xl bg-warning-surface p-5 sm:flex-row sm:items-center">
@@ -457,79 +530,6 @@ export default function UsuariosPage() {
         <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</p>
       )}
 
-      <div className="flex flex-col gap-5">
-        {/* Activos | Archivados: el mismo estilo que el selector de sucursal de Productos. */}
-        <nav aria-label="Estado de las cuentas" className="grid w-fit grid-cols-2 gap-1 rounded-full bg-surface-muted/60 p-1 text-sm">
-          {([
-            { valor: 'activos', texto: 'Activos', href: '/usuarios', cantidad: usuarios.length },
-            { valor: 'archivados', texto: 'Archivados', href: '/usuarios/archivados', cantidad: archivados.length },
-          ] as const).map((opcion) => (
-            <Link
-              key={opcion.valor}
-              href={opcion.href}
-              aria-current={vista === opcion.valor ? 'page' : undefined}
-              className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-1.5 transition-colors ${vista === opcion.valor ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
-            >
-              {opcion.texto}
-              <span className="rounded-full bg-bg px-2 text-xs tabular-nums text-muted">{opcion.cantidad}</span>
-            </Link>
-          ))}
-        </nav>
-
-        {/* Buscador a la izquierda y filtros a la derecha, como en Productos. Filtra al escribir:
-            la lista de personal es corta y llega completa. */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2 shadow-sm sm:w-80">
-            <Search className="size-4 shrink-0 text-muted" />
-            <input
-              type="search"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por nombre o email"
-              aria-label="Buscar usuario por nombre, apellido o email"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-48">
-              <Desplegable
-                etiqueta="Rol"
-                icono={ShieldCheck}
-                opciones={[{ valor: '', texto: 'Todos los roles' }, ...roles.map((r) => ({ valor: String(r.idRol), texto: etiquetaRol(r.nombre) }))]}
-                valor={filtroRol}
-                onElegir={setFiltroRol}
-                textoVacio="Todos los roles"
-              />
-            </div>
-            <div className="w-64">
-              <Desplegable
-                etiqueta="Sucursal"
-                icono={Store}
-                opciones={[
-                  { valor: '', texto: 'Todas las sucursales' },
-                  ...sucursales.map((s) => ({ valor: String(s.idSucursal), texto: nombreSucursal(s.nombre) })),
-                  // El admin no tiene sucursal asignada: trabaja con todas.
-                  { valor: 'todas', texto: 'Sin sucursal fija (admin)' },
-                ]}
-                valor={filtroSucursal}
-                onElegir={setFiltroSucursal}
-                textoVacio="Todas las sucursales"
-              />
-            </div>
-            <div className="w-64">
-              <Desplegable
-                etiqueta="Orden"
-                icono={ArrowUpDown}
-                opciones={ORDENES}
-                valor={orden}
-                onElegir={setOrden}
-                textoVacio="Ordenar por nombre"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
       <section className="flex flex-col gap-3">
         {/* Sin filtros el total ya está en la pestaña; con filtros se cuenta lo que coincide. */}
         {hayFiltros && (
@@ -557,8 +557,8 @@ export default function UsuariosPage() {
           )
         ) : (
           <div className="overflow-x-auto rounded-3xl bg-surface p-2 shadow-sm">
-            <table className="w-full min-w-[44rem] text-left text-sm">
-              <thead>
+            <table className="w-full text-left text-sm max-sm:block sm:min-w-[44rem]">
+              <thead className="max-sm:hidden">
                 <tr className="text-xs text-muted">
                   <th className="w-20 px-4 py-3 font-medium" scope="col">Perfil</th>
                   <th className="px-4 py-3 font-medium">Usuario</th>
@@ -567,13 +567,13 @@ export default function UsuariosPage() {
                   {esAdmin && <th className="px-4 py-3 text-right font-medium">Acciones</th>}
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-sm:block">
                 {usuariosVisibles.map((u) => (
                   <tr
                     key={u.idUsuario}
-                    className={`border-t border-bg transition-colors hover:bg-surface-muted/60 [html[data-tema=oscuro]_&]:hover:bg-bg/60 ${u.activo ? '' : 'text-muted'}`}
+                    className={`border-t border-bg transition-colors max-sm:grid max-sm:grid-cols-[auto_auto_1fr] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-2 max-sm:p-3 max-sm:first:border-t-0 hover:bg-surface-muted/60 [html[data-tema=oscuro]_&]:hover:bg-bg/60 ${u.activo ? '' : 'text-muted'}`}
                   >
-                    <td className="w-20 px-4 py-3">
+                    <td className="w-20 px-4 py-3 max-sm:row-span-3 max-sm:w-auto max-sm:self-start max-sm:p-0">
                       <div className="flex justify-start">
                         {u.fotoPerfilUrl ? (
                           // URL del bucket: no pasa por next/image.
@@ -592,16 +592,16 @@ export default function UsuariosPage() {
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="w-full max-w-xs">
+                    <td className="px-4 py-3 max-sm:col-span-2 max-sm:min-w-0 max-sm:p-0">
+                      <div className="w-full max-w-xs max-sm:max-w-none">
                         <p className="truncate font-medium">{u.nombre} {u.apellido}</p>
                         <p className="truncate text-xs text-muted">{u.email}</p>
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 max-sm:p-0">
                       <span className="rounded-full bg-bg px-2.5 py-1 text-xs">{etiquetaRol(u.rol.nombre)}</span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 max-sm:min-w-0 max-sm:p-0">
                       {textoSucursal(u) ? (
                         <span className="inline-flex items-center gap-1.5 text-muted">
                           <Store className="size-4" />
@@ -612,8 +612,8 @@ export default function UsuariosPage() {
                       )}
                     </td>
                     {esAdmin && vista === 'archivados' && (
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="px-4 py-3 max-sm:col-span-2 max-sm:p-0">
+                        <div className="flex items-center justify-end max-sm:justify-start gap-2">
                           <button
                             type="button"
                             onClick={() => reactivarUsuario(u)}
@@ -627,8 +627,8 @@ export default function UsuariosPage() {
                       </td>
                     )}
                     {esAdmin && vista === 'activos' && (
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
+                      <td className="px-4 py-3 max-sm:col-span-2 max-sm:p-0">
+                        <div className="flex items-center justify-end max-sm:justify-start gap-1">
                           <button
                             type="button"
                             onClick={() => abrirEditar(u)}
@@ -670,11 +670,24 @@ export default function UsuariosPage() {
         )}
       </section>
 
+      {preguntando && (
+        <ModalCambiosSinGuardar
+          ocupado={false}
+          onGuardar={() => {
+            flushSync(() => setPreguntando(false))
+            formulario.current?.requestSubmit()
+          }}
+          onDescartar={() => { setPreguntando(false); cerrarForm() }}
+          onSeguir={() => setPreguntando(false)}
+        />
+      )}
+
       {mostrarForm && esAdmin && (
         // El scroll va en el fondo y no en el formulario: así la lista de un desplegable
         // puede salir del recuadro sin quedar recortada. `m-auto` centra sin cortar arriba.
         <div className="fixed inset-0 z-50 flex overflow-y-auto bg-overlay p-4">
           <form
+            ref={formulario}
             onSubmit={handleSubmit}
             role="dialog"
             aria-modal="true"
@@ -692,21 +705,21 @@ export default function UsuariosPage() {
                     : 'La contraseña se genera automáticamente al crearlo.'}
                 </p>
               </div>
-              <button type="button" onClick={cerrarForm} aria-label="Cerrar"
+              <button type="button" onClick={intentarCerrar} aria-label="Cerrar"
                 className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}>
                 <X className="size-4" />
               </button>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Campo id="nombre" label="Nombre">
-                <input id="nombre" name="nombre" value={form.nombre} onChange={handleChange} required className={claseCampo} />
+              <Campo id="nombre" label="Nombre" icono={User}>
+                <input id="nombre" name="nombre" value={form.nombre} onChange={handleChange} required maxLength={MAX_NOMBRE_USUARIO} className={claseCampo} />
               </Campo>
-              <Campo id="apellido" label="Apellido">
-                <input id="apellido" name="apellido" value={form.apellido} onChange={handleChange} required className={claseCampo} />
+              <Campo id="apellido" label="Apellido" icono={User}>
+                <input id="apellido" name="apellido" value={form.apellido} onChange={handleChange} required maxLength={MAX_NOMBRE_USUARIO} className={claseCampo} />
               </Campo>
-              <Campo id="email" label="Email" className="sm:col-span-2">
-                <input id="email" name="email" type="email" value={form.email} onChange={handleChange} required className={claseCampo} />
+              <Campo id="email" label="Email" icono={Mail} className="sm:col-span-2">
+                <input id="email" name="email" type="email" value={form.email} onChange={handleChange} required maxLength={MAX_EMAIL} className={claseCampo} />
               </Campo>
               <Campo label="Rol">
                 <Desplegable
@@ -763,11 +776,11 @@ export default function UsuariosPage() {
               <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm text-danger">{error}</p>
             )}
 
-            <div className="grid grid-cols-[auto_1fr] gap-2">
-              <button type="button" onClick={cerrarForm} className={`${claseBotonSecundario} px-5 py-3`}>
+            <div className={clasePieVentana}>
+              <button type="button" onClick={intentarCerrar} className={`${claseBotonSecundario} ${claseBotonPie}`}>
                 Cancelar
               </button>
-              <button type="submit" className={`${claseBotonAcento} py-3`}>
+              <button type="submit" className={`${claseBotonAcento} ${claseBotonPie}`}>
                 {editandoId !== null ? 'Guardar cambios' : 'Crear usuario'}
               </button>
             </div>
@@ -796,11 +809,11 @@ export default function UsuariosPage() {
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-[auto_1fr] gap-2">
-              <button type="button" onClick={() => setConfirmarRestablecer(null)} className={`${claseBotonSecundario} px-5 py-3`}>
+            <div className={clasePieVentana}>
+              <button type="button" onClick={() => setConfirmarRestablecer(null)} className={`${claseBotonSecundario} ${claseBotonPie}`}>
                 Cancelar
               </button>
-              <button type="button" onClick={() => restablecerContrasena(confirmarRestablecer)} className={`${claseBotonAcento} py-3`}>
+              <button type="button" onClick={() => restablecerContrasena(confirmarRestablecer)} className={`${claseBotonAcento} ${claseBotonPie}`}>
                 Restablecer contraseña
               </button>
             </div>

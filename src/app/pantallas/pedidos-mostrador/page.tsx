@@ -4,34 +4,48 @@
 // que ven los clientes. Solo muestra número y nombre de pila: nada de precios, productos
 // ni datos de contacto (la API pública no los devuelve). Lee el mismo estado que cambia
 // la pantalla de Cocina.
-// El número es lo que el cliente busca con su ticket en la mano, así que va destacado y con
-// el nombre al lado. Se listan hacia abajo y, al llenarse el alto, siguen en otra columna.
+// Se mira de lejos: el número (lo que el cliente busca con su ticket) y el nombre al lado, en
+// lista y sin recuadros. "Retiralo" es más ancho, más grande y en verde; "Preparando" queda
+// en gris. Al llenarse el alto, la lista sigue en otra columna.
 
+import { Clock, ShoppingBag, type LucideIcon } from '@/components/icons'
 import { EstadoConexion } from '@/components/pedidos/EstadoConexion'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { LocalCerrado } from '@/components/caja/LocalCerrado'
 import { useLocalAbierto } from '@/lib/caja/turnos-cliente'
 import { usePedidosMostrador, type PedidoMostrador } from '@/lib/pedidos/pedidos-pantallas'
 
+const ESTILOS = {
+  preparando: {
+    panel: 'bg-bg', titulo: 'bg-muted', fila: 'md:w-[calc(50%-1rem)]', numero: 'min-w-28 text-6xl text-muted', nombre: 'text-5xl text-muted',
+  },
+  listo: {
+    panel: 'bg-surface', titulo: 'bg-success', fila: 'md:w-[calc(50%-1rem)]', numero: 'min-w-44 text-8xl text-success', nombre: 'text-6xl',
+  },
+}
+
 function Columna({
   titulo,
+  icono: Icono,
   pedidos,
-  colorTitulo,
-  colorNumero,
+  estilo,
 }: {
   titulo: string
+  icono: LucideIcon
   pedidos: PedidoMostrador[]
-  colorTitulo: string
-  colorNumero: string
+  estilo: (typeof ESTILOS)[keyof typeof ESTILOS]
 }) {
   return (
-    <section className="flex min-h-0 min-w-0 flex-col gap-4 rounded-3xl bg-surface p-5">
-      <h2 className={`screen-title rounded-2xl py-3 text-center ${colorTitulo}`}>{titulo}</h2>
-      <ul className="flex min-h-0 flex-1 flex-col flex-wrap content-start gap-3 overflow-hidden">
+    <section className={`flex min-h-0 min-w-0 flex-col ${estilo.panel}`}>
+      <h2 className={`flex items-center gap-4 px-8 py-6 text-6xl font-semibold text-bg ${estilo.titulo}`}>
+        <Icono className="size-14 shrink-0" />
+        {titulo}
+      </h2>
+      <ul className="flex min-h-0 flex-1 flex-col flex-wrap content-start gap-x-8 gap-y-4 overflow-hidden px-8 py-5">
         {pedidos.map((pedido) => (
-          <li key={pedido.idPedido} className="flex w-80 max-w-full items-center gap-4 rounded-2xl border border-border p-2">
-            <span className={`shrink-0 rounded-xl px-3 py-1 text-4xl font-bold tabular-nums ${colorNumero}`}>#{pedido.idPedido}</span>
-            <span className="min-w-0 truncate text-2xl">{pedido.cliente}</span>
+          <li key={pedido.idPedido} className={`flex w-full items-baseline gap-5 ${estilo.fila}`}>
+            <span className={`shrink-0 font-bold tabular-nums ${estilo.numero}`}>{pedido.idPedido}</span>
+            <span className={`min-w-0 truncate ${estilo.nombre}`}>{pedido.cliente}</span>
           </li>
         ))}
       </ul>
@@ -51,26 +65,15 @@ export default function PedidosMostradorPage() {
   const enPreparacion = pedidos.filter((pedido) => pedido.estado === 'en_preparacion')
   const paraRetirar = pedidos.filter((pedido) => pedido.estado === 'listo')
 
-
   // Sin caja abierta y sin pedidos para retirar, la pantalla descansa.
   if (localAbierto === false && pedidos.length === 0) return <LocalCerrado titulo="Pantalla del cliente" />
 
   return (
-    <main className="grid h-dvh grid-rows-2 gap-6 bg-bg p-6 md:grid-cols-2 md:grid-rows-1">
+    <main className="grid h-dvh grid-rows-[2fr_3fr] md:grid-cols-[2fr_3fr] md:grid-rows-1">
       {/* Flotante, para no mover las columnas del monitor. */}
       <EstadoConexion error={error} onReintentar={() => void recargar()} className="fixed inset-x-6 bottom-6 z-10" />
-      <Columna
-        titulo="Preparando"
-        pedidos={enPreparacion}
-        colorTitulo="bg-warning-surface text-warning"
-        colorNumero="bg-bg"
-      />
-      <Columna
-        titulo="Retiralo"
-        pedidos={paraRetirar}
-        colorTitulo="bg-success-surface text-success"
-        colorNumero="bg-success-surface text-success"
-      />
+      <Columna titulo="Preparando" icono={Clock} pedidos={enPreparacion} estilo={ESTILOS.preparando} />
+      <Columna titulo="Retiralo" icono={ShoppingBag} pedidos={paraRetirar} estilo={ESTILOS.listo} />
     </main>
   )
 }

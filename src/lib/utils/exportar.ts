@@ -1,11 +1,11 @@
 // Descarga de listados desde el navegador: CSV (papaparse) y JSON. Genérico: lo usan
 // Reportes, Productos y Usuarios. papaparse se carga recién al exportar.
-// También define las opciones de exportación: el menú de Reportes (components/ui/MenuExportar.tsx)
-// y el modal de Productos y Usuarios (components/ui/ExportarImportar.tsx).
+// También define las opciones de formato de la ventana de exportar
+// (components/ui/ExportarImportar.tsx).
 
 export type ValorCelda = string | number
 
-// Una opción del menú "Exportar". El texto dice qué se descarga (ej. "PDF de esta pestaña").
+// Una opción de formato. El texto dice qué se descarga (ej. "CSV").
 export type OpcionExportar = { texto: string; generar: () => Promise<void> | void }
 
 // El título del grupo dice para qué sirven sus archivos (ej. "Para leer o imprimir").

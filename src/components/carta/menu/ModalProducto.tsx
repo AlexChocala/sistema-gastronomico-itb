@@ -17,19 +17,19 @@
 // el servidor al confirmar.
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { Plus, X } from '@/components/icons'
+import { X } from '@/components/icons'
 import { estilosBoton } from '@/components/ui/Button'
 import { Casilla } from '@/components/ui/Casilla'
 import { Radio } from '@/components/ui/Radio'
 import { SelectorCombo, recargoElegido } from '@/components/combos/SelectorCombo'
 import { eleccionesIniciales, partePendiente } from '@/lib/combos/combos-reglas'
 import type { EleccionProducto } from '@/lib/pedidos/carrito'
-import { ejemploAclaracion } from '@/lib/productos/sugerencias-categorias'
-import { MAX_ACLARACION_ITEM, MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM } from '@/lib/pedidos/pedidos-validacion'
+import { MAX_CANTIDAD_ITEM, MAX_EXTRAS_ITEM } from '@/lib/pedidos/pedidos-validacion'
 import type { ProductoMenu } from '@/lib/sucursales/sucursales-publicas'
 import { formatearPrecio } from '@/lib/utils/precio'
 import { FotoProducto } from '@/components/carta/compartidos/FotoProducto'
 import { SelectorCantidad } from '@/components/carta/compartidos/SelectorCantidad'
+import { CampoAclaracion } from '@/components/pedidos/CampoAclaracion'
 
 // Filas separadas por una línea: toda la fila se puede tocar.
 const claseFila = 'flex min-h-12 cursor-pointer items-center gap-3 py-2.5'
@@ -51,12 +51,23 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
   const [cantidad, setCantidad] = useState(inicial?.cantidad ?? 1)
   const [extras, setExtras] = useState<number[]>(inicial?.extras ?? [])
   const [aclaracion, setAclaracion] = useState(inicial?.aclaracion ?? '')
-  const [conAclaracion, setConAclaracion] = useState(Boolean(inicial?.aclaracion))
   const grupos = producto.combo ?? []
   const [elecciones, setElecciones] = useState(() => inicial?.combo ?? eleccionesIniciales(grupos))
   // Parte que faltaba al intentar agregar: se marca hasta que se complete.
   const [faltaEn, setFaltaEn] = useState<number | null>(null)
   const falta = partePendiente(grupos, elecciones)
+  // Barra de arriba: sólida al bajar (la X no tapa opciones) y con el nombre cuando el
+  // título ya quedó tapado.
+  const titulo = useRef<HTMLHeadingElement>(null)
+  const barra = useRef<HTMLDivElement>(null)
+  const [bajo, setBajo] = useState(false)
+  const [sinTitulo, setSinTitulo] = useState(false)
+
+  function alDesplazar(evento: React.UIEvent<HTMLDivElement>) {
+    setBajo(evento.currentTarget.scrollTop > 8)
+    if (!titulo.current || !barra.current) return
+    setSinTitulo(titulo.current.getBoundingClientRect().bottom <= barra.current.getBoundingClientRect().bottom)
+  }
 
   useEffect(() => {
     const elemento = dialogo.current
@@ -109,22 +120,29 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
       className="mx-0 mt-auto mb-0 w-full select-none max-w-full overflow-hidden rounded-t-3xl bg-surface p-0 text-text shadow-xl outline-none transition-transform duration-200 ease-out backdrop:bg-overlay starting:translate-y-full motion-reduce:transition-none sm:m-auto sm:max-w-xl sm:rounded-3xl sm:transition-[opacity,translate] sm:starting:translate-y-4 sm:starting:opacity-0"
     >
       <div className="relative flex max-h-[90dvh] flex-col sm:max-h-[85dvh]">
-        <button
-          type="button"
-          onClick={cerrar}
-          aria-label="Cerrar"
-          className="absolute top-3 left-3 z-10 flex size-10 cursor-pointer items-center justify-center rounded-full bg-surface text-muted shadow-md hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+        <div
+          ref={barra}
+          className={`absolute inset-x-0 top-0 z-10 flex h-16 items-center gap-3 border-b px-3 ${bajo ? 'border-border/60 bg-surface' : 'pointer-events-none border-transparent'}`}
         >
-          <X className="size-5" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={cerrar}
+            aria-label="Cerrar"
+            className="pointer-events-auto flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-surface text-muted shadow-md hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <X className="size-5" aria-hidden="true" />
+          </button>
+          {/* Repite el título solo para quien ve: el lector de pantalla ya lo tiene. */}
+          {sinTitulo && <p aria-hidden="true" className="truncate font-semibold">{producto.nombre}</p>}
+        </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div onScroll={alDesplazar} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
           <FotoProducto nombre={producto.nombre} categoria={categoria} imagenUrl={producto.imagenUrl} className="mx-auto mt-4 size-48 shrink-0 sm:size-56" />
 
           <div className="flex shrink-0 flex-col gap-5 px-5 pt-4 pb-5">
             <div className="flex items-start justify-between gap-4">
               <div className="flex min-w-0 flex-col gap-1">
-                <h2 id={idTitulo} className="text-xl leading-snug font-semibold">{producto.nombre}</h2>
+                <h2 ref={titulo} id={idTitulo}className="text-xl leading-snug font-semibold">{producto.nombre}</h2>
                 {producto.descripcion && <p className="text-sm font-normal text-muted">{producto.descripcion}</p>}
               </div>
               {variaciones.length <= 1 && (
@@ -198,44 +216,9 @@ export function ModalProducto({ producto, categoria, inicial, onAgregar, onCerra
               />
             </div>
 
-            {/* Al final: primero se eligen las opciones. Es una sola fila hasta que se toca. */}
+            {/* Al final: primero se eligen las opciones. */}
             {producto.permiteAclaraciones && (
-              // shrink-0: en pantallas anchas la columna se desplaza y no debe aplastar el campo.
-              <div className="shrink-0">
-                {conAclaracion ? (
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor={`${idTitulo}-aclaracion`} className="text-sm text-muted">Aclaración (opcional)</label>
-                    <input
-                      id={`${idTitulo}-aclaracion`}
-                      type="text"
-                      value={aclaracion}
-                      // Aparece recién al tocar el botón: ahí se quiere escribir. Si ya venía
-                      // escrita (al editar), no se abre el teclado solo.
-                      autoFocus={!inicial?.aclaracion}
-                      onChange={(evento) => setAclaracion(evento.target.value)}
-                      maxLength={MAX_ACLARACION_ITEM}
-                      placeholder={`Ej: ${ejemploAclaracion(categoria)}`}
-                      autoComplete="off"
-                      aria-describedby={`${idTitulo}-aclaracion-ayuda`}
-                      className="w-full rounded-full border border-border bg-surface px-4 py-2.5 text-base outline-none focus:border-accent"
-                    />
-                    <p id={`${idTitulo}-aclaracion-ayuda`} className="flex justify-between gap-3 text-xs font-normal text-muted">
-                      {/* Lo que se cobra se elige en Extras: acá no se piden agregados. */}
-                      <span>No cambia el precio.</span>
-                      <span className="tabular-nums">{aclaracion.length}/{MAX_ACLARACION_ITEM}</span>
-                    </p>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConAclaracion(true)}
-                    className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-2xl border border-border px-4 text-left text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                  >
-                    <Plus className="size-5 shrink-0" aria-hidden="true" />
-                    Agregar aclaración
-                  </button>
-                )}
-              </div>
+              <CampoAclaracion categoria={categoria} valor={aclaracion} onCambiar={setAclaracion} />
             )}
           </div>
         </div>

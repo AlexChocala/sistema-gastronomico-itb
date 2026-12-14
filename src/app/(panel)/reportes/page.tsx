@@ -20,7 +20,7 @@ export default async function ReportesPage() {
   const negocio = await obtenerNegocioPublico()
 
   return (
-    <main className="p-6" lang="es">
+    <main className="pagina" lang="es">
       <PantallaReportes negocio={{ nombre: negocio?.nombre ?? 'Mise', descripcion: negocio?.descripcion ?? null }} />
     </main>
   )

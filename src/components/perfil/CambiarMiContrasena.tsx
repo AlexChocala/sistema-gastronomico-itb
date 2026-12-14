@@ -3,7 +3,10 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { Modal } from '@/components/ui/Modal'
-import { claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
+import { claseBotonSecundario } from '@/components/ui/estilos-formulario'
+import { CampoContrasena } from '@/components/ui/CampoContrasena'
+import { LockKeyhole } from '@/components/icons'
+import { Dato } from './Dato'
 import { guardarMiContrasena, verificarMiContrasena } from '@/lib/auth/acciones-cuenta'
 
 function VentanaContrasena({ onCerrar }: { onCerrar: () => void }) {
@@ -33,28 +36,22 @@ function VentanaContrasena({ onCerrar }: { onCerrar: () => void }) {
   }
 
   return (
-    <Modal titulo={guardada ? 'Contraseña actualizada' : 'Cambiar mi contraseña'}
-      subtitulo={guardada ? 'Tu nueva contraseña ya está guardada.' : verificada ? 'Elegí una contraseña nueva.' : 'Confirmá tu contraseña actual para verificar que sos vos.'}
+    <Modal titulo={guardada ? 'Contraseña actualizada' : verificada ? 'Cambiar mi contraseña' : 'Confirmá que sos vos'}
+      subtitulo={guardada ? 'Tu nueva contraseña ya está guardada.' : verificada ? 'Elegí una contraseña nueva.' : 'Para cambiar tu contraseña.'}
       onCerrar={onCerrar} ocupado={ocupado} error={error}
       onGuardar={guardada ? undefined : continuar} textoGuardar={verificada ? 'Guardar contraseña' : 'Continuar'}>
       {guardada ? <p role="status" className="text-sm">Podés seguir trabajando con tu sesión actual.</p> : !verificada ? (
-        <label className="flex flex-col gap-2 text-sm">Contraseña actual
-          <input type="password" autoComplete="current-password" value={actual} onChange={e => setActual(e.target.value)} required disabled={ocupado} className={claseCampo} />
-        </label>
+        <CampoContrasena etiqueta="Contraseña actual" valor={actual} onCambiar={setActual} deshabilitado={ocupado} />
       ) : <>
-        <label className="flex flex-col gap-2 text-sm">Nueva contraseña
-          <input type="password" autoComplete="new-password" value={nueva} onChange={e => setNueva(e.target.value)} minLength={6} required disabled={ocupado} className={claseCampo} />
-        </label>
-        <label className="flex flex-col gap-2 text-sm">Confirmar nueva contraseña
-          <input type="password" autoComplete="new-password" value={confirmacion} onChange={e => setConfirmacion(e.target.value)} minLength={6} required disabled={ocupado} className={claseCampo} />
-        </label>
+        <CampoContrasena key="nueva" etiqueta="Nueva contraseña" valor={nueva} onCambiar={setNueva} deshabilitado={ocupado} nueva />
+        <CampoContrasena etiqueta="Confirmar nueva contraseña" valor={confirmacion} onCambiar={setConfirmacion} deshabilitado={ocupado} nueva />
         <p className="text-xs text-muted">Al menos 6 caracteres.</p>
       </>}
     </Modal>
   )
 }
 
-export function CambiarMiContrasena({ abrirInicial = false }: { abrirInicial?: boolean }) {
+export function CambiarMiContrasena({ abrirInicial = false, className = '' }: { abrirInicial?: boolean; className?: string }) {
   const [abierto, setAbierto] = useState(abrirInicial)
   const router = useRouter()
   const cerrar = useCallback(() => {
@@ -62,7 +59,10 @@ export function CambiarMiContrasena({ abrirInicial = false }: { abrirInicial?: b
     if (abrirInicial) router.replace('/perfil', { scroll: false })
   }, [abrirInicial, router])
   return <>
-    <button type="button" onClick={() => setAbierto(true)} className={claseBotonSecundario + ' self-start'}>Cambiar mi contraseña</button>
+    <Dato icono={LockKeyhole} label="Contraseña" className={className}
+      accion={<button type="button" onClick={() => setAbierto(true)} aria-label="Cambiar mi contraseña" className={claseBotonSecundario}>Cambiar</button>}>
+      ••••••••
+    </Dato>
     {abierto && <VentanaContrasena onCerrar={cerrar} />}
   </>
 }

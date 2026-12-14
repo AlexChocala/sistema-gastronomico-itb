@@ -48,7 +48,7 @@ export function SelectorSucursal() {
     return (
       <div>
         <p className="sr-only">Sucursal</p>
-        <PastillaSucursal className="w-full bg-bg shadow-none" />
+        <PastillaSucursal className="control w-full bg-bg px-5 text-base! font-medium shadow-none [&_svg]:size-5" />
       </div>
     )
   }

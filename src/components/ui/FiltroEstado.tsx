@@ -18,7 +18,7 @@ export function FiltroEstado({ valor, onElegir, opciones = opcionesEstado() }: {
   opciones?: ReturnType<typeof opcionesEstado>
 }) {
   return (
-    <div className="w-52">
+    <div className="w-full sm:w-52">
       <Desplegable etiqueta="Estado" icono={Power} opciones={opciones} valor={valor} onElegir={onElegir} textoVacio="Seleccionar estado" />
     </div>
   )

@@ -20,6 +20,8 @@ import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
 import type { OpcionSucursal } from '@/lib/sucursales/sucursal-activa'
 import { MENSAJES } from '@/lib/utils/mensajes'
 import { ExportarReporte, type ContextoDescarga } from './ExportarReporte'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
+import { Pestanas } from '@/components/ui/Pestanas'
 import { FiltrosReportes, type Filtros } from './FiltrosReportes'
 import { TablaReporte } from './TablaReporte'
 import { VistaCaja } from './VistaCaja'
@@ -152,10 +154,11 @@ function ContenidoReportes({ negocio, sucursalInicial, sucursalFija, opciones }:
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="text-2xl font-semibold text-text">Reportes</h1>
-        <p className="text-sm text-muted">Ventas de pedidos pagados, aunque todavía no se hayan entregado.</p>
-      </header>
+      <EncabezadoGestion
+        titulo="Reportes"
+        descripcion="Ventas de pedidos pagados, aunque todavía no se hayan entregado."
+        descripcionSoloPc
+      />
 
       <FiltrosReportes filtros={filtros} onCambiar={setFiltros} sucursalFija={sucursalFija} opciones={opciones} />
 
@@ -174,7 +177,7 @@ function ContenidoReportes({ negocio, sucursalInicial, sucursalFija, opciones }:
       {datos ? (
         <div aria-busy={cargando} className={`flex flex-col gap-6 transition-opacity ${cargando ? 'opacity-60' : ''}`}>
           <Resumen datos={datos} />
-          <Pestanas
+          <ContenidoReporte
             datos={datos}
             filtros={filtros}
             agrupacion={agrupacion}
@@ -209,7 +212,7 @@ function Resumen({ datos }: { datos: DatosReportes }) {
   )
 }
 
-interface PestanasProps {
+interface ContenidoReporteProps {
   datos: DatosReportes
   filtros: Filtros
   agrupacion: Agrupacion
@@ -218,7 +221,7 @@ interface PestanasProps {
   descargasHabilitadas: boolean
 }
 
-function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }: PestanasProps) {
+function ContenidoReporte({ datos, filtros, agrupacion, contexto, descargasHabilitadas }: ContenidoReporteProps) {
   const [elegida, setElegida] = useState<IdSeccion>('ventas')
   const [busqueda, setBusqueda] = useState('')
   const [idEmpleado, setIdEmpleado] = useState<number | null>(null)
@@ -250,27 +253,9 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
 
   return (
     <section className="flex flex-col gap-5 rounded-3xl bg-surface p-5 shadow-sm">
-      <div className="flex min-w-0 flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div role="tablist" aria-label="Reportes" className="flex min-w-0 gap-2 overflow-x-auto overflow-y-hidden">
-          {SECCIONES.map((seccion) => {
-            const seleccionada = seccion.id === actual.id
-            return (
-              <button
-                key={seccion.id}
-                id={`pestana-${seccion.id}`}
-                type="button"
-                role="tab"
-                aria-selected={seleccionada}
-                aria-controls="panel-reporte"
-                onClick={() => setElegida(seccion.id)}
-                className={`shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${seleccionada ? 'border-accent bg-accent text-on-brand' : 'border-border text-muted hover:text-text'}`}
-              >
-                {seccion.titulo}
-              </button>
-            )
-          })}
-        </div>
-        <div className="shrink-0 self-end sm:self-auto">
+      <div className="flex min-w-0 flex-col-reverse gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Pestanas etiqueta="Reportes" idPanel="panel-reporte" opciones={SECCIONES} valor={actual.id} onElegir={setElegida} />
+        <div className="grid shrink-0">
           <ExportarReporte
             datos={datosVisibles}
             titulo={actual.titulo}
@@ -285,16 +270,17 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
       {actual.id === 'pedidos' && (
         <div className="flex min-w-0 items-center gap-3">
           <div className="relative min-w-0 flex-1 sm:max-w-lg">
-            <label className="flex min-w-0 items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 focus-within:border-accent">
+            <label className="flex min-w-0 items-center gap-2 control rounded-full border border-border bg-surface px-4 focus-within:border-accent">
               <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
               <span className="sr-only">Buscar pedidos por producto, cliente, empleado, número o sucursal</span>
               <input
                 type="search"
+                maxLength={100}
                 value={busqueda}
                 onChange={(evento) => setBusqueda(evento.target.value)}
                 placeholder="Producto, cliente, empleado o N.º de pedido"
                 aria-describedby="alcance-busqueda-pedidos"
-                className="min-w-0 w-full bg-transparent pr-6 text-sm text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
+                className="min-w-0 w-full bg-transparent pr-6 text-text outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
               />
             </label>
             {busqueda && (
@@ -359,7 +345,7 @@ function Pestanas({ datos, filtros, agrupacion, contexto, descargasHabilitadas }
                   <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-border px-4 py-2 text-sm">
                     <Search className="size-4 shrink-0 text-muted" />
                     <span className="sr-only">Buscar retiros por motivo, responsable, caja o sucursal</span>
-                    <input type="search" value={busquedaRetiros} onChange={e => setBusquedaRetiros(e.target.value)} placeholder="Motivo, responsable, caja o sucursal" className="min-w-0 w-full bg-transparent outline-none" />
+                    <input type="search" maxLength={100} value={busquedaRetiros} onChange={e => setBusquedaRetiros(e.target.value)} placeholder="Motivo, responsable, caja o sucursal" className="min-w-0 w-full bg-transparent outline-none" />
                   </label>
                   <label className="flex items-center gap-2 text-sm">Responsable
                     <select value={responsableRetiro?.[0] ?? ''} onChange={e => setIdResponsableRetiro(e.target.value ? Number(e.target.value) : null)} className="rounded-full border border-border bg-surface px-4 py-2">

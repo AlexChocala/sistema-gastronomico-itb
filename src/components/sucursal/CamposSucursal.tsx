@@ -7,7 +7,7 @@
 // (página de Sucursales y configuración inicial).
 
 import { useState } from 'react'
-import { Bike, Check, ExternalLink, MapPin, ShoppingBag, Store, type LucideIcon } from '@/components/icons'
+import { Bike, Check, ExternalLink, MapPin, ShoppingBag } from '@/components/icons'
 import { CampoConSugerencias } from '@/components/ui/CampoConSugerencias'
 import { ZonasDelivery, type ZonaFormulario } from './ZonasDelivery'
 import { buscarDirecciones, buscarLocalidades } from '@/lib/sucursales/georef'
@@ -51,7 +51,7 @@ export const valoresSucursalVacios: ValoresSucursal = {
 
 // Formas de entrega que se ofrecen en el menú digital (la API exige al menos una).
 const formasEntrega = [
-  { campo: 'ofreceRetiro', etiqueta: 'Retiro en el local', icono: ShoppingBag },
+  { campo: 'ofreceRetiro', etiqueta: 'Retiro', icono: ShoppingBag },
   { campo: 'ofreceDelivery', etiqueta: 'Delivery', icono: Bike },
 ] as const
 
@@ -60,27 +60,7 @@ export const localidadNuevaVacia: ValoresLocalidadNueva = { nombre: '', nombrePr
 const claseInput = 'w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors placeholder:text-muted/70 focus:border-accent disabled:cursor-not-allowed disabled:bg-surface-muted/50'
 const claseEtiqueta = 'text-sm font-medium'
 const claseAyuda = 'text-xs text-muted'
-
-// Bloque con título del formulario: agrupa los campos por tema.
-export function SeccionFormulario({ icono: Icono, titulo, tarjeta = false, children }: {
-  icono: LucideIcon
-  titulo: string
-  // Suelta sobre el fondo de la página (tarjeta blanca), en vez de una caja gris dentro de otra.
-  tarjeta?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <section className={`flex flex-col gap-3 ${tarjeta ? 'rounded-3xl bg-surface p-6 shadow-sm' : 'rounded-2xl bg-bg p-4'}`}>
-      <h3 className="flex items-center gap-2.5 font-semibold">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-          <Icono className="size-4" strokeWidth={1.75} aria-hidden="true" />
-        </span>
-        {titulo}
-      </h3>
-      {children}
-    </section>
-  )
-}
+const claseColumna = 'flex flex-col gap-1.5 [@media(max-height:760px)]:gap-0.5'
 
 interface CamposSucursalProps {
   // Prefijo de los id de los inputs: tiene que ser único si hay varias sucursales en la misma pantalla.
@@ -89,17 +69,8 @@ interface CamposSucursalProps {
   localidadNueva: ValoresLocalidadNueva
   usarLocalidadNueva: boolean
   localidades: LocalidadOpcion[]
-  // Muestra textos de ayuda debajo de algunos campos (para quien carga por primera vez).
-  conAyudas?: boolean
-  // Datos y ubicación a la izquierda, formas de entrega a la derecha (pantalla Sucursales).
-  dosColumnas?: boolean
-  // Bloque extra justo debajo de los datos del local (solo con dosColumnas).
-  extraTrasDatos?: React.ReactNode
-  // Bloque extra al final de la columna izquierda (solo con dosColumnas).
-  extraIzquierda?: React.ReactNode
-  // Asistente de configuración inicial: 'local' muestra solo nombre, WhatsApp y ubicación,
-  // sin títulos de sección; 'entrega' muestra solo las formas de entrega con sus localidades.
-  modo?: 'completo' | 'local' | 'entrega'
+  // 'local' muestra nombre, WhatsApp y ubicación; 'entrega', las formas de entrega con sus localidades.
+  modo: 'local' | 'entrega'
   // Línea extra justo debajo del nombre (solo con modo 'local').
   bajoNombre?: React.ReactNode
   onCambiar: <C extends keyof ValoresSucursal>(campo: C, valor: ValoresSucursal[C]) => void
@@ -113,11 +84,7 @@ export function CamposSucursal({
   localidadNueva,
   usarLocalidadNueva,
   localidades,
-  conAyudas = false,
-  dosColumnas = false,
-  extraTrasDatos,
-  extraIzquierda,
-  modo = 'completo',
+  modo,
   bajoNombre,
   onCambiar,
   onCambiarLocalidadNueva,
@@ -164,42 +131,6 @@ export function CamposSucursal({
   const linkMapsCargado = valores.linkMaps.trim()
   const linkMapsInvalido = linkMapsCargado !== '' && !linkMapsValido(linkMapsCargado)
 
-  const datos = (
-      <SeccionFormulario icono={Store} titulo="Datos del local" tarjeta={dosColumnas}>
-        <div className={`grid gap-4 ${dosColumnas ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={id('nombre')} className={claseEtiqueta}>Nombre</label>
-            <input
-              id={id('nombre')} name="nombre" value={valores.nombre} onChange={cambiar} required maxLength={100}
-              placeholder="Ej: Recoleta"
-              aria-describedby={conAyudas ? id('nombre-ayuda') : undefined}
-              className={claseInput}
-            />
-            {conAyudas && (
-              <p id={id('nombre-ayuda')} className={claseAyuda}>El barrio o un identificador corto del local.</p>
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={id('whatsapp')} className={claseEtiqueta}>WhatsApp</label>
-            <input
-              id={id('whatsapp')} name="whatsapp" type="tel" inputMode="numeric"
-              placeholder="Ej: 1123493023"
-              // 10 dígitos; se toleran espacios, guiones o paréntesis entre medio.
-              pattern="[\s\-\(\)]*[1-9]([\s\-\(\)]*\d){9}[\s\-\(\)]*"
-              title={MENSAJE_WHATSAPP}
-              value={valores.whatsapp} onChange={cambiar}
-              className={claseInput}
-            />
-          </div>
-        </div>
-      </SeccionFormulario>
-  )
-
-  // En el asistente los campos van en una sola columna (al lado está la vista previa).
-  const enColumna = modo === 'local'
-  const anchoCompleto = enColumna ? '' : 'sm:col-span-2'
-  const claseCampo = enColumna ? 'flex flex-col gap-1.5 [@media(max-height:760px)]:gap-0.5' : 'flex flex-col gap-1.5'
-
   const cargaAMano = (
     <>
       ¿No aparece?{' '}
@@ -214,16 +145,16 @@ export function CamposSucursal({
   )
 
   const contenidoUbicacion = (
-        <div className={enColumna ? 'flex flex-col gap-3 [@media(max-height:760px)]:gap-1.5' : 'grid gap-4 sm:grid-cols-2'}>
+        <div className="flex flex-col gap-3 [@media(max-height:760px)]:gap-1.5">
           {/* Localidad: un solo campo que arranca vacío. Buscás, elegís una sugerencia y queda fija. */}
-          <div className={`${claseCampo} ${manual ? anchoCompleto : ''}`}>
+          <div className={claseColumna}>
             <span className={claseEtiqueta}>Localidad</span>
             {manual ? (
               <>
                 {avisoGeoref && (
                   <p className={claseAyuda}>No pudimos consultar el buscador de localidades. Cargala a mano.</p>
                 )}
-                <div className={enColumna ? 'grid gap-2 [@media(max-height:760px)]:grid-cols-2' : 'grid gap-3 sm:grid-cols-2'}>
+                <div className="grid gap-2 [@media(max-height:760px)]:grid-cols-2">
                   <input
                     id={id('localidad-nueva')}
                     aria-label="Nombre de la localidad"
@@ -278,19 +209,17 @@ export function CamposSucursal({
                     setManual(true)
                   }}
                   textoSinResultados="No encontramos esa localidad."
-                  pie={enColumna ? cargaAMano : undefined}
+                  pie={cargaAMano}
                   placeholder="Escribí y elegí (ej: Avellaneda)"
                   required
                   maxLength={100}
                   className={claseInput}
                 />
-                {/* En el asistente la opción aparece recién dentro de la lista, al buscar. */}
-                {!enColumna && <p className={claseAyuda}>{cargaAMano}</p>}
               </>
             )}
           </div>
 
-          <div className={`${claseCampo} ${manual ? anchoCompleto : ''}`}>
+          <div className={claseColumna}>
             <label htmlFor={id('direccion')} className={claseEtiqueta}>Dirección</label>
             <CampoConSugerencias
               id={id('direccion')}
@@ -311,7 +240,7 @@ export function CamposSucursal({
             />
           </div>
 
-          <div className={`${claseCampo} ${anchoCompleto}`}>
+          <div className={claseColumna}>
             <div className="flex items-center gap-2">
               <label htmlFor={id('linkMaps')} className={claseEtiqueta}>Link de Google Maps</label>
               <span className="rounded-full bg-surface px-2 py-0.5 text-xs text-muted">Opcional</span>
@@ -334,29 +263,19 @@ export function CamposSucursal({
                 </a>
               )}
             </div>
-            {linkMapsInvalido ? (
-              <p className="text-xs text-danger">{MENSAJE_LINK_MAPS}</p>
-            ) : (
-              modo !== 'local' && <p className={claseAyuda}>En Google Maps: Compartir, Copiar link.</p>
-            )}
+            {linkMapsInvalido && <p className="text-xs text-danger">{MENSAJE_LINK_MAPS}</p>}
           </div>
         </div>
   )
 
-  const ubicacion = (
-      <SeccionFormulario icono={MapPin} titulo="Ubicación" tarjeta={dosColumnas}>
-        {contenidoUbicacion}
-      </SeccionFormulario>
-  )
-
   const contenidoEntrega = (
       <>
-        <fieldset className={modo === 'entrega' ? 'mb-4 grid grid-cols-2 gap-2 [@media(max-height:760px)]:mb-1' : 'grid gap-3 sm:grid-cols-2'}>
+        <fieldset className="mb-4 grid grid-cols-2 gap-2 [@media(max-height:760px)]:mb-1">
           <legend className="sr-only">Formas de entrega</legend>
           {formasEntrega.map(({ campo, etiqueta, icono: Icono }) => (
             <label
               key={campo}
-              className="group flex cursor-pointer items-center gap-3 rounded-full border-2 border-border bg-surface px-3 py-2 transition-colors hover:border-accent/50 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+              className="group flex cursor-pointer items-center gap-3 rounded-full border-2 border-border bg-surface px-3 py-2 transition-colors max-sm:gap-2 max-sm:px-2 hover:border-accent/50 has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
             >
               <input
                 id={id(campo)} type="checkbox" className="sr-only"
@@ -366,7 +285,7 @@ export function CamposSucursal({
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg text-muted transition-colors group-has-checked:bg-brand group-has-checked:text-on-brand">
                 <Icono className="size-4" strokeWidth={1.75} aria-hidden="true" />
               </span>
-              <span className="min-w-0 flex-1 text-sm font-medium">{modo === 'entrega' && campo === 'ofreceRetiro' ? 'Retiro' : etiqueta}</span>
+              <span className="min-w-0 flex-1 text-sm font-medium">{etiqueta}</span>
               <span
                 aria-hidden="true"
                 className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-border text-on-brand transition-colors group-has-checked:border-accent group-has-checked:bg-brand"
@@ -378,7 +297,6 @@ export function CamposSucursal({
         </fieldset>
         {valores.ofreceDelivery && (
           <ZonasDelivery
-            listaBaja={modo === 'entrega'}
             idPrefijo={idPrefijo}
             zonas={valores.zonas}
             onCambiar={(zonas) => onCambiar('zonas', zonas)}
@@ -390,16 +308,10 @@ export function CamposSucursal({
       </>
   )
 
-  const entrega = (
-      <SeccionFormulario icono={Bike} titulo="Formas de entrega" tarjeta={dosColumnas}>
-        {contenidoEntrega}
-      </SeccionFormulario>
-  )
-
   if (modo === 'local') {
     return (
       <div className="flex flex-col gap-3 [@media(max-height:760px)]:gap-1.5">
-        <div className={claseCampo}>
+        <div className={claseColumna}>
           <label htmlFor={id('nombre')} className={claseEtiqueta}>Nombre del local</label>
           <input
             id={id('nombre')} name="nombre" value={valores.nombre} onChange={cambiar} required maxLength={100}
@@ -408,10 +320,10 @@ export function CamposSucursal({
           />
           {bajoNombre}
         </div>
-        <div className={claseCampo}>
+        <div className={claseColumna}>
           <label htmlFor={id('whatsapp')} className={claseEtiqueta}>WhatsApp</label>
           <input
-            id={id('whatsapp')} name="whatsapp" type="tel" inputMode="numeric"
+            id={id('whatsapp')} name="whatsapp" type="tel" inputMode="numeric" maxLength={20}
             placeholder="Ej: 1123493023"
             pattern="[\s\-\(\)]*[1-9]([\s\-\(\)]*\d){9}[\s\-\(\)]*"
             title={MENSAJE_WHATSAPP}
@@ -424,29 +336,5 @@ export function CamposSucursal({
     )
   }
 
-  if (modo === 'entrega') {
-    return <div className="flex flex-1 flex-col gap-3">{contenidoEntrega}</div>
-  }
-
-  if (dosColumnas) {
-    return (
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="flex flex-col gap-6">
-          {datos}
-          {extraTrasDatos}
-          {ubicacion}
-          {extraIzquierda}
-        </div>
-        {entrega}
-      </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {datos}
-      {ubicacion}
-      {entrega}
-    </div>
-  )
+  return <div className="flex flex-1 flex-col gap-3">{contenidoEntrega}</div>
 }

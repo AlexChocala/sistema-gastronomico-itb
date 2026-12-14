@@ -1,5 +1,6 @@
 'use client'
 
+import { claseRelieve } from '@/components/ui/estilos-formulario'
 import { ConfigurarPin } from '@/components/perfil/ConfigurarPin'
 
 // Campos que se repiten en las pantallas de caja: monto con puntos de miles y PIN.
@@ -9,7 +10,7 @@ export const claseCampoCaja =
 
 // Botón principal de las ventanas de caja: redondeado como el resto de las pantallas.
 export const claseBotonCaja =
-  'inline-flex w-full cursor-pointer items-center justify-center rounded-full bg-brand py-3.5 text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex w-full cursor-pointer items-center justify-center rounded-full bg-brand py-3.5 text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50 ' + claseRelieve
 
 export function conPuntos(digitos: string) {
   return digitos.replace(/\B(?=(\d{3})+(?!\d))/g, '.')

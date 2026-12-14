@@ -1,9 +1,10 @@
 'use client'
 
+import { MAX_NOMBRE_PRODUCTO, MAX_DESCRIPCION_PRODUCTO, MAX_PRECIO } from '@/lib/productos/productos-validacion'
 import { useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import {
-  ChevronLeft, ChevronRight, Clock, Package, Pencil, Plus, Power, Store, UtensilsCrossed,
+  ChevronLeft, ChevronRight, Clock, ArrowUpDown, Package, Pencil, Plus, Power, Store, UtensilsCrossed,
 } from '@/components/icons'
 import { IconoCategoria, iconoDeCategoria } from '@/components/icons/IconoCategoria'
 import { CampoCombo } from '@/components/productos/CampoCombo'
@@ -18,11 +19,13 @@ import { CrearExtraRapido } from '@/components/productos/CrearExtraRapido'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { Aviso } from '@/components/ui/Aviso'
 import { Desplegable } from '@/components/ui/Desplegable'
+import { ORDENES_PRODUCTOS, type OrdenProductos } from '@/lib/productos/orden-productos'
+import { Interruptor } from '@/components/ui/Interruptor'
 import { Buscador } from '@/components/ui/Buscador'
 import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
 import { FiltroEstado, opcionesEstado, type Estado } from '@/components/ui/FiltroEstado'
 import { FiltroSucursal } from '@/components/sucursal/FiltroSucursal'
-import { claseBotonAcento, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
+import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo, clasePieVentana, claseBotonPie } from '@/components/ui/estilos-formulario'
 import { ExportarImportar } from '@/components/ui/ExportarImportar'
 import { ListaCasillas } from '@/components/ui/ListaCasillas'
 import { Modal } from '@/components/ui/Modal'
@@ -88,18 +91,15 @@ const formatoPrecio = new Intl.NumberFormat('es-AR', {
   maximumFractionDigits: 2,
 })
 
-function claseChip(activo: boolean) {
-  return `cursor-pointer rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
-}
-
 const claseMosaico =
   'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-3xl border border-border bg-surface p-4 text-center text-sm transition-colors hover:border-accent hover:bg-accent-soft'
 
-type FiltrosListado = { estado: Estado; busqueda: string; idCategoria: number | null; idSucursal: number | null }
+type FiltrosListado = { estado: Estado; busqueda: string; idCategoria: number | null; idSucursal: number | null; orden: OrdenProductos }
 
 function parametrosDelListado(pagina: number, limite: number, filtros: FiltrosListado) {
   const parametros = new URLSearchParams({ pagina: String(pagina), limite: String(limite), estado: filtros.estado })
   if (filtros.busqueda) parametros.set('busqueda', filtros.busqueda)
+  if (filtros.orden !== 'carta') parametros.set('orden', filtros.orden)
   if (filtros.idCategoria !== null) parametros.set('idCategoria', String(filtros.idCategoria))
   if (filtros.idSucursal !== null) parametros.set('idSucursal', String(filtros.idSucursal))
   return parametros
@@ -156,6 +156,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
   const [busquedaAplicada, setBusquedaAplicada] = useState('')
   const [filtroEstado, setFiltroEstado] = useState<Estado>('activos')
   const [filtroCategoria, setFiltroCategoria] = useState<number | null>(null)
+  const [orden, setOrden] = useState<OrdenProductos>('carta')
   const [pagina, setPagina] = useState(1)
   const [limite, setLimite] = useState(20)
   const [total, setTotal] = useState(0)
@@ -235,7 +236,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
       setError('')
       try {
         const parametros = parametrosDelListado(pagina, limite, {
-          estado: filtroEstado, busqueda: busquedaAplicada, idCategoria: filtroCategoria, idSucursal: idSucursalFiltro,
+          estado: filtroEstado, busqueda: busquedaAplicada, idCategoria: filtroCategoria, idSucursal: idSucursalFiltro, orden,
         })
 
         const respuesta = await fetch(`/api/productos/gestion?${parametros}`, { cache: 'no-store' })
@@ -270,7 +271,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
     return () => {
       paginaActiva = false
     }
-  }, [busquedaAplicada, filtroCategoria, filtroEstado, idSucursalFiltro, limite, pagina, recarga])
+  }, [busquedaAplicada, filtroCategoria, filtroEstado, idSucursalFiltro, limite, orden, pagina, recarga])
 
   function buscar() {
     const nuevaBusqueda = busqueda.trim()
@@ -488,7 +489,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
   // Todas las páginas con los filtros que están elegidos, no solo la que se ve.
   async function obtenerProductosParaExportar(): Promise<DatosExportables> {
-    const filtros = { estado: filtroEstado, busqueda: busquedaAplicada, idCategoria: filtroCategoria, idSucursal: idSucursalFiltro }
+    const filtros = { estado: filtroEstado, busqueda: busquedaAplicada, idCategoria: filtroCategoria, idSucursal: idSucursalFiltro, orden }
     const todos: Producto[] = []
     for (let paginaPedida = 1; ; paginaPedida++) {
       const respuesta = await fetch(`/api/productos/gestion?${parametrosDelListado(paginaPedida, LIMITE_EXPORTAR, filtros)}`, { cache: 'no-store' })
@@ -540,14 +541,15 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
 
   async function cambiarDisponibilidad(producto: Producto) {
     const asignacion = producto.sucursales[0]
-    if (puedeAdministrar || !asignacion || !producto.activo || !producto.categoria.activa) return
+    if (puedeAdministrar || !asignacion || !producto.categoria.activa) return
     setCargando(true)
     setMensaje('')
     setError('')
     try {
       const respuesta = await fetch(`/api/productos/gestion/${producto.idProducto}/disponibilidad`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ disponible: asignacion.pausadoLocal }),
+        // Dado de baja o pausado: el interruptor apagado siempre pide activarlo.
+        body: JSON.stringify({ disponible: !producto.activo || asignacion.pausadoLocal }),
       })
       const datos = await respuesta.json() as RespuestaError & { mensaje?: string }
       if (!respuesta.ok) throw new Error(datos.error || 'No se pudo cambiar la disponibilidad del producto.')
@@ -602,11 +604,24 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           )}
           <FiltroEstado valor={filtroEstado} onElegir={cambiarFiltroEstado}
             opciones={puedeAdministrar ? OPCIONES_ESTADO : OPCIONES_DISPONIBILIDAD} />
+          <div className="w-full sm:w-64">
+            <Desplegable<OrdenProductos>
+              etiqueta="Orden"
+              icono={ArrowUpDown}
+              opciones={[...ORDENES_PRODUCTOS]}
+              valor={orden}
+              onElegir={(elegido) => {
+                setPagina(1)
+                setOrden(elegido)
+              }}
+              textoVacio="Ordenar"
+            />
+          </div>
         </>}
       >
-        <div className="flex flex-wrap gap-2">
+        <div className="fila-filtros">
           <button type="button" onClick={() => cambiarFiltroCategoria(null)}
-            aria-pressed={filtroCategoria === null} className={claseChip(filtroCategoria === null)}>
+            aria-pressed={filtroCategoria === null} className="filtro-item">
             Todas
           </button>
           {categorias.map((categoria) => (
@@ -615,7 +630,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
               type="button"
               onClick={() => cambiarFiltroCategoria(categoria.idCategoria)}
               aria-pressed={filtroCategoria === categoria.idCategoria}
-              className={claseChip(filtroCategoria === categoria.idCategoria)}
+              className="filtro-item"
             >
               {categoria.nombre}
             </button>
@@ -670,123 +685,120 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
             const principalProducto = variacionPrincipal(producto.variaciones, nombresCategoria)
             const pausadoLocal = producto.sucursales[0]?.pausadoLocal ?? false
             const disponibleLocal = producto.disponibleEnSucursal ?? false
-            const puedeCambiarDisponibilidad = producto.activo && producto.categoria.activa
+            const puedeCambiarDisponibilidad = producto.categoria.activa
             const sucursalesPausadas = producto.sucursales.filter((asignacion) => asignacion.pausadoLocal).length
+            // Fuera de venta se apaga solo la foto: los textos y el historial siguen siendo legibles y usables.
+            const fotoApagada = (puedeAdministrar ? producto.activo : disponibleLocal) ? '' : 'opacity-50 grayscale'
             return (
               <article
                 key={producto.idProducto}
-                className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${(puedeAdministrar ? producto.activo : disponibleLocal) ? '' : 'opacity-60'}`}
+                // Misma forma que la tarjeta de Caja. Con subgrid, las tarjetas de una fila comparten
+                // los renglones: nombres, descripciones, precios y controles quedan a la misma altura.
+                className="panel-card row-span-5 grid grid-rows-subgrid justify-items-center gap-y-2 text-center transition-shadow hover:shadow-md"
               >
-                <div className="flex items-center justify-between gap-3">
-                  {/* Solo se marca el que está inactivo: si todos dicen "Activo", la etiqueta no informa. */}
-                  {!producto.activo && (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-                      <span className="size-1.5 rounded-full bg-muted" />
-                      Inactivo
-                    </span>
-                  )}
-                  {!puedeAdministrar && producto.activo && (!disponibleLocal || !producto.categoria.activa || pausadoLocal) && (
-                    <span className="text-xs text-muted">
-                      {!producto.categoria.activa ? 'Categoría inactiva' : pausadoLocal ? 'Pausado en esta sucursal' : 'Combo sin opciones disponibles'}
-                    </span>
-                  )}
-                  {puedeAdministrar && sucursalesPausadas > 0 && (
-                    <span className="text-xs text-muted">Pausado en {sucursalesPausadas} {sucursalesPausadas === 1 ? 'sucursal' : 'sucursales'}</span>
-                  )}
-                  <span className="ml-auto flex items-center gap-1.5">
-                    {(producto.gruposCombo?.length ?? 0) > 0 && (
-                      <span className="rounded-full bg-accent-soft px-2.5 py-1 text-xs text-accent">Combo</span>
-                    )}
-                    <span className="rounded-full bg-bg px-2.5 py-1 text-xs text-muted">
-                      {producto.categoria.nombre}
-                    </span>
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-3">
+                <div className="relative flex w-full justify-center">
                   {producto.imagenUrl ? (
                     // URL del bucket: no pasa por next/image.
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={producto.imagenUrl} alt="" loading="lazy" decoding="async"
-                      className={`size-14 shrink-0 rounded-xl ${ajusteDeFoto(producto.imagenUrl)}`} />
+                      className={`size-24 shrink-0 rounded-2xl ${ajusteDeFoto(producto.imagenUrl)} ${fotoApagada}`} />
                   ) : (
-                    <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-                      <IconoCategoria categoria={producto.categoria.nombre} className="size-7" strokeWidth={1.5} />
+                    <span className={`flex size-24 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent ${fotoApagada}`}>
+                      <IconoCategoria categoria={producto.categoria.nombre} className="size-10" strokeWidth={1.5} />
                     </span>
                   )}
-                  <div className="min-w-0">
-                    <h3 className="leading-tight">{producto.nombre}</h3>
-                    <p className="mt-0.5 line-clamp-2 text-xs text-muted">
-                      {producto.descripcion || 'Sin descripción.'}
-                    </p>
-                  </div>
+                  {/* Solo lo que se sale de lo normal: si todos dicen "Activo", la etiqueta no informa.
+                      El supervisor ve el estado abajo, junto al interruptor. */}
+                  {puedeAdministrar && (!producto.activo || sucursalesPausadas > 0) && (
+                    <span className={`chip absolute top-0 left-0 bg-bg ${producto.activo ? 'text-warning' : 'text-muted'}`}>
+                      {!producto.activo ? 'Inactivo' : `Pausado en ${sucursalesPausadas}`}
+                    </span>
+                  )}
                 </div>
 
-                <p className="flex items-start gap-2 text-xs text-muted">
-                  <Store className="size-4 shrink-0" />
-                  <span title={producto.sucursales.map((sucursal) => sucursal.sucursal.nombre).join(', ')}>
-                    {!puedeAdministrar
-                      ? producto.sucursales[0]?.sucursal.nombre ?? 'Sin sucursal asignada'
-                      : producto.sucursales.length === 0
-                      ? 'Sin sucursales disponibles'
-                      : producto.sucursales.length >= sucursales.length
-                        ? 'Todas las sucursales'
-                        : `En ${producto.sucursales.length} de ${sucursales.length} sucursales`}
+                {/* Nombre y categoría van juntos: con un nombre corto, el aire queda debajo y no entre ellos. */}
+                <div className="mt-1 flex flex-col gap-1 self-start">
+                  <h3 className="text-base leading-snug font-semibold">{producto.nombre}</h3>
+                  <p className="text-xs tracking-wide text-muted uppercase">
+                    {producto.categoria.nombre}
+                    {(producto.gruposCombo?.length ?? 0) > 0 && <span className="text-accent"> · Combo</span>}
+                  </p>
+                </div>
+                <p className="line-clamp-1 self-start text-xs break-all text-muted">{producto.descripcion || 'Sin descripción.'}</p>
+
+                <div className="flex w-full min-w-0 flex-col items-center self-start">
+                  <span className="text-xl font-bold whitespace-nowrap">
+                    {formatoPrecio.format(producto.precio + (principalProducto?.precioAdicional ?? 0))}
                   </span>
-                </p>
-
-                {producto.variaciones.length > 0 && (
-                  <p className="text-xs text-text">
-                    {ordenarVariaciones(producto.variaciones, nombresCategoria).map((variacion) => variacion.nombre).join(' · ')}
-                  </p>
-                )}
-
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
-                  {/* La variación va debajo del precio: al lado, un nombre largo sacaba los botones de la tarjeta. */}
-                  <p className="flex min-w-0 flex-col">
-                    <span className="text-lg font-bold whitespace-nowrap">
-                      {formatoPrecio.format(producto.precio + (principalProducto?.precioAdicional ?? 0))}
+                  {producto.variaciones.length > 0 && (
+                    <span className="max-w-full text-xs text-muted">
+                      {ordenarVariaciones(producto.variaciones, nombresCategoria).map((variacion) => variacion.nombre).join(' · ')}
                     </span>
-                    {principalProducto && (
-                      <span className="truncate text-xs text-muted" title={principalProducto.nombre}>{principalProducto.nombre}</span>
-                    )}
-                  </p>
-                  <div className="flex shrink-0 gap-1">
+                  )}
+                  {/* Solo el admin con varias sucursales: el supervisor ya ve la suya arriba. */}
+                  {puedeAdministrar && sucursales.length > 1 && (
+                    <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted"
+                      title={producto.sucursales.map((sucursal) => sucursal.sucursal.nombre).join(', ')}>
+                      <Store className="size-3.5 shrink-0" />
+                      {producto.sucursales.length === 0
+                        ? 'Sin sucursales disponibles'
+                        : producto.sucursales.length >= sucursales.length
+                          ? 'Todas las sucursales'
+                          : `En ${producto.sucursales.length} de ${sucursales.length} sucursales`}
+                    </span>
+                  )}
+                </div>
+
+                <div className={`flex w-full items-center gap-2 border-t border-border pt-3 ${puedeAdministrar ? 'justify-center' : 'justify-between'}`}>
+                  {!puedeAdministrar && (
+                    <label className="flex min-h-12 min-w-0 cursor-pointer items-center gap-3 text-left text-base sm:min-h-9 sm:gap-2 sm:text-sm">
+                      <Interruptor
+                        activo={disponibleLocal}
+                        deshabilitado={cargando || !puedeCambiarDisponibilidad}
+                        etiqueta={`${producto.nombre} disponible en esta sucursal`}
+                        onCambiar={() => void cambiarDisponibilidad(producto)}
+                      />
+                      <span>
+                        {!producto.categoria.activa || !producto.activo
+                          ? 'Inactivo'
+                          : pausadoLocal ? 'Pausado' : disponibleLocal ? 'Disponible' : 'Sin opciones'}
+                      </span>
+                    </label>
+                  )}
+                  <div className="flex shrink-0 gap-2">
                     <button
                       type="button"
                       onClick={() => setProductoHistorial({ idProducto: producto.idProducto, nombre: producto.nombre })}
                       aria-label={`Historial de precios de ${producto.nombre}`}
                       title="Historial de precios"
-                      className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text"
+                      className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
                     >
                       <Clock className="size-4" aria-hidden="true" />
                     </button>
                     {puedeAdministrar && (
-                      <button
-                        type="button"
-                        onClick={() => cargarParaEditar(producto)}
-                        disabled={cargando}
-                        aria-label={`Editar ${producto.nombre}`}
-                        title="Editar"
-                        className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Pencil className="size-4" />
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => cargarParaEditar(producto)}
+                          disabled={cargando}
+                          aria-label={`Editar ${producto.nombre}`}
+                          title="Editar"
+                          className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
+                        >
+                          <Pencil className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void cambiarEstado(producto)}
+                          disabled={cargando}
+                          aria-label={`${producto.activo ? 'Desactivar' : 'Activar'} ${producto.nombre}`}
+                          title={producto.activo ? 'Desactivar en todas las sucursales' : 'Activar producto'}
+                          className={`${claseBotonIcono} ${producto.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                        >
+                          <Power className="size-4" />
+                        </button>
+                      </>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => void (puedeAdministrar ? cambiarEstado(producto) : cambiarDisponibilidad(producto))}
-                      disabled={cargando || (!puedeAdministrar && !puedeCambiarDisponibilidad)}
-                      aria-label={puedeAdministrar
-                        ? `${producto.activo ? 'Desactivar' : 'Activar'} ${producto.nombre}`
-                        : `${pausadoLocal ? 'Quitar pausa de' : 'Pausar'} ${producto.nombre} en esta sucursal`}
-                      title={puedeAdministrar
-                        ? producto.activo ? 'Desactivar en todas las sucursales' : 'Activar producto'
-                        : !puedeCambiarDisponibilidad ? 'El producto o su categoría están inactivos' : pausadoLocal ? 'Quitar pausa en esta sucursal' : 'Pausar en esta sucursal'}
-                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${(puedeAdministrar ? producto.activo : !pausadoLocal) ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
-                    >
-                      <Power className="size-4" />
-                    </button>
                   </div>
                 </div>
               </article>
@@ -829,15 +841,16 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
           subtitulo={parteAbierta ? '¿Qué lleva el combo?' : idEdicion !== null ? `Producto #${idEdicion}` : esCombo ? 'Armalo en pocos toques.' : 'Cargá los datos del producto.'}
           // Mientras se elige una parte, "Listo" la deja y la flecha vuelve sin guardar.
           onCerrar={parteAbierta ? volverAlCombo : cerrarFormulario}
+          huella={JSON.stringify([formulario, fotoNueva?.name, quitarFoto])}
           onVolver={parteAbierta ? pedirVolver : undefined}
           pie={parteAbierta && confirmandoVolver ? (
             <div role="alertdialog" aria-label="Volver sin guardar" className="flex flex-col gap-3">
               <p className="text-sm">¿Volver sin guardar? Se pierde lo que elegiste en {parteAbierta.nombre}.</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setConfirmandoVolver(false)} className={`${claseBotonSecundario} py-3`}>
+              <div className={clasePieVentana}>
+                <button type="button" onClick={() => setConfirmandoVolver(false)} className={`${claseBotonSecundario} ${claseBotonPie}`}>
                   Seguir eligiendo
                 </button>
-                <button type="button" onClick={volverSinGuardar} className="cursor-pointer rounded-full bg-danger py-3 text-sm text-on-danger hover:opacity-90">
+                <button type="button" onClick={volverSinGuardar} className={`cursor-pointer rounded-full bg-danger text-sm text-on-danger hover:opacity-90 ${claseBotonPie}`}>
                   Volver sin guardar
                 </button>
               </div>
@@ -924,7 +937,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
               <label htmlFor="nombre" className="text-sm">Nombre</label>
               <input id="nombre" value={formulario.nombre} className={claseCampo}
                 placeholder={esCombo && categoriaElegida ? `Ej: Combo ${categoriaElegida.nombre.toLowerCase()}` : undefined}
-                onChange={(evento) => cambiarCampo('nombre', evento.target.value)} disabled={cargando} required />
+                onChange={(evento) => cambiarCampo('nombre', evento.target.value)} maxLength={MAX_NOMBRE_PRODUCTO} disabled={cargando} required />
             </div>
 
             {!categoriaElegida || creandoCategoria ? (
@@ -955,7 +968,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 {!principal && (
                   <div className="relative">
                     <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">$</span>
-                    <input id="precio" type="number" inputMode="decimal" min="0.01" step="0.01"
+                    <input id="precio" type="number" inputMode="decimal" min="0.01" max={MAX_PRECIO} step="0.01"
                       value={formulario.precio} className={`${claseCampo} pl-8`}
                       onChange={(evento) => cambiarCampo('precio', evento.target.value)} disabled={cargando} required />
                   </div>
@@ -988,7 +1001,7 @@ export function GestionProductosForm({ rol }: { rol: RolNombre }) {
                 Descripción <span className="text-muted">(opcional)</span>
               </label>
               <input id="descripcion" value={formulario.descripcion} className={claseCampo}
-                onChange={(evento) => cambiarCampo('descripcion', evento.target.value)} disabled={cargando} />
+                onChange={(evento) => cambiarCampo('descripcion', evento.target.value)} maxLength={MAX_DESCRIPCION_PRODUCTO} disabled={cargando} />
             </div>
 
             <CampoFotoProducto

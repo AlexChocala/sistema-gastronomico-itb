@@ -1,5 +1,6 @@
 'use client'
 
+import { MAX_NOMBRE_CATEGORIA, MAX_DESCRIPCION_CATEGORIA } from '@/lib/productos/categorias-validacion'
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from 'react'
 import { useRouter } from 'next/navigation'
 import { GripVertical, Package, Pencil, Plus, Power, X } from '@/components/icons'
@@ -410,7 +411,7 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
                     {categoria._count.productos === 1 ? 'producto' : 'productos'}
                   </span>
                 </p>
-                <div className="flex gap-1">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     onClick={() => editar(categoria)}
@@ -443,6 +444,7 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
           titulo={idEdicion === null ? 'Nueva categoría' : 'Editar categoría'}
           subtitulo={idEdicion === null ? 'Agregá una sección al menú.' : `Categoría #${idEdicion}`}
           onCerrar={limpiarFormulario}
+          huella={JSON.stringify(formulario)}
           onGuardar={guardar}
           textoGuardar={idEdicion === null ? 'Crear categoría' : 'Guardar cambios'}
           ocupado={cargando}
@@ -486,7 +488,7 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
                     : {}),
                 }))
               }}
-              disabled={cargando} required />
+              maxLength={MAX_NOMBRE_CATEGORIA} disabled={cargando} required />
           </div>
           <CampoNombresVariaciones
             nombres={formulario.nombresVariaciones}
@@ -515,13 +517,13 @@ export function GestionCategoriasForm({ rol }: { rol: RolNombre }) {
             </label>
             <input id="descripcion-categoria" value={formulario.descripcion} className={claseCampo}
               onChange={(evento) => setFormulario((actual) => ({ ...actual, descripcion: evento.target.value }))}
-              disabled={cargando} />
+              maxLength={MAX_DESCRIPCION_CATEGORIA} disabled={cargando} />
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
             <label htmlFor="orden-categoria" className="text-sm">
               Posición en el menú
             </label>
-            <input id="orden-categoria" type="number" min="0" step="1" value={formulario.orden}
+            <input id="orden-categoria" type="number" min="0" max="999" step="1" value={formulario.orden}
               className={`${claseCampo} w-24! text-center`}
               onChange={(evento) => setFormulario((actual) => ({ ...actual, orden: evento.target.value }))}
               disabled={cargando} required />

@@ -47,9 +47,10 @@ export default async function Home() {
   const sucursales = await listarSucursalesPublicas()
 
   return (
-    <div className="flex flex-1 justify-center bg-bg px-4 py-12 text-text">
-      <main className="flex w-full max-w-md flex-col items-center gap-6">
-        <div className="flex w-full justify-end"><BotonTema /></div>
+    <div className="flex flex-1 justify-center bg-bg px-4 py-8 text-text">
+      <main className="relative flex w-full max-w-md flex-col items-center gap-6 pt-12">
+        {/* En la esquina, sin renglón propio: el aire de arriba se maneja con el pt. */}
+        <div className="absolute -top-4 right-0"><BotonTema /></div>
         <AvatarNegocio nombre={negocio.nombre} logoUrl={negocio.logoUrl} />
 
         <div className="flex flex-col items-center gap-1 text-center">

@@ -45,7 +45,7 @@ export function OpcionesItem({
   return (
     <>
       {conOpciones && (
-        <ul className={`mt-1 flex flex-col gap-1 text-base break-words ${className}`}>
+        <ul className={`mt-1 flex flex-col gap-1 text-xl break-words ${className}`}>
           {variacion && <li className="pl-4 text-muted">{variacion}</li>}
           {separarPartes(componentes).map((parte, indice) => (
             <Fila key={`parte-${indice}`} marca={`${parte.cantidad}×`}>{parte.nombre}</Fila>
@@ -56,7 +56,7 @@ export function OpcionesItem({
         </ul>
       )}
       {aclaracion && (
-        <p className="mt-1 w-fit max-w-full rounded-xl bg-warning-surface px-2.5 py-1 text-sm font-semibold break-words">
+        <p className="mt-1 w-fit max-w-full rounded-xl bg-warning-surface px-3 py-1.5 text-lg font-semibold break-words">
           <span className="sr-only">Aclaración: </span>
           {aclaracion}
         </p>

@@ -6,7 +6,7 @@
 // ubicación firmada, así el servidor no vuelve a buscar ese texto para cotizar.
 
 import { useEffect, useState } from 'react'
-import { MapPin } from '@/components/icons'
+import { House, MapPin } from '@/components/icons'
 import { CampoConSugerencias, type OpcionSugerida } from '@/components/ui/CampoConSugerencias'
 import { Desplegable } from '@/components/ui/Desplegable'
 import { claveLugar, type ZonaDelivery } from '@/lib/sucursales/radio-delivery'
@@ -17,9 +17,10 @@ const claseCampo =
 
 type OpcionDireccion = OpcionSugerida & { direccion: string; ubicacion?: string }
 
-export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, confirmada = false, onCambiar, onElegir }: {
-  // La dirección ya se validó: la ayuda para escribirla deja de hacer falta.
-  confirmada?: boolean
+export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, onCambiar, onElegir, zonaElegida, onElegirZona }: {
+  // Opcionales: la localidad elegida, guardada afuera (si el campo se desmonta y vuelve).
+  zonaElegida?: string | null
+  onElegirZona?: (clave: string) => void
   id: string
   // Con slug consulta el menú público; sin slug, con la sesión de Caja.
   slug?: string
@@ -31,7 +32,8 @@ export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, conf
 }) {
   const [zonas, setZonas] = useState<ZonaDelivery[] | null>(null)
   const [errorZonas, setErrorZonas] = useState('')
-  const [claveZona, setClaveZona] = useState<string | null>(null)
+  const [zonaPropia, setZonaPropia] = useState<string | null>(null)
+  const claveZona = zonaElegida ?? zonaPropia
   const zona = zonas?.find((z) => claveLugar(z.nombre, z.provincia) === claveZona) ?? null
 
   useEffect(() => {
@@ -73,7 +75,8 @@ export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, conf
 
   function elegirZona(clave: string) {
     if (clave === claveZona) return
-    setClaveZona(clave)
+    setZonaPropia(clave)
+    onElegirZona?.(clave)
     // La dirección escrita era de otra localidad.
     onCambiar('')
   }
@@ -103,6 +106,8 @@ export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, conf
       </div>
       <div className="flex flex-col gap-1" data-campo="direccion">
         <label htmlFor={id} className="text-sm font-medium text-text">Dirección de entrega</label>
+        <div className="relative">
+        <House aria-hidden className="pointer-events-none z-10 absolute top-1/2 left-4 size-4 -translate-y-1/2 text-accent" />
         <CampoConSugerencias<OpcionDireccion>
           id={id}
           valor={zona ? valor.split(',')[0] : valor}
@@ -116,11 +121,10 @@ export function CampoDireccionDelivery({ id, slug, valor, error, maxLength, conf
           placeholder={zona ? 'Calle y número. Ej: Mitre 750' : 'Primero elegí tu localidad'}
           deshabilitado={!zona}
           maxLength={maxLength}
-          className={claseCampo}
+          className={`${claseCampo} pl-11`}
         />
-        {error
-          ? <span className="text-sm text-danger">{error}</span>
-          : zona && !confirmada && <span className="text-xs text-muted">Escribí calle y número y elegí tu dirección de la lista.</span>}
+        </div>
+        {error && <span className="text-sm text-danger">{error}</span>}
       </div>
     </div>
   )

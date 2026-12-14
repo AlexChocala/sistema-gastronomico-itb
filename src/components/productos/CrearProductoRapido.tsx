@@ -5,6 +5,7 @@
 // tiene tamaños, se pide el precio de cada uno (vacío = no se vende). Va dentro de un
 // <form>: Enter crea el producto.
 
+import { MAX_PRECIO } from '@/lib/productos/productos-validacion'
 import { useState, type KeyboardEvent } from 'react'
 import { claseBotonCrear, claseCampoCompacto } from '@/components/ui/estilos-formulario'
 import { PanelCreacionRapida } from '@/components/ui/PanelCreacionRapida'
@@ -83,7 +84,7 @@ export function CrearProductoRapido({ categoria, idSucursales, onCreado, onCance
     <label key={etiqueta} className="flex w-28 flex-col gap-1 text-xs text-muted">
       {etiqueta}
       <input
-        type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="$" value={valor} disabled={creando}
+        type="number" inputMode="decimal" min="0.01" max={MAX_PRECIO} step="0.01" placeholder="$" value={valor} disabled={creando}
         onChange={(evento) => onCambiar(evento.target.value)} onKeyDown={crearConEnter}
         className={`${claseCampoCompacto} w-full text-sm text-text`}
       />

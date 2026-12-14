@@ -13,7 +13,8 @@
 import { useEffect, useState } from 'react'
 import { Clock, Printer, Volume2, VolumeOff } from '@/components/icons'
 import { EstadoConexion } from '@/components/pedidos/EstadoConexion'
-import { EstadoPedidoTexto, EtiquetaEntrega } from '@/components/pedidos/EtiquetasPedido'
+import { BotonPreparacion } from '@/components/pedidos/BotonPreparacion'
+import { EtiquetaEntrega } from '@/components/pedidos/EtiquetasPedido'
 import { ProductosPedido } from '@/components/pedidos/ProductosPedido'
 import { ComandaCocina } from '@/components/pantallas/TicketsPedido'
 import { PastillaSucursal, useSucursalActiva } from '@/components/sucursal/SucursalActiva'
@@ -60,56 +61,45 @@ function TarjetaPedido({
         enPreparacion ? 'border-order-preparing' : 'border-transparent'
       }`}
     >
-      <header className="flex items-start justify-between gap-3">
-        <span className="min-w-0 truncate text-lg">{pedido.cliente}</span>
+      {/* El número y la espera mandan; el nombre va entero en la línea de abajo. */}
+      <header className="flex items-center justify-between gap-3">
+        <strong className="text-4xl font-bold tabular-nums">#{pedido.idPedido}</strong>
         <div className="flex shrink-0 items-center gap-2">
+          {espera && (
+            <span className={`inline-flex items-center gap-1.5 text-xl ${colorEspera(espera.minutos)}`}>
+              <Clock className="size-5" strokeWidth={2} />
+              {espera.texto.replace('Hace ', '')}
+            </span>
+          )}
           <button
             type="button"
             onClick={onImprimir}
             aria-label="Imprimir ticket"
             title="Imprimir ticket"
-            className="cursor-pointer rounded-full p-1.5 text-muted transition-colors hover:bg-bg hover:text-text"
+            className="cursor-pointer rounded-full p-2 text-muted transition-colors hover:bg-bg hover:text-text"
           >
-            <Printer className="size-5" />
+            <Printer className="size-6" />
           </button>
-          <strong className="text-2xl font-bold">#{pedido.idPedido}</strong>
         </div>
       </header>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <EtiquetaEntrega tipo={pedido.tipoEntrega} />
-        {espera && (
-          <span className={`inline-flex items-center gap-1.5 text-sm ${colorEspera(espera.minutos)}`}>
-            <Clock className="size-4" strokeWidth={2} />
-            {espera.texto}
-          </span>
-        )}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="min-w-0 text-xl break-words">{pedido.cliente}</span>
+        <EtiquetaEntrega tipo={pedido.tipoEntrega} grande />
       </div>
-      {enPreparacion && <EstadoPedidoTexto estado={pedido.estado} className="mt-2" />}
 
       <ProductosPedido items={pedido.items} />
 
       {/* Instrucción para cocinar: destacada para que no se pase por alto. */}
       {pedido.aclaracion && (
-        <p className="mt-4 rounded-2xl bg-warning-surface px-4 py-3 text-base font-semibold break-words">
-          <span className="block text-xs font-normal text-muted">Aclaración del pedido</span>
+        <p className="mt-4 rounded-2xl bg-warning-surface px-4 py-3 text-xl font-semibold break-words">
+          <span className="block text-sm font-normal text-muted">Aclaración del pedido</span>
           {pedido.aclaracion}
         </p>
       )}
 
       <div className="mt-5 border-t border-border pt-4">
-        <button
-          type="button"
-          onClick={() => void avanzar()}
-          disabled={enviando}
-          className={`w-full cursor-pointer rounded-full py-3 font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
-            enPreparacion
-              ? 'bg-brand text-on-brand hover:bg-brand-hover'
-              : 'border-2 border-border bg-surface hover:bg-bg'
-          }`}
-        >
-          {enPreparacion ? 'Pedido listo' : 'Empezar a preparar'}
-        </button>
+        <BotonPreparacion enPreparacion={enPreparacion} disabled={enviando} onClick={() => void avanzar()} grande />
       </div>
     </article>
   )
@@ -129,12 +119,10 @@ export default function CocinaPage() {
 
   // Cocina solo ve lo que tiene que preparar (recibido / en preparación): las
   // transferencias sin confirmar no llegan, y enviado y entregado ya son de Pedidos.
-  // Primero los pendientes, después los que ya están en preparación; en cada grupo, los
-  // que llevan más tiempo esperando van arriba.
+  // Van por orden de llegada: la tarjeta no se mueve al empezar a prepararla; el borde
+  // naranja ya la distingue.
   const pedidosActivos = pedidos.filter(puedeIrACocina)
-    .sort((a, b) =>
-      Number(a.estado === 'en_preparacion') - Number(b.estado === 'en_preparacion')
-      || new Date(a.fechaEnCocina ?? a.fecha).getTime() - new Date(b.fechaEnCocina ?? b.fecha).getTime())
+    .sort((a, b) => new Date(a.fechaEnCocina ?? a.fecha).getTime() - new Date(b.fechaEnCocina ?? b.fecha).getTime())
   // Suena cuando entra un pedido nuevo a Cocina.
   const localAbierto = useLocalAbierto()
   const { sonidoActivo, activar } = useAvisoPedidosNuevos(pedidosActivos.map((pedido) => pedido.idPedido), !cargando)
@@ -149,7 +137,7 @@ export default function CocinaPage() {
 
   return (
     <>
-    <main className="grid min-h-screen gap-6 bg-bg p-6 print:hidden lg:grid-cols-[minmax(0,1fr)_18rem]">
+    <main className="grid min-h-screen gap-6 bg-bg p-6 print:hidden lg:grid-cols-[minmax(0,1fr)_22rem]">
       <section className="flex flex-col gap-6">
         <header className="flex items-end justify-between gap-4">
           <div>
@@ -184,7 +172,7 @@ export default function CocinaPage() {
         ) : pedidosActivos.length === 0 ? (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay pedidos pendientes.</p>
         ) : (
-          <div className="grid-cards [--card-min:18rem]">
+          <div className="grid-cards [--card-min:22rem]">
             {pedidosActivos.map((pedido) => (
               <TarjetaPedido
                 key={pedido.idPedido}
@@ -202,7 +190,7 @@ export default function CocinaPage() {
       <aside className="flex flex-col gap-4 self-start rounded-3xl bg-surface p-5">
         <h2 className="text-xl font-semibold">Pedidos listos</h2>
         {pedidosListos.length === 0 ? (
-          <p className="text-sm text-muted">Todavía no hay pedidos listos.</p>
+          <p className="text-base text-muted">Todavía no hay pedidos listos.</p>
         ) : (
           <ul className="flex flex-col gap-2">
             {pedidosListos.map((pedido) => {
@@ -210,9 +198,9 @@ export default function CocinaPage() {
               return (
                 <li key={pedido.idPedido} className="flex items-center gap-3 rounded-2xl bg-bg px-4 py-3">
                   <span className="size-2 shrink-0 rounded-full bg-order-ready" />
-                  <span className="font-semibold">#{pedido.idPedido}</span>
-                  <span className="min-w-0 flex-1 truncate text-muted">{pedido.cliente}</span>
-                  {espera && <span className={`shrink-0 text-xs ${colorEspera(espera.minutos)}`}>{espera.texto.replace('Hace ', '')}</span>}
+                  <span className="text-2xl font-bold tabular-nums">#{pedido.idPedido}</span>
+                  <span className="min-w-0 flex-1 truncate text-lg text-muted">{pedido.cliente}</span>
+                  {espera && <span className={`shrink-0 text-base ${colorEspera(espera.minutos)}`}>{espera.texto.replace('Hace ', '')}</span>}
                 </li>
               )
             })}

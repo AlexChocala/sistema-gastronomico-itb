@@ -6,10 +6,13 @@
 // validación que la API, solo para avisar antes; la que decide es la API.
 
 import { useRouter } from 'next/navigation'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { AvisoError } from '@/components/acceso/ElementosAcceso'
-import { CircleCheck, IconoFacebook, IconoInstagram, IconoTikTok, ImagePlus, Trash2 } from '@/components/icons'
+import { useEffect, useImperativeHandle, useRef, useState, type FormEvent } from 'react'
+import type { RefCambios } from '@/components/configuracion/ConfiguracionPestanas'
+import { VistaPrevia, VistaPreviaPago } from '@/components/configuracion/VistasPrevias'
+import { IconoFacebook, IconoInstagram, IconoTikTok, ImagePlus, Trash2 } from '@/components/icons'
+import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
+import { claseBotonAcento, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
 import {
   TEXTO_FORMATOS_IMAGEN, TIPOS_IMAGEN, quitarImagen, subirImagen, validarImagen,
 } from '@/lib/storage/imagenes-cliente'
@@ -41,15 +44,6 @@ type RespuestaLogo = { mensaje: string; negocio: NegocioApi }
 
 const redes = Object.keys(REDES_SOCIALES) as RedSocial[]
 
-const claseInput =
-  'w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none transition-colors focus:border-accent'
-
-const claseBotonPrimario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted'
-
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50'
-
 function iniciales(nombre: string) {
   return nombre
     .split(' ')
@@ -72,15 +66,6 @@ function valoresDe(negocio: NegocioApi): ValoresNegocio {
   }
 }
 
-function Seccion({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-4 rounded-3xl bg-surface p-6 shadow-sm">
-      <h2 id={id} className="font-semibold">{titulo}</h2>
-      {children}
-    </section>
-  )
-}
-
 const ICONOS_RED = { instagram: IconoInstagram, tiktok: IconoTikTok, facebook: IconoFacebook }
 
 // Debajo del CUIT: solo avisa si el número no existe; si está bien, no dice nada.
@@ -93,15 +78,23 @@ function Contador({ id, actual, maximo }: { id: string; actual: number; maximo: 
   return <span id={id} className="text-xs text-muted">{actual}/{maximo}</span>
 }
 
-interface ConfiguracionNegocioFormProps {
+export interface ConfiguracionNegocioFormProps {
   inicial: ValoresNegocio
   logoUrl: string | null
   tieneLogo: boolean
+  // Qué pestaña se ve; los valores de las dos viven acá y se guardan juntos.
+  seccion: 'restaurante' | 'cobro'
+  onPendiente: (pendiente: boolean) => void
+  ref: RefCambios
 }
 
-export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tieneLogo: tieneLogoInicial }: ConfiguracionNegocioFormProps) {
+export function ConfiguracionNegocioForm({
+  inicial, logoUrl: logoUrlInicial, tieneLogo: tieneLogoInicial, seccion, onPendiente, ref,
+}: ConfiguracionNegocioFormProps) {
   const router = useRouter()
   const [valores, setValores] = useState(inicial)
+  // Lo último guardado: contra esto se sabe si hay cambios pendientes.
+  const [guardados, setGuardados] = useState(inicial)
   const [logo, setLogo] = useState({ logoUrl: logoUrlInicial, tieneLogo: tieneLogoInicial })
   const [error, setError] = useState('')
   const [exito, setExito] = useState('')
@@ -121,15 +114,22 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
     setValores((actuales) => ({ ...actuales, [campo]: valor }))
   }
 
-  async function manejarSubmit(evento: FormEvent) {
+  const pendiente = (Object.keys(guardados) as (keyof ValoresNegocio)[]).some((campo) => valores[campo] !== guardados[campo])
+  useEffect(() => onPendiente(pendiente), [pendiente, onPendiente])
+
+  function manejarSubmit(evento: FormEvent) {
     evento.preventDefault()
+    void guardar()
+  }
+
+  async function guardar(): Promise<boolean> {
     setError('')
     setExito('')
     try {
       validarNegocio(valores, true)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Revisá los datos cargados.')
-      return
+      return false
     }
 
     setGuardando(true)
@@ -142,20 +142,28 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         setError(data.error || 'No se pudieron guardar los cambios. Intentá nuevamente.')
-        return
+        return false
       }
       // Se muestran los valores tal como quedaron guardados (ej: links con https://).
       setValores(valoresDe(data.negocio))
+      setGuardados(valoresDe(data.negocio))
       setExito('Cambios guardados.')
       // Vuelve a pedir los datos del servidor: así el sidebar muestra el nombre nuevo al
       // instante, sin perder lo que hay en este formulario.
       router.refresh()
+      return true
     } catch {
       setError('No se pudo conectar con el sistema. Intentá nuevamente más tarde.')
+      return false
     } finally {
       setGuardando(false)
     }
   }
+
+  useImperativeHandle(ref, () => ({
+    guardar,
+    descartar: () => { setValores(guardados); setError('') },
+  }))
 
   async function subirLogo(archivo?: File) {
     if (inputLogo.current) inputLogo.current.value = ''
@@ -205,26 +213,56 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
   const faltanDatos = datosTransferencia.some((dato) => dato.trim()) && datosTransferencia.some((dato) => !dato.trim())
 
   return (
-    <form onSubmit={manejarSubmit} className="grid items-start gap-6 lg:grid-cols-[1.2fr_1fr]">
-      <Seccion id="seccion-restaurante" titulo="Tu restaurante">
-        <div className="flex flex-wrap items-center gap-4">
-          {previaLogo || logo.logoUrl ? (
-            // URL del bucket o vista previa local: no pasan por next/image.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={previaLogo ?? logo.logoUrl ?? undefined}
-              alt={previaLogo ? 'Logo nuevo, subiendo' : 'Logo actual del restaurante'}
-              className={`size-16 shrink-0 rounded-full object-cover transition-opacity ${previaLogo ? 'opacity-50' : ''}`}
-            />
-          ) : (
-            <span
-              aria-label="Sin logo: se muestran las iniciales del restaurante"
-              role="img"
-              className="flex size-16 shrink-0 items-center justify-center rounded-full bg-brand text-xl font-bold text-on-brand ring-4 ring-accent-soft"
-            >
-              {iniciales(valores.nombre)}
-            </span>
-          )}
+    <form onSubmit={manejarSubmit} noValidate className="flex flex-col gap-5 rounded-3xl bg-surface p-6 shadow-sm">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
+      {seccion === 'restaurante' ? (
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="negocio-nombre" className="text-sm font-medium">Nombre</label>
+            <Contador id="negocio-nombre-contador" actual={valores.nombre.length} maximo={MAX_NOMBRE_NEGOCIO} />
+          </div>
+          <input
+            id="negocio-nombre" value={valores.nombre} onChange={(e) => cambiar('nombre', e.target.value)}
+            required maxLength={MAX_NOMBRE_NEGOCIO} autoComplete="organization" placeholder="Ej: Kiddo"
+            aria-describedby="negocio-nombre-contador"
+            className={claseCampo}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="negocio-descripcion" className="text-sm font-medium">
+              Descripción <span className="font-normal text-muted">(opcional)</span>
+            </label>
+            <Contador id="negocio-descripcion-contador" actual={valores.descripcion.length} maximo={MAX_DESCRIPCION_NEGOCIO} />
+          </div>
+          <input
+            id="negocio-descripcion" value={valores.descripcion} onChange={(e) => cambiar('descripcion', e.target.value)}
+            maxLength={MAX_DESCRIPCION_NEGOCIO} placeholder="Ej: Hamburguesería"
+            aria-describedby="negocio-descripcion-contador"
+            className={claseCampo}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <p className="text-sm font-medium">Logo</p>
+          <div className="flex flex-wrap items-center gap-4">
+            {previaLogo || logo.logoUrl ? (
+              // URL del bucket o vista previa local: no pasan por next/image.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={previaLogo ?? logo.logoUrl ?? undefined}
+                alt={previaLogo ? 'Logo nuevo, subiendo' : 'Logo actual del restaurante'}
+                className={`size-16 shrink-0 rounded-full object-cover transition-opacity ${previaLogo ? 'opacity-50' : ''}`}
+              />
+            ) : (
+              <span
+                aria-label="Sin logo: se muestran las iniciales del restaurante"
+                role="img"
+                className="flex size-16 shrink-0 items-center justify-center rounded-full bg-brand text-xl font-bold text-on-brand ring-4 ring-accent-soft"
+              >
+                {iniciales(valores.nombre)}
+              </span>
+            )}
           <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap gap-2">
               <input
@@ -251,34 +289,9 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
             <p id="logo-ayuda" className="text-xs text-muted">{TEXTO_FORMATOS_IMAGEN}</p>
             {errorLogo && <p role="alert" className="text-xs text-danger">{errorLogo}</p>}
           </div>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="negocio-nombre" className="text-sm font-medium">Nombre</label>
-            <Contador id="negocio-nombre-contador" actual={valores.nombre.length} maximo={MAX_NOMBRE_NEGOCIO} />
           </div>
-          <input
-            id="negocio-nombre" value={valores.nombre} onChange={(e) => cambiar('nombre', e.target.value)}
-            required maxLength={MAX_NOMBRE_NEGOCIO} autoComplete="organization" placeholder="Ej: Kiddo"
-            aria-describedby="negocio-nombre-contador"
-            className={claseInput}
-          />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="negocio-descripcion" className="text-sm font-medium">
-              Descripción <span className="font-normal text-muted">(opcional)</span>
-            </label>
-            <Contador id="negocio-descripcion-contador" actual={valores.descripcion.length} maximo={MAX_DESCRIPCION_NEGOCIO} />
-          </div>
-          <input
-            id="negocio-descripcion" value={valores.descripcion} onChange={(e) => cambiar('descripcion', e.target.value)}
-            maxLength={MAX_DESCRIPCION_NEGOCIO} placeholder="Ej: Hamburguesería"
-            aria-describedby="negocio-descripcion-contador"
-            className={claseInput}
-          />
-        </div>
-        <fieldset className="flex flex-col gap-2.5">
+        <fieldset className="flex min-w-0 flex-col gap-2.5">
           <legend className="mb-1 text-sm font-medium">Tus redes <span className="font-normal text-muted">(opcional)</span></legend>
           {redes.map((red) => {
             const Icono = ICONOS_RED[red]
@@ -291,22 +304,22 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
                   aria-label={REDES_SOCIALES[red].etiqueta} value={valores[red]} onChange={(e) => cambiar(red, e.target.value)}
                   type="text" inputMode="url" autoComplete="url" spellCheck={false}
                   maxLength={MAX_LINK_RED_SOCIAL} placeholder={REDES_SOCIALES[red].ejemplo}
-                  className={`${claseInput} min-w-0 flex-1`}
+                  className={`${claseCampo} min-w-0 flex-1`}
                 />
               </div>
             )
           })}
         </fieldset>
-      </Seccion>
-
-      <Seccion id="seccion-transferencias" titulo="Cobro por transferencia">
+      </div>
+      ) : (
+      <div className="flex min-w-0 flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="negocio-transferencia-alias" className="text-sm font-medium">Alias</label>
           <input
             id="negocio-transferencia-alias" value={valores.transferenciaAlias}
             onChange={(e) => cambiar('transferenciaAlias', e.target.value)}
             maxLength={20} autoComplete="off" spellCheck={false} placeholder="mi.alias.mp"
-            className={claseInput}
+            className={claseCampo}
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -315,7 +328,7 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
             id="negocio-transferencia-titular" value={valores.transferenciaTitular}
             onChange={(e) => cambiar('transferenciaTitular', e.target.value)}
             maxLength={MAX_TITULAR_TRANSFERENCIA} autoComplete="off" placeholder="Nombre y apellido"
-            className={claseInput}
+            className={claseCampo}
           />
         </div>
         <div className="flex flex-col gap-1.5">
@@ -326,27 +339,34 @@ export function ConfiguracionNegocioForm({ inicial, logoUrl: logoUrlInicial, tie
             onChange={(e) => cambiar('transferenciaCuit', e.target.value.replace(/\D/g, ''))}
             maxLength={11} inputMode="numeric" autoComplete="off" spellCheck={false} placeholder="20123456789"
             aria-describedby="ayuda-cuit"
-            className={claseInput}
+            className={claseCampo}
           />
           <AyudaCuit id="ayuda-cuit" cuit={valores.transferenciaCuit} />
         </div>
         {faltanDatos && (
           <p role="status" className="text-xs text-muted">Completá los tres datos para ofrecer transferencia.</p>
         )}
-      </Seccion>
+      </div>
+      )}
 
+      {seccion === 'restaurante' ? (
+        <VistaPrevia valores={valores} logoUrl={previaLogo ?? logo.logoUrl} conEntrega={false} />
+      ) : (
+        <VistaPreviaPago cobro={{
+          transferencia: datosTransferencia.some((dato) => dato.trim() !== ''),
+          titular: valores.transferenciaTitular,
+          alias: valores.transferenciaAlias,
+          cuit: valores.transferenciaCuit,
+        }} />
+      )}
+      </div>
+
+      {error && <Aviso tipo="error">{error}</Aviso>}
       {avisoLogo && <AvisoFlotante mensaje={avisoLogo} onCerrar={() => setAvisoLogo('')} />}
+      {exito && <AvisoFlotante mensaje={exito} onCerrar={() => setExito('')} />}
 
-      {/* Barra fija: Guardar siempre a la vista sin recorrer todo el formulario. */}
-      <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-3 lg:col-span-2">
-        {error && <div className="min-w-0 flex-1 rounded-2xl bg-surface shadow-lg"><AvisoError>{error}</AvisoError></div>}
-        {exito && (
-          <p role="status" className="inline-flex items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-sm text-success shadow-lg ring-1 ring-border">
-            <CircleCheck className="size-4" />
-            {exito}
-          </p>
-        )}
-        <button type="submit" disabled={guardando || quitandoLogo} className={`${claseBotonPrimario} shadow-lg`}>
+      <div className="flex justify-end border-t border-border pt-4">
+        <button type="submit" disabled={guardando || quitandoLogo || !pendiente} className={claseBotonAcento}>
           {guardando ? 'Guardando...' : 'Guardar cambios'}
         </button>
       </div>

@@ -1,46 +1,51 @@
 'use client'
 
-// Botón "Exportar e importar" de Productos y Usuarios: abre un modal con dos pestañas.
+// Botón "Exportar e importar" de Productos y Usuarios, y "Exportar" de Reportes (que trae sus
+// propios formatos). Abre un modal; con permiso para importar tiene dos pestañas.
 // - Exportar: cuántos registros salen y en qué formato (CSV para Excel, o CSV sin
 //   encabezado / JSON para otro sistema; ver gruposDatosDelListado).
 // - Importar: subir un CSV o JSON con las columnas esperadas. Si hay errores muestra la
 //   lista completa por fila (no se guardó nada); si sale bien confirma con un aviso.
-// Sin permiso para importar (supervisor) el botón dice "Exportar" y no hay pestañas.
+// Sin permiso para importar (supervisor, o Reportes) el botón dice "Exportar" y no hay pestañas.
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Download, FileUp, X } from '@/components/icons'
+import { claseBotonAcento, claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
 import { MENSAJES } from '@/lib/utils/mensajes'
+import { mensajeErrorSolicitud } from '@/lib/utils/solicitud-json'
 import {
   descargarPlantillaCsv, gruposDatosDelListado, type DatosExportables,
 } from '@/lib/utils/exportar'
 
-type Entidad = 'productos' | 'usuarios'
+type Entidad = 'productos' | 'usuarios' | 'reporte'
+// para: aclaración corta a la derecha de cada formato.
+export type FormatoExportar = { texto: string; para: string; generar: () => Promise<void> | void }
 type Pestana = 'exportar' | 'importar'
 type ErrorFila = { fila: number; campo: string; mensaje: string }
 type ErrorImportacion = { mensaje: string; filas: ErrorFila[] }
 
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 py-2.5 text-sm transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50'
-const claseBotonAcento =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted'
-
 interface ExportarImportarProps {
   entidad: Entidad
   // Las mismas que se exportan: arman el CSV, el ejemplo y la lista de columnas esperadas.
-  columnas: string[]
+  columnas?: string[]
   // Sin extensión, ej. "productos_2026-10-04".
-  nombreArchivo: string
-  // Cuántos registros salen al exportar, y una aclaración opcional (ej. los filtros).
-  cantidad: number
+  nombreArchivo?: string
+  // Cuántos registros salen al exportar (o qué sale), y una aclaración opcional (ej. los filtros).
+  cantidad: number | string
+  etiquetaCantidad?: string
   aclaracionCantidad?: string
-  obtenerDatos: () => Promise<DatosExportables> | DatosExportables
-  puedeImportar: boolean
-  onImportado: () => void
+  obtenerDatos?: () => Promise<DatosExportables> | DatosExportables
+  // Reemplazan a los formatos del listado (CSV y JSON).
+  formatos?: FormatoExportar[]
+  deshabilitado?: boolean
+  puedeImportar?: boolean
+  onImportado?: () => void
 }
 
 export function ExportarImportar({
-  entidad, columnas, nombreArchivo, cantidad, aclaracionCantidad, obtenerDatos, puedeImportar, onImportado,
+  entidad, columnas = [], nombreArchivo = '', cantidad, etiquetaCantidad, aclaracionCantidad,
+  obtenerDatos = () => ({ filas: [], json: [] }), formatos, deshabilitado = false, puedeImportar = false, onImportado,
 }: ExportarImportarProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [abierto, setAbierto] = useState(false)
@@ -48,11 +53,14 @@ export function ExportarImportar({
   const [exito, setExito] = useState('')
 
   // Exportar
-  const opciones = gruposDatosDelListado(nombreArchivo, columnas, obtenerDatos)
+  const opciones: FormatoExportar[] = formatos ?? gruposDatosDelListado(nombreArchivo, columnas, obtenerDatos)
     .flatMap((grupo) => grupo.opciones.map((opcion) => ({ ...opcion, para: grupo.titulo })))
-  const [formato, setFormato] = useState(opciones[0].texto)
+  const [formato, setFormato] = useState('')
+  // Los formatos pueden cambiar (cada pestaña de Reportes tiene los suyos): si el elegido
+  // ya no está, vale el primero.
+  const elegido = opciones.find((opcion) => opcion.texto === formato) ?? opciones[0]
   const [exportando, setExportando] = useState(false)
-  const [errorExportar, setErrorExportar] = useState(false)
+  const [errorExportar, setErrorExportar] = useState('')
 
   // Importar
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -86,19 +94,18 @@ export function ExportarImportar({
     setAbierto(false)
     setArchivo(null)
     setErrorImportar(null)
-    setErrorExportar(false)
+    setErrorExportar('')
   }
 
   async function exportar() {
-    const opcion = opciones.find((otra) => otra.texto === formato)
-    if (!opcion) return
+    if (!elegido) return
     setExportando(true)
-    setErrorExportar(false)
+    setErrorExportar('')
     try {
-      await opcion.generar()
+      await elegido.generar()
       cerrar()
-    } catch {
-      setErrorExportar(true)
+    } catch (error) {
+      setErrorExportar(mensajeErrorSolicitud(error, MENSAJES.panel.errorGenerico))
     } finally {
       setExportando(false)
     }
@@ -132,7 +139,7 @@ export function ExportarImportar({
       }
       cerrar()
       setExito(`Se importaron ${cuerpo.creados ?? 0} ${entidad}.`)
-      onImportado()
+      onImportado?.()
     } catch {
       setErrorImportar({ mensaje: 'No se pudo conectar con el sistema. Revisá tu conexión e intentá de nuevo.', filas: [] })
     } finally {
@@ -142,7 +149,7 @@ export function ExportarImportar({
 
   return (
     <>
-      <button type="button" onClick={abrir} className={claseBotonSecundario}>
+      <button type="button" onClick={abrir} disabled={deshabilitado} className={claseBotonSecundario}>
         <Download className="size-4" />
         {puedeImportar ? 'Exportar e importar' : 'Exportar'}
       </button>
@@ -199,7 +206,7 @@ export function ExportarImportar({
               <div className="grid">
               <div className={`col-start-1 row-start-1 flex flex-col gap-4 text-sm ${pestana === 'exportar' ? '' : 'invisible'}`}>
                 <div>
-                  <p className="text-muted">{entidad === 'productos' ? 'Productos' : 'Usuarios'} a exportar</p>
+                  <p className="text-muted">{etiquetaCantidad ?? `${entidad === 'productos' ? 'Productos' : 'Usuarios'} a exportar`}</p>
                   <p className="text-3xl font-semibold tabular-nums">{cantidad}</p>
                   {aclaracionCantidad && <p className="text-xs text-muted">{aclaracionCantidad}</p>}
                 </div>
@@ -210,14 +217,14 @@ export function ExportarImportar({
                       className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-border px-4 py-3 transition-colors hover:bg-bg has-checked:border-accent has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-accent">
                       <span className="flex items-center gap-3">
                         <input type="radio" name={`formato-${entidad}`} className="sr-only" value={opcion.texto}
-                          checked={formato === opcion.texto} onChange={() => setFormato(opcion.texto)} disabled={ocupado} />
+                          checked={elegido?.texto === opcion.texto} onChange={() => setFormato(opcion.texto)} disabled={ocupado} />
                         <span className="font-medium">{opcion.texto}</span>
                       </span>
                       <span className="text-xs text-muted">{opcion.para}</span>
                     </label>
                   ))}
                 </fieldset>
-                {errorExportar && <p role="alert" className="text-xs text-danger">{MENSAJES.panel.errorGenerico}</p>}
+                {errorExportar && <p role="alert" className="text-xs text-danger">{errorExportar}</p>}
               </div>
               {puedeImportar && (
               <div className={`col-start-1 row-start-1 flex flex-col gap-3 text-sm ${pestana === 'importar' ? '' : 'invisible'}`}>

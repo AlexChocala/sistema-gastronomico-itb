@@ -64,4 +64,3 @@ export type RespuestaErrorExtras = { error: string }
 
 export type ExtraDisponible = Pick<Extra, 'idExtra' | 'idCategoria' | 'nombre' | 'precioAdicional'>
 export type ExtraAsignado = { idExtra: number }
-export type ExtrasDelProducto = { idExtras: number[] }

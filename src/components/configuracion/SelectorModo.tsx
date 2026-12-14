@@ -4,12 +4,14 @@
 // usuarios o sucursales de los que hay activos, no se cambia: se avisa qué ajustar, con un
 // botón para ir a esa pantalla o cancelar.
 
-import { useState } from 'react'
+import { useEffect, useImperativeHandle, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
 import { TarjetasModo } from '@/components/configuracion/TarjetasModo'
+import type { RefCambios } from '@/components/configuracion/ConfiguracionPestanas'
+import { claseBotonAcento, claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { INFO_MODOS, type ModoSistema } from '@/lib/negocio/modos'
 import { olvidarCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 
@@ -43,12 +45,11 @@ function textoRequisito({ que, activos, maximo }: Requisito) {
   return `Se trabaja con un solo local y hoy hay ${activos} sucursales activas: desactivá ${sobran}.`
 }
 
-const claseBoton =
-  'inline-flex cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50'
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center rounded-full border border-border px-5 py-2.5 text-sm transition-colors hover:bg-bg'
-
-export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
+export function SelectorModo({ modoActual, onPendiente, ref }: {
+  modoActual: ModoSistema
+  onPendiente: (pendiente: boolean) => void
+  ref: RefCambios
+}) {
   const router = useRouter()
   const [actual, setActual] = useState(modoActual)
   const [elegido, setElegido] = useState(modoActual)
@@ -62,7 +63,12 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
     setElegido(actual)
   }
 
-  async function guardar() {
+  // Con requisitos a la vista no hay nada para guardar: primero hay que ir a resolverlos.
+  const pendiente = elegido !== actual && requisitos.length === 0
+  useEffect(() => onPendiente(pendiente), [pendiente, onPendiente])
+  useImperativeHandle(ref, () => ({ guardar, descartar: cancelar }))
+
+  async function guardar(): Promise<boolean> {
     setError('')
     setRequisitos([])
     setGuardando(true)
@@ -75,11 +81,11 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
       const datos = await respuesta.json().catch(() => null)
       if (respuesta.status === 409 && Array.isArray(datos?.requisitos)) {
         setRequisitos(datos.requisitos)
-        return
+        return false
       }
       if (!respuesta.ok) {
         setError(typeof datos?.error === 'string' ? datos.error : 'No se pudo cambiar el modo.')
-        return
+        return false
       }
       setActual(elegido)
       olvidarCobroSinPin()
@@ -88,8 +94,10 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
       setAviso(elegido === 'chico' ? `${mensaje} Para cobrar, generá tu PIN en Perfil.` : mensaje)
       // El menú y las pantallas dependen del modo: se recargan los datos del panel.
       router.refresh()
+      return true
     } catch {
       setError('No se pudo conectar con el servidor.')
+      return false
     } finally {
       setGuardando(false)
     }
@@ -114,7 +122,7 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
           <p className="mt-1 text-muted">Los que desactives quedan guardados con su historial y los podés volver a activar.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {[...new Map(requisitos.map((requisito) => [destino[requisito.que].href, destino[requisito.que]])).values()].map((enlace) => (
-              <Link key={enlace.href} href={enlace.href} className={claseBoton}>
+              <Link key={enlace.href} href={enlace.href} className={claseBotonAcento}>
                 {enlace.texto}
               </Link>
             ))}
@@ -126,8 +134,8 @@ export function SelectorModo({ modoActual }: { modoActual: ModoSistema }) {
       {error && <Aviso tipo="error">{error}</Aviso>}
 
       {requisitos.length === 0 && elegido !== actual && (
-        <div>
-          <button type="button" onClick={guardar} disabled={guardando} className={claseBoton}>
+        <div className="flex justify-end border-t border-border pt-4">
+          <button type="button" onClick={() => void guardar()} disabled={guardando} className={claseBotonAcento}>
             {guardando ? 'Guardando…' : 'Cambiar modo'}
           </button>
         </div>

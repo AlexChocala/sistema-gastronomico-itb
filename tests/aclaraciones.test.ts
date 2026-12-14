@@ -7,7 +7,7 @@ import { aclaracionesPorDefecto, ejemploAclaracion } from '../src/lib/productos/
 
 const producto = { idProducto: 1, nombre: 'Hamburguesa', precio: 5000, variaciones: [], extras: [], permiteAclaraciones: true }
 const linea = (aclaracion?: string) => armarLinea(producto, { idVariacion: null, extras: [], cantidad: 1, aclaracion })!
-const pedir = (items: unknown) => validarAccionPedido({ accion: 'agregarProductos', pin: '1234', items })
+const pedir = (items: unknown) => validarAccionPedido({ accion: 'modificarPedido', cantidades: [], pin: '1234', items })
 
 test('sin aclaración la combinación se identifica como antes', () => {
   assert.equal(claveCombinacion(1, null, []), '1|-|')
@@ -41,7 +41,7 @@ test('una categoría sin aclaraciones no las acepta y las saca del carrito', () 
 
 test('la API recibe la aclaración limpia, con tope y sin líneas repetidas', () => {
   const accion = pedir([{ idProducto: 1, cantidad: 1, aclaracion: ' sin\ncebolla ' }, { idProducto: 1, cantidad: 1, aclaracion: '' }])
-  assert.ok(accion.accion === 'agregarProductos')
+  assert.ok(accion.accion === 'modificarPedido')
   assert.deepEqual(accion.items.map((item) => item.aclaracion), ['sin cebolla', undefined])
   assert.throws(() => pedir([{ idProducto: 1, cantidad: 1, aclaracion: 'a'.repeat(MAX_ACLARACION_ITEM + 1) }]), /100 caracteres/)
   assert.throws(() => pedir([{ idProducto: 1, cantidad: 1, aclaracion: 5 }]), /100 caracteres/)

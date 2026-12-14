@@ -7,7 +7,7 @@
 import type { ButtonHTMLAttributes } from 'react'
 
 type VarianteBoton = 'secundario' | 'acento'
-// 'grande': botones principales del menú digital (mínimo 48px de alto, cómodo en celular).
+// 'grande': botones principales del menú digital (56px de alto, igual que la barra del carrito).
 type TamanoBoton = 'normal' | 'grande'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -22,7 +22,7 @@ const estilosPorVariante: Record<VarianteBoton, string> = {
 
 const estilosPorTamano: Record<TamanoBoton, string> = {
   normal: 'rounded-md px-4 py-2',
-  grande: 'min-h-12 rounded-full px-5 py-3 text-base',
+  grande: 'min-h-14 rounded-full px-5 py-3 text-base',
 }
 
 export function estilosBoton({ variant = 'acento', tamano = 'normal' }: { variant?: VarianteBoton; tamano?: TamanoBoton } = {}) {

@@ -1,5 +1,8 @@
 import { ErrorProducto, idValido, validarNombresVariaciones } from '@/lib/productos/productos-validacion'
 
+export const MAX_NOMBRE_CATEGORIA = 80
+export const MAX_DESCRIPCION_CATEGORIA = 1000
+
 export type DatosCategoria = {
   nombre?: string
   descripcion?: string | null
@@ -25,14 +28,14 @@ export function validarCategoria(cuerpo: unknown, parcial: boolean): DatosCatego
   const salida: DatosCategoria = {}
 
   if (!parcial || 'nombre' in datos) {
-    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > 80) {
+    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > MAX_NOMBRE_CATEGORIA) {
       throw new ErrorProducto(400, 'El nombre debe tener entre 1 y 80 caracteres.')
     }
     salida.nombre = datos.nombre.trim()
   }
 
   if ('descripcion' in datos) {
-    if (datos.descripcion !== null && (typeof datos.descripcion !== 'string' || datos.descripcion.length > 1000)) {
+    if (datos.descripcion !== null && (typeof datos.descripcion !== 'string' || datos.descripcion.length > MAX_DESCRIPCION_CATEGORIA)) {
       throw new ErrorProducto(400, 'La descripción debe ser texto de hasta 1000 caracteres o null.')
     }
     salida.descripcion = typeof datos.descripcion === 'string' ? datos.descripcion.trim() || null : null

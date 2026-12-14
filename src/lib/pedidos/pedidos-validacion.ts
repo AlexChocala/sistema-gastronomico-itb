@@ -79,7 +79,6 @@ export function filtrarTelefonoEscrito(texto: string) {
   return texto.replace(/\D/g, '').slice(0, DIGITOS_TELEFONO)
 }
 export const MENSAJE_DIRECCION = `Indicá la dirección de entrega (entre ${MIN_DIRECCION} y ${MAX_DIRECCION} caracteres).`
-export const MENSAJE_LOCALIDAD = 'Elegí la localidad de entrega.'
 export const MENSAJE_REFERENCIAS = `Las indicaciones para el repartidor pueden tener hasta ${MAX_REFERENCIAS} caracteres.`
 export const MENSAJE_ACLARACION = `La aclaración para la cocina puede tener hasta ${MAX_ACLARACION} caracteres.`
 
@@ -489,11 +488,29 @@ export function validarPedidoCaja(cuerpo: unknown): PedidoCajaValidado {
 
 export const MAX_MOTIVO = 200
 
+export type CambioCantidad = { idDetalle: number; cantidad: number }
+
+function validarCantidades(valor: unknown): CambioCantidad[] {
+  const mensaje = 'Revisá las cantidades del pedido.'
+  if (!Array.isArray(valor) || valor.length > MAX_ITEMS_PEDIDO) throw new ErrorPedido(400, mensaje)
+  const vistos = new Set<number>()
+  return valor.map((elemento) => {
+    const { idDetalle, cantidad, ...resto } = objeto(elemento, mensaje)
+    if (Object.keys(resto).length > 0 || !idValido(idDetalle) || vistos.has(idDetalle)) throw new ErrorPedido(400, mensaje)
+    if (typeof cantidad !== 'number' || !Number.isInteger(cantidad) || cantidad < 0 || cantidad > MAX_CANTIDAD_ITEM) {
+      throw new ErrorPedido(400, mensaje)
+    }
+    vistos.add(idDetalle)
+    return { idDetalle, cantidad }
+  })
+}
+
 export type AccionPedido =
   // "Entregado y cobrado" pide PIN y caja cuando hay efectivo por cobrar (lo decide el servidor).
   | { accion: AccionEstado; pin: string | null; idCaja: number | null }
   | { accion: 'cancelar'; motivo: string; pin: string | null }
-  | { accion: 'agregarProductos'; items: ItemPedidoOnline[]; pin: string | null }
+  // Cantidad final de líneas que ya estaban (0 la quita) y productos que se suman.
+  | { accion: 'modificarPedido'; cantidades: CambioCantidad[]; items: ItemPedidoOnline[]; pin: string | null }
   | { accion: 'deshacer'; estadoAnterior: EstadoPedido }
   | { accion: 'cambiarTipoEntrega'; tipoEntrega: 'retiro' }
   | ({ accion: 'cambiarTipoEntrega'; tipoEntrega: 'delivery' } & DatosDeliveryValidados)
@@ -516,9 +533,12 @@ export function validarAccionPedido(cuerpo: unknown): AccionPedido {
     return { accion, motivo: datos.motivo.trim(), pin: pinOpcional(datos.pin) }
   }
 
-  if (accion === 'agregarProductos') {
-    soloCampos(datos, ['accion', 'items', 'pin'], 'La acción tiene campos que no se reconocen.')
-    return { accion, items: validarItems(datos.items), pin: pinOpcional(datos.pin) }
+  if (accion === 'modificarPedido') {
+    soloCampos(datos, ['accion', 'cantidades', 'items', 'pin'], 'La acción tiene campos que no se reconocen.')
+    const cantidades = validarCantidades(datos.cantidades)
+    const items = Array.isArray(datos.items) && datos.items.length === 0 ? [] : validarItems(datos.items)
+    if (cantidades.length === 0 && items.length === 0) throw new ErrorPedido(400, 'No hay cambios para guardar.')
+    return { accion, cantidades, items, pin: pinOpcional(datos.pin) }
   }
 
   if (accion === 'deshacer') {

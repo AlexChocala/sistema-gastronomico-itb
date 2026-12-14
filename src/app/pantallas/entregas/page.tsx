@@ -62,21 +62,20 @@ function TarjetaEntrega({
         enCamino ? 'border-border' : 'border-transparent'
       }`}
     >
-      <header className="flex items-start justify-between gap-3">
-        <span className="min-w-0 truncate text-lg">{pedido.cliente}</span>
-        <strong className="shrink-0 text-2xl font-bold">#{pedido.idPedido}</strong>
+      <header className="flex items-center justify-between gap-3">
+        <strong className="text-4xl font-bold tabular-nums">#{pedido.idPedido}</strong>
+        {espera && (
+          <span className={`inline-flex shrink-0 items-center gap-1.5 text-xl ${colorEspera(espera.minutos)}`}>
+            <Clock className="size-5" strokeWidth={2} />
+            {espera.texto.replace('Hace ', '')}
+          </span>
+        )}
       </header>
-
-      {espera && (
-        <p className={`mt-2 inline-flex items-center gap-1.5 text-sm ${colorEspera(espera.minutos)}`}>
-          <Clock className="size-4" strokeWidth={2} />
-          Listo {espera.texto.toLowerCase()}
-        </p>
-      )}
+      <p className="mt-2 text-xl break-words">{pedido.cliente}</p>
 
       {esDelivery && pedido.direccion && (
-        <p className="mt-3 flex items-start gap-2 text-sm text-muted">
-          <MapPin className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+        <p className="mt-3 flex items-start gap-2 text-lg text-muted">
+          <MapPin className="mt-1 size-5 shrink-0" strokeWidth={2} />
           <span className="break-words">
             {pedido.direccion}
             {pedido.localidad ? `, ${pedido.localidad}` : ''}
@@ -87,8 +86,8 @@ function TarjetaEntrega({
       <ProductosPedido items={pedido.items} />
 
       {cobraAlEntregar && (
-        <p className="mt-4 flex items-center gap-2 rounded-2xl bg-warning-surface px-4 py-3 font-semibold">
-          <Banknote className="size-5 shrink-0 text-warning" strokeWidth={2} />
+        <p className="mt-4 flex items-center gap-2 rounded-2xl bg-warning-surface px-4 py-3 text-xl font-semibold">
+          <Banknote className="size-6 shrink-0 text-warning" strokeWidth={2} />
           Cobrar {formatoPrecio.format(pedido.total)} en efectivo
         </p>
       )}
@@ -98,7 +97,7 @@ function TarjetaEntrega({
           type="button"
           onClick={() => void confirmar()}
           disabled={enviando}
-          className={`w-full cursor-pointer rounded-full py-3 font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
+          className={`w-full cursor-pointer rounded-full py-4 text-xl font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
             accion.cierra
               ? 'bg-brand text-on-brand hover:bg-brand-hover'
               : 'border-2 border-border bg-surface hover:bg-bg'
@@ -132,7 +131,7 @@ function Columna({
       {cantidad === 0 ? (
         <p className="rounded-3xl bg-surface p-8 text-center text-muted">{vacio}</p>
       ) : (
-        <div className={enGrilla ? 'grid-cards [--card-min:18rem]' : 'flex flex-col gap-4'}>{children}</div>
+        <div className={enGrilla ? 'grid-cards [--card-min:22rem]' : 'flex flex-col gap-4'}>{children}</div>
       )}
     </section>
   )

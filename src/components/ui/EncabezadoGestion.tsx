@@ -3,13 +3,17 @@
 
 import type { ReactNode } from 'react'
 
-export function EncabezadoGestion({ titulo, descripcion, acciones, buscador, filtros, children }: {
+export function EncabezadoGestion({ titulo, descripcion, descripcionSoloPc, acciones, vistas, buscador, filtros, children }: {
   titulo: string
   descripcion: string
+  // Pantallas de uso diario: en celular se gana lugar sin la frase de ayuda.
+  descripcionSoloPc?: boolean
   acciones?: ReactNode
+  // Cambian qué lista se ve (Activas | Archivadas). Van antes del buscador.
+  vistas?: ReactNode
   buscador?: ReactNode
   filtros?: ReactNode
-  // Pestañas o chips que van debajo del buscador.
+  // Chips que van debajo del buscador.
   children?: ReactNode
 }) {
   return (
@@ -17,18 +21,20 @@ export function EncabezadoGestion({ titulo, descripcion, acciones, buscador, fil
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="page-title">{titulo}</h1>
-          <p className="mt-1 text-sm text-muted">{descripcion}</p>
+          <p className={`mt-1 text-[0.9375rem] text-muted sm:text-sm ${descripcionSoloPc ? 'max-sm:hidden' : ''}`}>{descripcion}</p>
         </div>
-        {acciones && <div className="flex flex-wrap items-start gap-2">{acciones}</div>}
+        {/* En celular el botón principal va primero y a todo el ancho; los demás comparten fila. */}
+        {acciones && <div className="flex flex-wrap items-start gap-2 max-sm:[&>.bg-brand]:order-first max-sm:[&>.bg-brand]:basis-full max-sm:[&>button]:flex-auto max-sm:[&>button]:whitespace-nowrap max-sm:[&>button:not(.bg-brand)]:px-3">{acciones}</div>}
       </header>
 
-      {(buscador || filtros || children) && (
-        <div className="flex flex-col gap-5">
+      {(vistas || buscador || filtros || children) && (
+        <div className="flex flex-col gap-4 sm:gap-5">
+          {vistas}
           {/* Buscador a la izquierda (es lo más usado) y selectores a la derecha, separados. */}
           {(buscador || filtros) && (
             <div className="flex flex-wrap items-center justify-between gap-3">
               {buscador}
-              {filtros && <div className="ml-auto flex flex-wrap items-center gap-2">{filtros}</div>}
+              {filtros && <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full max-sm:flex-col max-sm:items-stretch">{filtros}</div>}
             </div>
           )}
           {children}

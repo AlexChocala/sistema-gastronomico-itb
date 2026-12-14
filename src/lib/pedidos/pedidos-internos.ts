@@ -16,6 +16,7 @@ import type { Prisma, PrismaClient } from '@prisma/client'
 import { ErrorSucursal, idValido, leerCuerpo, leerId } from '@/lib/sucursales/sucursales-validacion'
 import {
   ErrorPedido, MENSAJE_SUCURSAL_NO_DISPONIBLE, validarAccionPedido, validarPedidoCaja, validarCotizacionDelivery, validarBusquedaDireccion,
+  MAX_ITEMS_PEDIDO,
 } from './pedidos-validacion'
 import {
   MENSAJE_CONFLICTO_ESTADO, aplicarAccion, deshacerA, puedeCambiarEntrega, puedeCancelar, puedeModificar,
@@ -57,7 +58,7 @@ const camposPedido = {
   localidad: { select: { nombre: true } },
   detalles: {
     select: {
-      idProducto: true, cantidad: true, precioUnitario: true, aclaracion: true,
+      idDetalle: true, idProducto: true, cantidad: true, precioUnitario: true, aclaracion: true,
       producto: { select: { nombre: true } },
       variacion: { select: { nombre: true } },
       extras: { select: { extra: { select: { nombre: true } } }, orderBy: { extra: { nombre: 'asc' } } },
@@ -105,6 +106,7 @@ function aPantalla(fila: FilaPedido): PedidoPantalla {
     referencias: fila.referencias,
     aclaracion: fila.aclaracion,
     items: fila.detalles.map((detalle) => ({
+      idDetalle: detalle.idDetalle,
       idProducto: detalle.idProducto,
       cantidad: detalle.cantidad,
       producto: detalle.producto.nombre,
@@ -314,7 +316,7 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
       // Quién hace la acción se identifica con su PIN. Se resuelve ANTES de la transacción: un
       // PIN equivocado queda contado aunque la acción no siga.
       let responsable: number | null = null
-      if (accion.accion === 'cancelar' || accion.accion === 'agregarProductos') {
+      if (accion.accion === 'cancelar' || accion.accion === 'modificarPedido') {
         responsable = await identificarPorPin(db, { idUsuario, idSucursal }, accion.pin)
       } else if (accion.accion === 'marcarEntregado') {
         // Entregar un pedido con efectivo por cobrar es "Entregado y cobrado": cobra quien pone su PIN.
@@ -336,6 +338,8 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
         let evento: { tipo: 'cancelacion' | 'modificacion'; motivo?: string; detalle?: Prisma.InputJsonValue } | null = null
         let lineasNuevas: Awaited<ReturnType<typeof calcularLineas>>['lineas'] | null = null
         let cobro: { monto: number; idTurno: number } | null = null
+        // Líneas que ya estaban y cambian de cantidad (0 = se quitan).
+        let cambiosDeLineas: { idDetalle: number; antes: number; cantidad: number; precioUnitario: number }[] = []
         let deshacerCobro = false
         let confirmaTransferencia = false
         if (accion.accion === 'cambiarTipoEntrega') {
@@ -363,13 +367,27 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
           if (!puedeCancelar(actual)) throw conflicto()
           cambios = { estadoPedido: 'cancelado' }
           evento = { tipo: 'cancelacion', motivo: accion.motivo }
-        } else if (accion.accion === 'agregarProductos') {
+        } else if (accion.accion === 'modificarPedido') {
           if (!puedeModificar(actual)) throw conflicto()
-          const { lineas, total: subtotalNuevo } = await calcularLineas(tx, idSucursal, accion.items)
-          const subtotal = Math.round((fila.subtotal + subtotalNuevo) * 100) / 100
+          cambiosDeLineas = accion.cantidades.flatMap(({ idDetalle, cantidad }) => {
+            const detalle = fila.detalles.find((d) => d.idDetalle === idDetalle)
+            if (!detalle) throw conflicto()
+            // Lo que ya estaba mantiene el precio con el que se pidió.
+            return detalle.cantidad === cantidad ? [] : [{ idDetalle, antes: detalle.cantidad, cantidad, precioUnitario: detalle.precioUnitario }]
+          })
+          const nuevas = accion.items.length > 0 ? await calcularLineas(tx, idSucursal, accion.items) : null
+          if (cambiosDeLineas.length === 0 && !nuevas) throw new ErrorPedido(400, 'No hay cambios para guardar.')
+          const quedan = fila.detalles.length - cambiosDeLineas.filter((l) => l.cantidad === 0).length + (nuevas?.lineas.length ?? 0)
+          if (quedan < 1) throw new ErrorPedido(400, 'El pedido no puede quedar vacío. Para anularlo usá "Cancelar pedido".')
+          if (quedan > MAX_ITEMS_PEDIDO) throw new ErrorPedido(400, `El pedido puede tener hasta ${MAX_ITEMS_PEDIDO} productos distintos.`)
+          const diferencia = cambiosDeLineas.reduce((suma, l) => suma + (l.cantidad - l.antes) * l.precioUnitario, 0)
+          const subtotal = Math.round((fila.subtotal + diferencia + (nuevas?.total ?? 0)) * 100) / 100
           cambios = { subtotal, total: Math.round((subtotal + fila.recargoDelivery) * 100) / 100 }
-          lineasNuevas = lineas
-          evento = { tipo: 'modificacion', detalle: { agregado: accion.items } }
+          lineasNuevas = nuevas?.lineas ?? null
+          evento = {
+            tipo: 'modificacion',
+            detalle: { agregado: accion.items, cambiado: cambiosDeLineas.map(({ idDetalle, antes, cantidad }) => ({ idDetalle, antes, cantidad })) },
+          }
         } else {
           const estados: Estados | null = accion.accion === 'deshacer'
             ? deshacerA(actual, accion.estadoAnterior)
@@ -404,6 +422,18 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
         if (count === 0) throw conflicto()
         if (telefonoNuevo !== null) {
           await tx.cliente.update({ where: { idCliente: fila.idCliente }, data: { telefono: telefonoNuevo } })
+        }
+        for (const linea of cambiosDeLineas) {
+          // Con la cantidad leída en la condición: si otra pantalla la cambió, se cancela todo.
+          const donde = { idDetalle: linea.idDetalle, idPedido, cantidad: linea.antes }
+          if (linea.cantidad === 0) {
+            await tx.detallePedidoExtra.deleteMany({ where: { idDetalle: linea.idDetalle } })
+            await tx.detallePedidoComponente.deleteMany({ where: { idDetalle: linea.idDetalle } })
+          }
+          const resultado = linea.cantidad === 0
+            ? await tx.detallePedido.deleteMany({ where: donde })
+            : await tx.detallePedido.updateMany({ where: donde, data: { cantidad: linea.cantidad, subtotal: Math.round(linea.precioUnitario * linea.cantidad * 100) / 100 } })
+          if (resultado.count === 0) throw conflicto()
         }
         if (lineasNuevas) {
           await tx.pedido.update({ where: { idPedido }, data: { detalles: { create: detallesDe(lineasNuevas) } } })

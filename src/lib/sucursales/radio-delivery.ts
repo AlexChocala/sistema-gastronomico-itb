@@ -87,7 +87,6 @@ export function separarDireccion(direccion: string, contexto?: ContextoDireccion
 
 // El resto de la app presenta los importes en pesos enteros.
 export const MAX_RECARGO_DELIVERY = 10000000
-export const MENSAJE_RECARGO_DELIVERY = 'Ingresá un costo de envío entre 0 y 10.000.000 de pesos, sin centavos.'
 export function recargoDeliveryValido(valor: unknown): valor is number {
   return typeof valor === 'number' && Number.isSafeInteger(valor) && valor >= 0 && valor <= MAX_RECARGO_DELIVERY
 }

@@ -1,13 +1,14 @@
 'use client'
 
-// Menú "Exportar" de Reportes: PDF de la pestaña visible y Excel con todos los reportes.
+// "Exportar" de Reportes, en la misma ventana que Usuarios y Productos: PDF de la pestaña
+// visible y Excel con todos los reportes.
 // En "Detalle de pedidos" suma los datos del listado (CSV, CSV sin encabezado y JSON).
 
-import { MenuExportar } from '@/components/ui/MenuExportar'
+import { ExportarImportar, type FormatoExportar } from '@/components/ui/ExportarImportar'
 import { exportarExcel } from '@/lib/reportes/exportar-excel'
 import { exportarPdf, type NegocioReporte, type TablaPdf } from '@/lib/reportes/exportar-pdf'
 import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
-import { gruposDatosDelListado, type GrupoExportar } from '@/lib/utils/exportar'
+import { gruposDatosDelListado } from '@/lib/utils/exportar'
 
 export type ContextoDescarga = {
   negocio: NegocioReporte
@@ -44,39 +45,41 @@ export function ExportarReporte({ datos, titulo, tablas, agrupacion, contexto, d
   const periodoPdf = filtro ? `${periodo} · ${filtro}` : periodo
   const sinDatos = deshabilitado || tablas.length === 0
 
-  const grupos: GrupoExportar[] = [
+  const formatos: FormatoExportar[] = [
     {
-      titulo: 'Para leer o imprimir',
-      opciones: [
-        {
-          texto: 'PDF de esta pestaña',
-          generar: () =>
-            exportarPdf({
-              negocio, titulo, tablas, resumen: datos.resumen, periodo: periodoPdf, sucursal,
-              imagenes: obtenerImagenesGraficos(),
-              nombreArchivo: `reporte-${aNombreDeArchivo(titulo)}_${sufijoDescarga}.pdf`,
-            }),
-        },
-        {
-          texto: 'Excel con todos los reportes',
-          generar: () => exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, filtroPedidos, filtroRetiros, nombreArchivo: `reportes_${sufijoDescarga}.xlsx` }),
-        },
-      ],
+      texto: 'PDF',
+      para: 'Esta pestaña',
+      generar: () =>
+        exportarPdf({
+          negocio, titulo, tablas, resumen: datos.resumen, periodo: periodoPdf, sucursal,
+          imagenes: obtenerImagenesGraficos(),
+          nombreArchivo: `reporte-${aNombreDeArchivo(titulo)}_${sufijoDescarga}.pdf`,
+        }),
+    },
+    {
+      texto: 'Excel',
+      para: 'Todos los reportes',
+      generar: () => exportarExcel({ negocio, datos, agrupacion, periodo, sucursal, filtroPedidos, filtroRetiros, nombreArchivo: `reportes_${sufijoDescarga}.xlsx` }),
     },
   ]
 
   const detalle = tablas.find((tabla) => tabla.pestana.id === 'pedidos')
   if (detalle) {
-    grupos.push(...gruposDatosDelListado(
+    formatos.push(...gruposDatosDelListado(
       `pedidos_${sufijoDescarga}`,
       detalle.pestana.columnas.map((columna) => columna.titulo),
       () => ({ filas: detalle.filas, json: datos.pedidos }),
-    ))
+    ).flatMap((grupo) => grupo.opciones.map((opcion) => ({ ...opcion, para: grupo.titulo }))))
   }
 
   return (
-    <div className="flex justify-end">
-      <MenuExportar grupos={grupos} deshabilitado={sinDatos} />
-    </div>
+    <ExportarImportar
+      entidad="reporte"
+      formatos={formatos}
+      etiquetaCantidad={detalle ? 'Pedidos a exportar' : 'Vas a exportar'}
+      cantidad={detalle ? detalle.filas.length : titulo}
+      aclaracionCantidad={filtro ? 'Con los filtros que tenés aplicados.' : undefined}
+      deshabilitado={sinDatos}
+    />
   )
 }

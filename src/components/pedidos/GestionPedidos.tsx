@@ -16,9 +16,14 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
-  Banknote, Bike, CheckCheck, ChefHat, CircleCheck, Landmark, Plus, RotateCcw, Search, ShoppingBag, X,
+  Banknote, Bike, CheckCheck, ChefHat, CircleCheck, Landmark, MessageCircle, Pencil, RotateCcw, ShoppingBag, X,
   type LucideIcon,
 } from '@/components/icons'
+import { Buscador } from '@/components/ui/Buscador'
+import { BotonPreparacion } from '@/components/pedidos/BotonPreparacion'
+import { linkWhatsapp } from '@/lib/sucursales/sucursales-validacion'
+import { claseBotonAcento, claseBotonSecundario, claseRelieve } from '@/components/ui/estilos-formulario'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
 import { CotizadorDelivery, useCotizacionDelivery } from '@/components/pedidos/CotizadorDelivery'
 import { CamposDelivery, type ValoresDelivery } from '@/components/pedidos/CamposDelivery'
 import { DatosEntrega } from '@/components/pedidos/DatosEntrega'
@@ -33,7 +38,7 @@ import {
   type ResultadoAccion,
 } from '@/lib/pedidos/pedidos-pantallas'
 import { puedeCambiarEntrega, puedeCancelar, puedeModificar, textoOpciones } from '@/lib/pedidos/pedidos-estados'
-import { AgregarProductos } from '@/components/pedidos/AgregarProductos'
+import { ModificarPedido } from '@/components/pedidos/ModificarPedido'
 import { ModalPin } from '@/components/caja/ModalPin'
 import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
 import { erroresDatosDelivery } from '@/lib/pedidos/pedidos-validacion'
@@ -63,43 +68,38 @@ function cuandoSeCargo(fechaIso: string) {
   return `${mismoDia(fecha, ayer) ? 'Ayer' : formatoDia.format(fecha)} · ${hora}`
 }
 
+// En el orden del camino del pedido: cada uno está en una sola pestaña y pasa a la
+// siguiente al tocar su botón. Lo que falta cobrar lo dice la tarjeta.
 const filtros = [
   {
-    // Transferencias online esperando el comprobante: hay que aceptarlas para que pasen a Cocina.
+    // Transferencias online esperando el comprobante: hay que aceptarlas para que se preparen.
     valor: 'por_confirmar',
-    texto: 'Por confirmar',
+    texto: 'Por aceptar',
     incluye: (p: PedidoPantalla) => p.estado === 'pendiente_pago',
   },
   {
-    valor: 'por_entregar',
-    texto: 'Por entregar',
-    incluye: (p: PedidoPantalla) => p.estado === 'listo' || p.estado === 'enviado',
-  },
-  {
     valor: 'en_cocina',
-    texto: 'En cocina',
+    texto: 'Preparando',
     incluye: (p: PedidoPantalla) => puedeIrACocina(p),
   },
   {
-    // Efectivo a cobrar al entregar y transferencias sin confirmar.
-    valor: 'pago_pendiente',
-    texto: 'Pago pendiente',
-    incluye: (p: PedidoPantalla) => p.estadoPago !== 'pagado' && p.estado !== 'entregado' && p.estado !== 'cancelado',
+    valor: 'por_entregar',
+    texto: 'Listos',
+    incluye: (p: PedidoPantalla) => p.estado === 'listo' || p.estado === 'enviado',
   },
-  { valor: 'entregados', texto: 'Entregados', incluye: (p: PedidoPantalla) => p.estado === 'entregado' },
-  { valor: 'cancelados', texto: 'Cancelados', incluye: (p: PedidoPantalla) => p.estado === 'cancelado' },
-  { valor: 'todos', texto: 'Todos', incluye: () => true },
+  {
+    valor: 'historial',
+    texto: 'Historial',
+    incluye: (p: PedidoPantalla) => p.estado === 'entregado' || p.estado === 'cancelado',
+  },
 ] as const
-
-// Solo llevan contador las pestañas que piden acción: si todas lo tienen, ninguno resalta.
-const filtrosConContador: readonly string[] = ['por_confirmar', 'por_entregar', 'pago_pendiente']
 
 type Filtro = (typeof filtros)[number]['valor']
 type FiltroEntrega = 'todas' | 'retiro' | 'delivery'
 
 type Acciones = Pick<
   ReturnType<typeof usePedidosPantalla>,
-  'marcarListo' | 'marcarEnviado' | 'marcarEntregado' | 'confirmarPago'
+  'marcarEnPreparacion' | 'marcarListo' | 'marcarEnviado' | 'marcarEntregado' | 'confirmarPago'
 >
 
 type AccionPrincipal = {
@@ -109,16 +109,17 @@ type AccionPrincipal = {
   ejecutar: () => Promise<ResultadoAccion>
   // Entregar con efectivo por cobrar: pide el PIN de quien recibe la plata.
   pideCobro?: boolean
+  // Paso de preparación: usa el mismo botón que Cocina.
+  preparacion?: 'empezar' | 'listo'
 }
 
 // Decide el único botón principal de la tarjeta. `null` + `pista` cuando no hay nada
 // para hacer desde esta pantalla (por ejemplo, el pedido está en manos de Cocina).
-// `sinCocina` (modo emprendedor): no hay pantalla de Cocina, así que el pedido se marca
-// listo desde acá.
+// Mientras se prepara, los dos pasos de Cocina también se pueden hacer desde acá (en
+// emprendedor es el único lugar, porque no hay pantalla de Cocina).
 function accionPrincipal(
   pedido: PedidoPantalla,
   acciones: Acciones,
-  sinCocina = false,
 ): { accion: AccionPrincipal | null; pista: string } {
   const { idPedido, estado, tipoEntrega, estadoPago, metodoPago } = pedido
   const cobraAlEntregar = estadoPago !== 'pagado'
@@ -140,18 +141,17 @@ function accionPrincipal(
   }
 
   if (puedeIrACocina(pedido)) {
-    if (sinCocina) {
-      return {
-        accion: {
-          texto: 'Marcar listo',
-          icono: ChefHat,
-          confirmacion: `Pedido #${idPedido} listo.`,
-          ejecutar: () => acciones.marcarListo(idPedido),
-        },
-        pista: '',
-      }
+    const empezando = estado === 'recibido'
+    return {
+      accion: {
+        texto: empezando ? 'Empezar a preparar' : 'Pedido listo',
+        icono: ChefHat,
+        confirmacion: empezando ? `Pedido #${idPedido} en preparación.` : `Pedido #${idPedido} listo.`,
+        ejecutar: () => (empezando ? acciones.marcarEnPreparacion(idPedido) : acciones.marcarListo(idPedido)),
+        preparacion: empezando ? 'empezar' : 'listo',
+      },
+      pista: '',
     }
-    return { accion: null, pista: 'En cocina. Se habilita cuando esté listo.' }
   }
 
   if (tipoEntrega === 'retiro') {
@@ -244,20 +244,11 @@ function FormularioDelivery({
       <CotizadorDelivery cotizador={cotizador} disabled={guardando || !valores.direccion.trim()} />
       {cotizador.cotizacion && <p className="text-sm">Nuevo total: {formatoPrecio.format(pedido.total - pedido.recargoDelivery + cotizador.cotizacion.recargoDelivery)}</p>}
       {cambiaPago && <p role="alert" className="text-sm text-danger">Este pedido ya está pagado. No se puede modificar el importe cobrado desde el cambio de entrega.</p>}
-      <div className="grid grid-cols-2 gap-2 text-sm">
-        <button
-          type="button"
-          onClick={onCancelar}
-          disabled={guardando}
-          className="cursor-pointer rounded-full border border-border py-2 hover:bg-bg disabled:cursor-not-allowed disabled:opacity-60"
-        >
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={onCancelar} disabled={guardando} className={claseBotonSecundario}>
           Cancelar
         </button>
-        <button
-          type="submit"
-          disabled={!valido || guardando}
-          className="cursor-pointer rounded-full bg-brand py-2 text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted"
-        >
+        <button type="submit" disabled={!valido || guardando} className={claseBotonAcento}>
           {guardando ? 'Guardando…' : 'Guardar'}
         </button>
       </div>
@@ -266,8 +257,9 @@ function FormularioDelivery({
   )
 }
 
+// Mismo tamaño que el botón principal de la tarjeta: la jerarquía la da el color, no el tamaño.
 const claseAccionSecundaria =
-  'inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-60'
+  'inline-flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface py-3 text-base hover:border-text/30 disabled:cursor-not-allowed disabled:opacity-60 ' + claseRelieve
 
 function TarjetaPedido({
   pedido,
@@ -279,13 +271,11 @@ function TarjetaPedido({
   onCancelarEdicion,
   onAccion,
   onCancelarPedido,
-  onAgregarProductos,
+  onModificar,
   soloLectura,
-  sinCocina,
 }: {
   pedido: PedidoPantalla
   acciones: Acciones
-  sinCocina: boolean
   // Admin: ve el pedido completo, sin botones para cambiarlo.
   soloLectura: boolean
   // Hay una acción de este pedido esperando respuesta del servidor.
@@ -296,11 +286,15 @@ function TarjetaPedido({
   onCancelarEdicion: () => void
   onAccion: (accion: AccionPrincipal) => void
   onCancelarPedido: () => void
-  onAgregarProductos: () => void
+  onModificar: () => void
 }) {
-  const { accion, pista } = accionPrincipal(pedido, acciones, sinCocina)
+  const { accion, pista } = accionPrincipal(pedido, acciones)
   const sePuedeCambiarEntrega = puedeCambiarEntrega(pedido)
   const itemsVisibles = pedido.items.slice(0, 4)
+  const hayAccionesSecundarias =
+    !soloLectura && !editandoEntrega && (sePuedeCambiarEntrega || puedeModificar(pedido) || puedeCancelar(pedido))
+  // En celular el teléfono pasa a ser el botón "WhatsApp", junto a las otras acciones.
+  const whatsappComoBoton = hayAccionesSecundarias && Boolean(pedido.telefono)
   const itemsOcultos = pedido.items.length - itemsVisibles.length
 
   return (
@@ -310,8 +304,9 @@ function TarjetaPedido({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate text-lg">{pedido.cliente}</h3>
+          {/* En celular no se muestra el origen: no cambia lo que hay que hacer. */}
           <p className="text-xs text-muted">
-            {cuandoSeCargo(pedido.fecha)} · {pedido.origen === 'online' ? 'Online' : 'Caja'}
+            {cuandoSeCargo(pedido.fecha)}<span className="max-sm:hidden"> · {pedido.origen === 'online' ? 'Online' : 'Caja'}</span>
           </p>
         </div>
         <span className="shrink-0 text-lg font-bold">#{pedido.idPedido}</span>
@@ -352,35 +347,40 @@ function TarjetaPedido({
 
       {pedido.aclaracion && (
         <p className="rounded-2xl bg-warning-surface px-3 py-2 text-sm break-words">
-          <span className="block text-xs text-muted">Aclaración del pedido</span>
+          <span className="block text-xs text-muted max-sm:sr-only">Aclaración del pedido</span>
           {pedido.aclaracion}
         </p>
       )}
 
       {/* Celular, dirección e indicaciones: solo para el personal (esta pantalla). */}
-      {!editandoEntrega && <DatosEntrega pedido={pedido} />}
+      {!editandoEntrega && <DatosEntrega pedido={pedido} telefonoAparte={whatsappComoBoton} />}
 
       <div className="mt-auto flex flex-col gap-4 border-t border-border pt-4">
         {/* El total arriba a la derecha, grande; el pago va debajo, sin competir por el ancho. */}
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-muted">Total</span>
+            <span className="text-sm text-muted">
+              Total
+              {pedido.estadoPago === 'pendiente' && pedido.estado !== 'cancelado' && <span className="text-danger"> · falta cobrar</span>}
+            </span>
             <span className="text-2xl font-bold tabular-nums">{formatoPrecio.format(pedido.total)}</span>
           </div>
-          {/* Esperando el comprobante ya lo dice el estado. */}
-          {pedido.estado !== 'pendiente_pago' && (
+          {/* Falta cobrar ya se dice arriba y "esperando comprobante" lo dice el estado. */}
+          {pedido.estado !== 'pendiente_pago' && pedido.estadoPago !== 'pendiente' && (
             <span className="self-start">
               <EtiquetaPago estado={pedido.estadoPago} metodo={pedido.metodoPago} />
             </span>
           )}
         </div>
 
-        {soloLectura ? null : accion ? (
+        {soloLectura ? null : accion?.preparacion ? (
+          <BotonPreparacion enPreparacion={accion.preparacion === 'listo'} disabled={ocupado || editandoEntrega} onClick={() => onAccion(accion)} />
+        ) : accion ? (
           <button
             type="button"
             onClick={() => onAccion(accion)}
             disabled={ocupado || editandoEntrega}
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand py-3 text-sm text-on-brand transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
+            className={'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand py-3 text-base font-semibold text-on-brand hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60 ' + claseRelieve}
           >
             <accion.icono className="size-4" />
             {accion.texto}
@@ -395,14 +395,10 @@ function TarjetaPedido({
             <X className="size-4" />
             Pedido cancelado
           </p>
-        ) : (
-          <p className="inline-flex items-center justify-center gap-2 rounded-full bg-bg px-4 py-3 text-center text-sm text-muted">
-            <ChefHat className="size-4 shrink-0" />
-            {pista}
-          </p>
-        )}
+        ) : null}
 
-        {!soloLectura && accion && pista && <p className="-mt-2 text-center text-xs text-muted">{pista}</p>}
+        {/* Si cobra, el botón y "falta cobrar" ya lo dicen: en celular no se repite. */}
+        {!soloLectura && accion && pista && <p className={`-mt-2 text-center text-xs text-muted ${accion.pideCobro ? 'max-sm:hidden' : ''}`}>{pista}</p>}
 
         {soloLectura ? null : editandoEntrega ? (
           <FormularioDelivery
@@ -411,24 +407,29 @@ function TarjetaPedido({
             onGuardar={onGuardarDelivery}
             onCancelar={onCancelarEdicion}
           />
-        ) : (sePuedeCambiarEntrega || puedeModificar(pedido) || puedeCancelar(pedido)) && (
-          // Acciones secundarias: botones chicos con borde e ícono, para que se vean como botones.
-          <div className="flex flex-wrap justify-center gap-2">
+        ) : hayAccionesSecundarias && (
+          <div className="flex flex-col gap-2">
+            {whatsappComoBoton && (
+              <a href={linkWhatsapp(pedido.telefono!)} target="_blank" rel="noreferrer" className={claseAccionSecundaria + ' sm:hidden'}>
+                <MessageCircle className="size-4" />
+                WhatsApp
+              </a>
+            )}
             {puedeModificar(pedido) && (
-              <button type="button" onClick={onAgregarProductos} disabled={ocupado} className={claseAccionSecundaria}>
-                <Plus className="size-3.5" />
-                Agregar productos
+              <button type="button" onClick={onModificar} disabled={ocupado} className={claseAccionSecundaria}>
+                <Pencil className="size-4" />
+                Modificar pedido
               </button>
             )}
             {sePuedeCambiarEntrega && (
               <button type="button" onClick={onCambiarEntrega} disabled={ocupado} className={claseAccionSecundaria}>
-                {pedido.tipoEntrega === 'retiro' ? <Bike className="size-3.5" /> : <ShoppingBag className="size-3.5" />}
+                {pedido.tipoEntrega === 'retiro' ? <Bike className="size-4" /> : <ShoppingBag className="size-4" />}
                 {pedido.tipoEntrega === 'retiro' ? 'Pasar a delivery' : 'Pasar a retiro'}
               </button>
             )}
             {puedeCancelar(pedido) && (
               <button type="button" onClick={onCancelarPedido} disabled={ocupado} className={claseAccionSecundaria + ' border-danger/40 text-danger hover:bg-danger/10'}>
-                <X className="size-3.5" />
+                <X className="size-4" />
                 Cancelar pedido
               </button>
             )}
@@ -453,7 +454,7 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
   // Las horas dependen de la zona horaria del navegador: se muestran solo en el cliente.
   const enCliente = useSyncExternalStore(sinSuscripcion, () => true, () => false)
 
-  const [filtro, setFiltro] = useState<Filtro>('por_entregar')
+  const [filtro, setFiltro] = useState<Filtro>(sinCocina ? 'en_cocina' : 'por_entregar')
   const [filtroEntrega, setFiltroEntrega] = useState<FiltroEntrega>('todas')
   const [busqueda, setBusqueda] = useState('')
   const [ultimaAccion, setUltimaAccion] = useState<UltimaAccion | null>(null)
@@ -464,8 +465,8 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
   // Acción que espera el PIN de quien la hace: cobrar al entregar o cancelar.
   const [pidiendoPin, setPidiendoPin] = useState<{ pedido: PedidoPantalla; tipo: 'cobro' | 'cancelar' } | null>(null)
   const { caja, turno } = useTurnoCaja()
-  // Pedido al que se le están agregando productos.
-  const [agregandoA, setAgregandoA] = useState<PedidoPantalla | null>(null)
+  // Pedido que se está modificando.
+  const [modificando, setModificando] = useState<PedidoPantalla | null>(null)
 
   // El aviso con "Deshacer" se oculta solo a los pocos segundos.
   useEffect(() => {
@@ -485,7 +486,8 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
 
   const base = pedidos.filter((p) => coincideBusqueda(p) && coincideEntrega(p))
   const filtroActivo = filtros.find((f) => f.valor === filtro) ?? filtros[0]
-  const visibles = base.filter(filtroActivo.incluye).sort((a, b) => b.idPedido - a.idPedido)
+  // Al buscar se miran todas las pestañas: quien busca un número no sabe en qué etapa está.
+  const visibles = (texto ? [...base] : base.filter(filtroActivo.incluye)).sort((a, b) => b.idPedido - a.idPedido)
 
   // Corre una acción del pedido marcándolo como ocupado; si el servidor la acepta, ofrece
   // "Deshacer". Si falla, el aviso lo muestra EstadoConexion (errorAccion).
@@ -551,14 +553,42 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <h1 className="page-title">Pedidos</h1>
-        <p className="mt-1 text-sm text-muted">
-          {soloLectura
-            ? 'Seguimiento de los pedidos de la sucursal.'
-            : 'Entregá, cobrá y seguí cada pedido de la sucursal.'}
-        </p>
-      </header>
+      <EncabezadoGestion
+        titulo="Pedidos"
+        descripcionSoloPc
+        descripcion={soloLectura ? 'Seguimiento de los pedidos de la sucursal.' : 'Entregá, cobrá y seguí cada pedido de la sucursal.'}
+        buscador={<Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Cliente o número" etiqueta="Buscar pedido por cliente o número" />}
+        filtros={
+          <div className="segmentado">
+            {([
+              { valor: 'todas', texto: 'Todas' },
+              { valor: 'retiro', texto: 'Retiro' },
+              { valor: 'delivery', texto: 'Delivery' },
+            ] as const).map(({ valor, texto: etiqueta }) => (
+              <button key={valor} type="button" onClick={() => setFiltroEntrega(valor)} aria-pressed={filtroEntrega === valor} className="segmentado-item">
+                {etiqueta}
+              </button>
+            ))}
+          </div>
+        }
+      >
+        {/* En celular, dos por fila: las cuatro a la vista, sin deslizar. */}
+        <div className="fila-filtros max-sm:mx-0 max-sm:grid max-sm:grid-cols-2 max-sm:overflow-visible max-sm:p-0 max-sm:[&>.filtro-item]:justify-center">
+          {filtros.map((f) => {
+            const cantidad = base.filter(f.incluye).length
+            // Solo llevan contador las que piden algo acá; con Cocina, preparar no es tarea de esta pantalla.
+            const conContador = f.valor === 'por_confirmar' || f.valor === 'por_entregar' || (sinCocina && f.valor === 'en_cocina')
+            return (
+              <button key={f.valor} type="button" onClick={() => setFiltro(f.valor)} aria-pressed={filtro === f.valor} className="filtro-item">
+                {f.texto}
+                {conContador && cantidad > 0 && (
+                  <span className="min-w-5 rounded-full bg-brand px-1.5 text-center text-xs text-on-brand">{cantidad}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </EncabezadoGestion>
 
       <EstadoConexion
         error={error}
@@ -567,66 +597,10 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
         onCerrarAviso={limpiarErrorAccion}
       />
 
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2">
-            {filtros.map((f) => {
-              const cantidad = base.filter(f.incluye).length
-              const activo = filtro === f.valor
-              return (
-                <button
-                  key={f.valor}
-                  type="button"
-                  onClick={() => setFiltro(f.valor)}
-                  aria-pressed={activo}
-                  className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
-                >
-                  {/* Emprendedor: no hay pantalla de Cocina, el pedido se prepara y se marca listo acá. */}
-                  {sinCocina && f.valor === 'en_cocina' ? 'En preparación' : f.texto}
-                  {filtrosConContador.includes(f.valor) && cantidad > 0 && (
-                    <span className="min-w-5 rounded-full bg-brand px-1.5 text-xs text-on-brand">
-                      {cantidad}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <div className="grid grid-cols-3 gap-1 rounded-full bg-surface-muted/60 p-1 text-sm">
-            {([
-              { valor: 'todas', texto: 'Todas' },
-              { valor: 'retiro', texto: 'Retiro' },
-              { valor: 'delivery', texto: 'Delivery' },
-            ] as const).map(({ valor, texto: etiqueta }) => (
-              <button
-                key={valor}
-                type="button"
-                onClick={() => setFiltroEntrega(valor)}
-                aria-pressed={filtroEntrega === valor}
-                className={`cursor-pointer rounded-full px-3 py-1.5 transition-colors ${filtroEntrega === valor ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
-              >
-                {etiqueta}
-              </button>
-            ))}
-          </div>
-          <label className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2 shadow-sm sm:w-56">
-            <Search className="size-4 text-muted" />
-            <input
-              type="search"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Cliente o número"
-              aria-label="Buscar pedido por cliente o número"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-            />
-          </label>
-          </div>
-        </div>
-      </div>
+      {texto && <p className="-mb-3 text-sm text-muted">Resultados en todas las pestañas.</p>}
 
       {visibles.length === 0 ? (
-        <p className="rounded-3xl bg-surface p-10 text-center text-muted">No hay pedidos en esta sección.</p>
+        <p className="rounded-3xl bg-surface p-10 text-center text-muted">{texto ? 'No se encontró ningún pedido.' : 'No hay pedidos en esta sección.'}</p>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4">
           {visibles.map((pedido) => (
@@ -634,13 +608,12 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
               key={pedido.idPedido}
               pedido={pedido}
               acciones={pedidosPantalla}
-              sinCocina={sinCocina}
               ocupado={ocupados.has(pedido.idPedido)}
               editandoEntrega={editandoEntrega === pedido.idPedido && pedido.tipoEntrega === 'retiro'}
               onAccion={(accion) => ejecutar(pedido, accion)}
               onCambiarEntrega={() => cambiarEntrega(pedido)}
               onCancelarPedido={() => setPidiendoPin({ pedido, tipo: 'cancelar' })}
-              onAgregarProductos={() => setAgregandoA(pedido)}
+              onModificar={() => setModificando(pedido)}
               onGuardarDelivery={(datos) => void guardarDelivery(pedido, datos)}
               onCancelarEdicion={() => setEditandoEntrega(null)}
               soloLectura={soloLectura}
@@ -649,12 +622,12 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
         </div>
       )}
 
-      {agregandoA && (
-        <AgregarProductos
-          pedido={agregandoA}
-          onCerrar={() => setAgregandoA(null)}
-          onConfirmar={async (items, pin) => {
-            const resultado = await correr(agregandoA.idPedido, () => pedidosPantalla.agregarProductos(agregandoA.idPedido, items, pin))
+      {modificando && (
+        <ModificarPedido
+          pedido={modificando}
+          onCerrar={() => setModificando(null)}
+          onConfirmar={async (cantidades, items, pin) => {
+            const resultado = await correr(modificando.idPedido, () => pedidosPantalla.modificarPedido(modificando.idPedido, cantidades, items, pin))
             return resultado.ok ? null : resultado.error
           }}
         />

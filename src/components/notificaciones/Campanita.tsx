@@ -77,9 +77,9 @@ export function Campanita() {
         aria-label="Notificaciones"
         aria-expanded={abierto}
         aria-haspopup="true"
-        className="relative flex size-10 cursor-pointer items-center justify-center rounded-full bg-surface text-muted shadow-sm transition-colors hover:text-text"
+        className="relative flex size-11 cursor-pointer items-center justify-center rounded-full text-text transition-colors hover:bg-bg"
       >
-        <Bell strokeWidth={1.75} className="size-5" />
+        <Bell strokeWidth={1.75} className="size-6" />
         {cantidad > 0 && (
           <span className="absolute -top-1 -right-1 flex min-w-5 items-center justify-center rounded-full bg-danger px-1 text-xs font-semibold text-on-danger">
             {cantidad > 9 ? '9+' : cantidad}

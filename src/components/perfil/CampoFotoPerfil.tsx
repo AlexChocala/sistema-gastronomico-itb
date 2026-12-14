@@ -4,6 +4,7 @@
 // por /api/usuarios/:id/foto-perfil. Al terminar vuelve a pedir los datos del servidor
 // para que la barra superior también muestre la foto nueva, sin recargar la página.
 
+import { claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { useRouter } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { ImagePlus, Trash2, User } from '@/components/icons'
@@ -15,8 +16,6 @@ import {
 // Respuesta de POST y DELETE /api/usuarios/:id/foto-perfil.
 type RespuestaFoto = { mensaje: string; usuario: { fotoPerfilUrl: string | null } }
 
-const claseBotonSecundario =
-  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm transition-colors hover:bg-bg disabled:cursor-not-allowed disabled:opacity-50'
 
 interface CampoFotoPerfilProps {
   idUsuario: number
@@ -89,13 +88,13 @@ export function CampoFotoPerfil({ idUsuario, iniciales, fotoUrl: fotoUrlInicial 
         <img
           src={previa ?? fotoUrl ?? undefined}
           alt={previa ? 'Foto nueva, subiendo' : 'Tu foto de perfil'}
-          className={`size-20 shrink-0 rounded-full object-cover transition-opacity ${previa ? 'opacity-50' : ''}`}
+          className={`size-20 shrink-0 sm:size-24 rounded-full object-cover transition-opacity ${previa ? 'opacity-50' : ''}`}
         />
       ) : (
         <span
           aria-label="Sin foto: se muestran tus iniciales"
           role="img"
-          className="flex size-20 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xl font-semibold text-accent"
+          className="flex size-20 shrink-0 sm:size-24 items-center justify-center rounded-full bg-accent-soft text-2xl font-semibold text-accent"
         >
           {iniciales || <User className="size-8" />}
         </span>

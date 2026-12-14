@@ -105,13 +105,13 @@ test('valida la configuración del administrador y no acepta datos agregados o m
 })
 
 test('la API rechaza cantidades inválidas, opciones duplicadas y precios o reglas enviados por el cliente', () => {
-  const pedir = (combo: unknown) => validarAccionPedido({ accion: 'agregarProductos', pin: '1234', items: [{ idProducto: 20, cantidad: 1, combo }] })
+  const pedir = (combo: unknown) => validarAccionPedido({ accion: 'modificarPedido', cantidades: [], pin: '1234', items: [{ idProducto: 20, cantidad: 1, combo }] })
   for (const malo of [
     [null], [[1]], [{ idOpcion: 1, cantidad: 0 }], [{ idOpcion: 1, cantidad: 1.5 }],
     [{ idOpcion: 1, cantidad: 25 }], elegir(1, 1), [{ idOpcion: 1, cantidad: 1, recargo: 0 }],
     [{ idOpcion: 1, cantidad: 1, permiteCombinar: true }], Array.from({ length: 241 }, (_, i) => ({ idOpcion: i + 1, cantidad: 1 })),
   ]) assert.throws(() => pedir(malo), ErrorPedido)
-  assert.equal(pedir(elegir(1, 3)).accion, 'agregarProductos')
+  assert.equal(pedir(elegir(1, 3)).accion, 'modificarPedido')
 })
 
 test('el cálculo puro rechaza elecciones manipuladas con un error controlado', () => {

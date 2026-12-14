@@ -22,7 +22,7 @@ export default async function ExtrasPage({ searchParams }: Props) {
   const idCategoria = Number(categoria)
 
   return (
-    <main className="p-6" lang="es">
+    <main className="pagina" lang="es">
       <GestionExtrasForm
         idCategoriaInicial={Number.isInteger(idCategoria) && idCategoria > 0 ? idCategoria : null}
         soloDisponibilidad={sesion.user.rol === 'supervisor'}

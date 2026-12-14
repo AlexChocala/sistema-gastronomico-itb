@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   aplicarAccion, deshacerA, puedeIrACocina,
   type AccionEstado, type EstadoPago, type EstadoPedido, type ItemPedidoPantalla, type MetodoPago,
-  type OrigenPedido, type PedidoMostrador, type PedidoPantalla, type TipoEntrega, type ZonaDelivery,
+  type PedidoMostrador, type PedidoPantalla, type TipoEntrega, type ZonaDelivery,
 } from './pedidos-estados'
 
 export { puedeIrACocina }
@@ -28,17 +28,12 @@ export type EstadoPedidoPantalla = EstadoPedido
 export type EstadoPagoPantalla = EstadoPago
 export type MetodoPagoPantalla = MetodoPago
 export type TipoEntregaPantalla = TipoEntrega
-export type OrigenPedidoPantalla = OrigenPedido
 
 export const INTERVALO_ACTUALIZACION_MS = 5000
 // Permite refrescar Reportes después de guardar una acción, sin esperar al próximo intervalo.
 export const EVENTO_PEDIDOS_ACTUALIZADOS = 'pedidos-actualizados'
 
 const MENSAJE_SIN_CONEXION = 'No se pudo conectar con el servidor. Revisá la conexión e intentá de nuevo.'
-
-export function calcularTotal(items: Pick<ItemPedidoPantalla, 'cantidad' | 'precioUnitario'>[]) {
-  return items.reduce((suma, item) => suma + item.precioUnitario * item.cantidad, 0)
-}
 
 export class ErrorApiPedidos extends Error {
   constructor(public estado: number, mensaje: string, public datos: Record<string, unknown> = {}) {
@@ -339,8 +334,8 @@ export function usePedidosPantalla(idSucursal: number | null, { segundoPlano = f
     cancelarPedido: (idPedido: number, motivo: string, pin: string) =>
       mutar(idPedido, { accion: 'cancelar', motivo, pin }, () => null),
     // Agregar productos a un pedido online que todavía no empezó a prepararse.
-    agregarProductos: (idPedido: number, items: ItemAgregado[], pin: string) =>
-      mutar(idPedido, { accion: 'agregarProductos', items, pin }, () => null),
+    modificarPedido: (idPedido: number, cantidades: { idDetalle: number; cantidad: number }[], items: ItemAgregado[], pin: string) =>
+      mutar(idPedido, { accion: 'modificarPedido', cantidades, items, pin }, () => null),
     // A retiro: se borran dirección, localidad e indicaciones. A delivery: hacen falta
     // celular y dirección (y localidad si la sucursal tiene zonas).
     cambiarTipoEntrega: (idPedido: number, tipoEntrega: TipoEntrega, entrega?: DatosDelivery) =>

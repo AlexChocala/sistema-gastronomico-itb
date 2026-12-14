@@ -83,7 +83,7 @@ export function Desplegable<T extends string | number>({
   }
 
   const claseFila = (indice: number) =>
-    `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm transition-colors ${indice === resaltada ? 'bg-surface-muted' : ''}`
+    `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 transition-colors sm:py-2 sm:text-sm ${indice === resaltada ? 'bg-surface-muted' : ''}`
 
   return (
     <div ref={contenedor} className="relative">
@@ -101,7 +101,7 @@ export function Desplegable<T extends string | number>({
         aria-haspopup="listbox"
         aria-expanded={abierto}
         aria-label={`${etiqueta}: ${textoElegido}`}
-        className={`flex w-full cursor-pointer items-center gap-3 rounded-full border border-border bg-surface py-2 pr-4 pl-4 text-sm transition-colors hover:bg-bg focus-visible:border-accent focus-visible:outline-none disabled:opacity-60 ${ocupado ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'}`}
+        className={`flex w-full cursor-pointer items-center gap-3 rounded-full border border-border control bg-surface px-4 transition-colors hover:bg-bg focus-visible:border-accent focus-visible:outline-none disabled:opacity-60 ${ocupado ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'}`}
       >
         <IconoBoton className="size-4 shrink-0 text-accent" />
         <span className={`flex-1 truncate text-left ${opcionElegida ? '' : 'text-muted'}`}>{textoElegido}</span>

@@ -6,9 +6,9 @@ import { redirect } from 'next/navigation'
 import { authOptions } from '@/lib/auth/auth'
 import { prisma } from '@/lib/db/prisma'
 import { urlLogoNegocio } from '@/lib/negocio/negocio'
-import { ConfiguracionNegocioForm } from '@/components/forms/ConfiguracionNegocioForm'
+import { ConfiguracionPestanas } from '@/components/configuracion/ConfiguracionPestanas'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
 import { ConfiguracionApariencia } from '@/components/tema/ConfiguracionApariencia'
-import { SelectorModo } from '@/components/configuracion/SelectorModo'
 import { esModo, MODO_POR_DEFECTO } from '@/lib/negocio/modos'
 
 export default async function ConfiguracionPage() {
@@ -35,15 +35,15 @@ export default async function ConfiguracionPage() {
   if (esAdmin && !negocio) redirect('/configuracion-inicial')
 
   return (
-    <main className="flex flex-col gap-6 p-6" lang="es">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className="page-title">Configuración</h1>
-        <ConfiguracionApariencia />
-      </header>
+    <main className="pagina flex flex-col gap-6" lang="es">
+      <EncabezadoGestion
+        titulo="Configuración"
+        descripcion="Cómo trabaja tu equipo, los datos de tu restaurante y el cobro."
+        acciones={<ConfiguracionApariencia />}
+      />
 
-      {esAdmin && negocio && <SelectorModo modoActual={esModo(negocio.modo) ? negocio.modo : MODO_POR_DEFECTO} />}
-
-      {esAdmin && negocio && <ConfiguracionNegocioForm
+      {esAdmin && negocio && <ConfiguracionPestanas
+        modoActual={esModo(negocio.modo) ? negocio.modo : MODO_POR_DEFECTO}
         inicial={{
           nombre: negocio.nombre,
           descripcion: negocio.descripcion ?? '',

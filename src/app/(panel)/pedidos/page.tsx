@@ -12,7 +12,7 @@ export default async function PedidosPage() {
   const { adminCobra, modo } = await obtenerReglas(prisma)
 
   return (
-    <main className="p-6" lang="es">
+    <main className="pagina" lang="es">
       <GestionPedidos soloLectura={sesion?.user.rol === 'admin' && !adminCobra} sinCocina={modo === 'emprendedor'} />
     </main>
   )

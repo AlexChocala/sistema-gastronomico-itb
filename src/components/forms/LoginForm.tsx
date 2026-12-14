@@ -9,7 +9,7 @@ import Link from 'next/link'
 import { signIn, getSession } from 'next-auth/react'
 import { CampoAcceso } from '@/components/acceso/CampoAcceso'
 import { AvisoError, claseBotonAcento, TarjetaAcceso } from '@/components/acceso/ElementosAcceso'
-import { ArrowRight, LockKeyhole, Mail, UtensilsCrossed } from '@/components/icons'
+import { ArrowRight, LockKeyhole, Mail } from '@/components/icons'
 import { destinoDeMiSesion } from '@/lib/auth/acciones-cuenta'
 
 export function LoginForm() {
@@ -66,7 +66,6 @@ export function LoginForm() {
 
   return (
     <TarjetaAcceso
-      icono={UtensilsCrossed}
       titulo="Ingresá a tu cuenta"
       descripcion="Usá tu email y tu contraseña."
     >

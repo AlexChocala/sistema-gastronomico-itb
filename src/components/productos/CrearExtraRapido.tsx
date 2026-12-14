@@ -5,6 +5,7 @@
 // categoría (aparece en sus próximos productos) y tildado en este. Editarlo o
 // desactivarlo sigue en Productos → Extras. Va dentro de un <form>: Enter crea el extra.
 
+import { MAX_PRECIO } from '@/lib/productos/productos-validacion'
 import { useState, type KeyboardEvent } from 'react'
 import { Plus } from '@/components/icons'
 import { claseBotonCrear, claseBotonTexto, claseCampoCompacto } from '@/components/ui/estilos-formulario'
@@ -94,6 +95,7 @@ export function CrearExtraRapido({ idCategoria, nombreCategoria, onCreado, desha
             type="number"
             inputMode="decimal"
             min="0"
+            max={MAX_PRECIO}
             step="0.01"
             value={precio}
             onChange={(evento) => setPrecio(evento.target.value)}

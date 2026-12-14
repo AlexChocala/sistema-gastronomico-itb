@@ -4,6 +4,7 @@
 // cada producto (los tamaños salen solos y el más barato viene incluido). Lo que elige el
 // cliente (bebidas, empanadas): cuántos, y se destilda lo que no entra, como las cervezas.
 
+import { MAX_PRECIO } from '@/lib/productos/productos-validacion'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Minus, Plus } from '@/components/icons'
 import { CrearProductoRapido } from '@/components/productos/CrearProductoRapido'
@@ -63,7 +64,7 @@ function CampoExtra({ etiqueta, valor, onCambiar }: { etiqueta: string; valor: s
     <label className="flex h-8 w-28 shrink-0 items-center gap-1 rounded-full border border-border px-3 text-muted transition-colors focus-within:border-accent">
       <span className="shrink-0 whitespace-nowrap">+ $</span>
       <input
-        type="number" min={0} step="0.01" inputMode="decimal" aria-label={etiqueta} value={valor}
+        type="number" min={0} max={MAX_PRECIO} step="0.01" inputMode="decimal" aria-label={etiqueta} value={valor}
         onChange={(evento) => onCambiar(evento.target.value)}
         className="w-full min-w-0 [appearance:textfield] bg-transparent text-right text-text outline-none [&::-webkit-inner-spin-button]:appearance-none"
       />

@@ -7,6 +7,7 @@
 // no retar mientras se escribe.
 
 import { useState } from 'react'
+import { Pencil, Phone } from '@/components/icons'
 import { CampoDireccionDelivery } from './CampoDireccionDelivery'
 import {
   DIGITOS_TELEFONO, MAX_DIRECCION, MAX_REFERENCIAS, filtrarTelefonoEscrito, type CampoDelivery,
@@ -25,7 +26,11 @@ export function CamposDelivery({
   errores,
   onCambiar,
   onElegirDireccion,
+  zonaElegida,
+  onElegirZona,
 }: {
+  zonaElegida?: string | null
+  onElegirZona?: (clave: string) => void
   // Prefijo para los ids de los campos (puede haber varios formularios en la página).
   id: string
   valores: ValoresDelivery
@@ -55,8 +60,11 @@ export function CamposDelivery({
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-telefono`} className="text-sm">Celular</label>
+        <div className="relative">
+        <Phone aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-accent" />
         <input
           {...atributos('telefono')}
+          className={`${claseCampo} pl-11`}
           type="tel"
           inputMode="numeric"
           autoComplete="off"
@@ -65,6 +73,7 @@ export function CamposDelivery({
           value={valores.telefono}
           onChange={(e) => onCambiar('telefono', filtrarTelefonoEscrito(e.target.value))}
         />
+        </div>
         {mensaje('telefono')}
       </div>
 
@@ -76,11 +85,15 @@ export function CamposDelivery({
           maxLength={MAX_DIRECCION}
           onCambiar={(texto) => onCambiar('direccion', texto)}
           onElegir={onElegirDireccion}
+          zonaElegida={zonaElegida}
+          onElegirZona={onElegirZona}
         />
       </div>
 
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-referencias`} className="text-sm">Indicaciones para el repartidor (opcional)</label>
+        <div className="relative">
+        <Pencil aria-hidden className="pointer-events-none absolute top-3.5 left-4 size-4 text-accent" />
         <textarea
           {...atributos('referencias')}
           rows={2}
@@ -88,8 +101,9 @@ export function CamposDelivery({
           maxLength={MAX_REFERENCIAS}
           value={valores.referencias}
           onChange={(e) => onCambiar('referencias', e.target.value)}
-          className={`${claseCampo} resize-none`}
+          className={`${claseCampo} resize-none pl-11`}
         />
+        </div>
         {mensaje('referencias')}
       </div>
     </div>

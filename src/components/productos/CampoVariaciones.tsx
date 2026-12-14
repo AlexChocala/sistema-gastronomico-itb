@@ -6,7 +6,7 @@
 
 import { Plus, Trash2 } from '@/components/icons'
 import { Casilla } from '@/components/ui/Casilla'
-import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES } from '@/lib/productos/productos-validacion'
+import { MAX_NOMBRE_VARIACION, MAX_VARIACIONES, MAX_PRECIO } from '@/lib/productos/productos-validacion'
 import { filaPrincipal, nuevaClave, type FilaVariacion } from '@/lib/productos/variaciones-formulario'
 
 const claseCampo =
@@ -88,6 +88,7 @@ export function CampoVariaciones({
                   type="number"
                   inputMode="decimal"
                   min="0.01"
+                  max={MAX_PRECIO}
                   step="0.01"
                   value={fila.precio}
                   onChange={(evento) => cambiar(fila.clave, { precio: evento.target.value })}

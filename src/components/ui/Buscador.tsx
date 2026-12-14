@@ -22,11 +22,11 @@ export function Buscador({ valor, onCambiar, onBuscar, placeholder, etiqueta }: 
         evento.preventDefault()
         onBuscar?.()
       }}
-      className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2 shadow-sm sm:w-80">
-      <Search className="size-4 shrink-0 text-muted" />
-      <input type="search" value={valor} onChange={(evento) => onCambiar(evento.target.value)}
+      className="flex w-full items-center gap-2 rounded-full control bg-surface px-4 shadow-sm focus-within:outline-2 focus-within:outline-accent sm:w-80">
+      <Search className="size-5 shrink-0 text-muted sm:size-4" />
+      <input type="search" maxLength={100} value={valor} onChange={(evento) => onCambiar(evento.target.value)}
         placeholder={placeholder} aria-label={etiqueta}
-        className="w-full bg-transparent text-sm outline-none placeholder:text-muted" />
+        className="w-full bg-transparent outline-none placeholder:text-muted" />
     </form>
   )
 }

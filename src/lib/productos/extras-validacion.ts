@@ -1,4 +1,6 @@
-import { ErrorProducto, idValido } from './productos-validacion'
+import { ErrorProducto, MAX_PRECIO, idValido } from './productos-validacion'
+
+export const MAX_NOMBRE_EXTRA = 80
 
 export type DatosExtra = {
   idCategoria?: number
@@ -26,7 +28,7 @@ export function validarExtra(cuerpo: unknown, parcial: boolean): DatosExtra {
     salida.idCategoria = datos.idCategoria
   }
   if (!parcial || 'nombre' in datos) {
-    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > 80) {
+    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > MAX_NOMBRE_EXTRA) {
       throw new ErrorProducto(400, 'El nombre debe tener entre 1 y 80 caracteres.')
     }
     salida.nombre = datos.nombre.trim()
@@ -35,7 +37,8 @@ export function validarExtra(cuerpo: unknown, parcial: boolean): DatosExtra {
     if (
       typeof datos.precioAdicional !== 'number' ||
       !Number.isFinite(datos.precioAdicional) ||
-      datos.precioAdicional < 0
+      datos.precioAdicional < 0 ||
+      datos.precioAdicional > MAX_PRECIO
     ) {
       throw new ErrorProducto(400, 'El precio adicional debe ser un número mayor o igual a cero.')
     }

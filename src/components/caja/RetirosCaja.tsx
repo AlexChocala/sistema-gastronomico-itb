@@ -1,5 +1,6 @@
 'use client'
 
+import { claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { useEffect, useState, type FormEvent } from 'react'
 import { X } from '@/components/icons'
 import { CampoPinCaja, claseBotonCaja, claseCampoCaja } from './CamposCaja'
@@ -104,7 +105,7 @@ function VentanaRetiros({ caja, onSalir, onActualizar }: { caja: CajaConTurno; o
 export function RetirosCaja({ caja, onActualizar }: { caja: CajaConTurno; onActualizar: () => void }) {
   const [abierto, setAbierto] = useState(false)
   return <>
-    <button type="button" onClick={() => setAbierto(true)} className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border px-4 py-2 text-sm transition-colors hover:bg-surface">Retiros de caja</button>
+    <button type="button" onClick={() => setAbierto(true)} className={claseBotonSecundario}>Retiros de caja</button>
     {abierto && caja.turno && <VentanaRetiros key={caja.turno.idTurno} caja={caja} onSalir={() => setAbierto(false)} onActualizar={onActualizar} />}
   </>
 }

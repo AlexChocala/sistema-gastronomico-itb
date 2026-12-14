@@ -155,9 +155,9 @@ test('el cliente elige solo entre lo tildado: sin cervezas', () => {
 })
 
 test('la API recibe lo elegido con forma válida', () => {
-  const pedir = (combo: unknown) => validarAccionPedido({ accion: 'agregarProductos', pin: '1234', items: [{ idProducto: 1, cantidad: 1, combo }] })
+  const pedir = (combo: unknown) => validarAccionPedido({ accion: 'modificarPedido', cantidades: [], pin: '1234', items: [{ idProducto: 1, cantidad: 1, combo }] })
   const accion = pedir([{ idOpcion: 4, cantidad: 2 }])
-  assert.ok(accion.accion === 'agregarProductos')
+  assert.ok(accion.accion === 'modificarPedido')
   assert.deepEqual(accion.items[0].combo, [{ idOpcion: 4, cantidad: 2 }])
   for (const malo of ['x', [{ idOpcion: 4, cantidad: 0 }], [{ idOpcion: 4, cantidad: 1 }, { idOpcion: 4, cantidad: 1 }], [null]]) {
     assert.throws(() => pedir(malo), /combo/)

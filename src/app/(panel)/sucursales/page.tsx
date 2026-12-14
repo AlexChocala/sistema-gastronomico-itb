@@ -2,18 +2,26 @@
 // Activas y archivadas comparten pantalla; la URL elige qué lista mostrar.
 'use client'
 
+import { Buscador } from '@/components/ui/Buscador'
+import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
+import { ModalCambiosSinGuardar } from '@/components/ui/ModalCambiosSinGuardar'
+import { useSalidaConCambios } from '@/lib/utils/useSalidaConCambios'
+import { claseBotonAcento, claseBotonIcono, claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { ArrowLeft, Bike, Clock, Globe, Info, MapPin, MonitorPlay, Pencil, Phone, Plus, Power, Search, ShoppingBag, Store } from '@/components/icons'
+import { ArrowLeft, Bike, Clock, Globe, Info, Link as IconoLink, MapPin, MonitorPlay, Pencil, Phone, Plus, Power, ShoppingBag, Store } from '@/components/icons'
 import { MAX_SUCURSALES, generarSlug, linkGoogleMaps } from '@/lib/sucursales/sucursales-validacion'
 import {
-  CamposSucursal, SeccionFormulario, localidadNuevaVacia, valoresSucursalVacios,
+  CamposSucursal, localidadNuevaVacia, valoresSucursalVacios,
 } from '@/components/sucursal/CamposSucursal'
 import { zonasParaEditar, zonasParaEnviar } from '@/components/sucursal/ZonasDelivery'
+import { textoHorario } from '@/lib/sucursales/horario-bloques'
 import { formatearCelular } from '@/components/pedidos/DatosEntrega'
 import { HorarioSucursalForm, horarioParaGuardar, useHorarioForm } from '@/components/sucursal/HorarioSucursalForm'
 import { AccesosPantallas } from '@/components/sucursal/AccesosPantallas'
+import { VistaPrevia, type ValoresNegocio } from '@/components/configuracion/VistasPrevias'
 
 interface Localidad {
   idLocalidad: number
@@ -28,6 +36,8 @@ interface Sucursal {
   direccion: string
   whatsapp: string | null
   horario: string | null
+  abierta: boolean
+  pausada: boolean
   linkMaps: string | null
   activa: boolean
   ofreceRetiro: boolean
@@ -38,6 +48,33 @@ interface Sucursal {
 }
 
 const formVacio = valoresSucursalVacios
+
+const PESTANAS = [['local', 'Local'], ['horario', 'Horario'], ['entrega', 'Entrega']] as const
+type Pestana = (typeof PESTANAS)[number][0]
+
+const negocioVacio: ValoresNegocio = { nombre: '', descripcion: '', instagram: '', tiktok: '', facebook: '' }
+
+// Sin horario cargado no se anuncia "Abierta": la tarjeta avisa que falta cargarlo.
+function EstadoLocal({ sucursal }: { sucursal: Sucursal }) {
+  const [texto, color] = !sucursal.activa ? ['Archivada', 'text-muted']
+    : sucursal.pausada ? ['Pedidos online pausados', 'text-warning']
+    : !sucursal.horario ? [null, '']
+    : sucursal.abierta ? ['Abierto', 'text-success'] : ['Cerrado', 'text-muted']
+  if (!texto) return null
+  return (
+    <p className={`mt-0.5 flex items-center gap-1.5 text-xs font-medium ${color}`}>
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
+      {texto}
+    </p>
+  )
+}
+
+// Lo que se guardaría: sirve para saber si hay cambios. De las zonas cuentan solo las tildadas,
+// porque las localidades cercanas se agregan solas a la lista sin que nadie toque nada.
+function huellaDe(valores: typeof formVacio, localidad: typeof localidadNuevaVacia | null) {
+  const { nombre, direccion, whatsapp, linkMaps, idLocalidad, ofreceRetiro, ofreceDelivery, zonas } = valores
+  return JSON.stringify([nombre, direccion, whatsapp, linkMaps, idLocalidad, localidad, ofreceRetiro, ofreceDelivery, zonasParaEnviar(zonas)])
+}
 
 function limpiarNombre(nombre: string) {
   return nombre.replace('Prueba - ', '')
@@ -50,6 +87,9 @@ export default function SucursalesPage() {
   const [localidades, setLocalidades] = useState<Localidad[]>([])
   const [loading, setLoading] = useState(true)
   const [mostrarForm, setMostrarForm] = useState(false)
+  const [pestana, setPestana] = useState<Pestana>('local')
+  // Datos del restaurante: solo para dibujar la vista previa.
+  const [negocio, setNegocio] = useState<{ valores: ValoresNegocio; logoUrl: string | null }>({ valores: negocioVacio, logoUrl: null })
   const [editandoId, setEditandoId] = useState<number | null>(null)
   const tituloFormulario = useRef<HTMLHeadingElement>(null)
   const [usarLocalidadNueva, setUsarLocalidadNueva] = useState(false)
@@ -64,13 +104,25 @@ export default function SucursalesPage() {
   const [form, setForm] = useState(formVacio)
   const [localidadNueva, setLocalidadNueva] = useState(localidadNuevaVacia)
 
-  // Link de la carta (solo al editar). Mientras el admin no lo toque a mano, sigue al nombre.
+  // Link de la carta. Sale del nombre: al renombrar un local, cambia con él.
   // El link anterior queda redirigiendo al nuevo (ver cambiarSlug en el servidor).
   const [slug, setSlug] = useState('')
   const [slugOriginal, setSlugOriginal] = useState('')
-  const [slugTocado, setSlugTocado] = useState(false)
-  const slugNormalizado = generarSlug(slug)
-  const slugCambio = editandoId !== null && slugNormalizado !== slugOriginal
+  const slugCambio = editandoId !== null && slug !== slugOriginal
+  // Horario tal como se va a leer en la carta, para la vista previa.
+  const horarioCargado = horarioParaGuardar(horario.estado)
+  const horarioVistaPrevia = 'error' in horarioCargado ? '' : textoHorario(horarioCargado.franjas) ?? ''
+
+  // Cambios sin guardar: antes de cerrar el formulario o irse de la pantalla, se pregunta.
+  const [huellaInicial, setHuellaInicial] = useState('')
+  // A dónde quería ir mientras se le pregunta (null = no se está preguntando; '' = volver a la lista).
+  const [salida, setSalida] = useState<string | null>(null)
+  // Destino pendiente cuando eligió guardar antes de salir.
+  const salidaTrasGuardar = useRef('')
+  const formulario = useRef<HTMLFormElement>(null)
+  const hayCambios = mostrarForm && (horario.estado.tocado || huellaDe(form, usarLocalidadNueva ? localidadNueva : null) !== huellaInicial)
+  const [preguntarSalida] = useState(() => (ruta: string) => setSalida(ruta))
+  useSalidaConCambios(hayCambios, preguntarSalida)
 
   async function cargarDatos() {
     setLoading(true)
@@ -98,7 +150,22 @@ export default function SucursalesPage() {
       setLoading(false)
     }
 
+    async function cargarNegocio() {
+      const res = await fetch('/api/negocio')
+      const data = await res.json().catch(() => null)
+      if (!paginaActiva || !data?.negocio) return
+      const { nombre, descripcion, instagram, tiktok, facebook, logoUrl } = data.negocio
+      setNegocio({
+        valores: {
+          nombre: nombre ?? '', descripcion: descripcion ?? '', instagram: instagram ?? '',
+          tiktok: tiktok ?? '', facebook: facebook ?? '',
+        },
+        logoUrl: logoUrl ?? null,
+      })
+    }
+
     void cargarInicial()
+    void cargarNegocio()
     return () => {
       paginaActiva = false
     }
@@ -107,7 +174,6 @@ export default function SucursalesPage() {
   function reiniciarSlug(valor = '') {
     setSlug(valor)
     setSlugOriginal(valor)
-    setSlugTocado(false)
   }
 
   function abrirNuevo() {
@@ -115,15 +181,19 @@ export default function SucursalesPage() {
     setForm(formVacio)
     setLocalidadNueva(localidadNuevaVacia)
     setUsarLocalidadNueva(false)
+    setHuellaInicial(huellaDe(formVacio, null))
+    salidaTrasGuardar.current = ''
     reiniciarSlug()
     horario.reiniciar()
     setError('')
+    setPestana('local')
     setMostrarForm(true)
   }
 
   function abrirEditar(s: Sucursal) {
     setEditandoId(s.idSucursal)
-    setForm({
+    salidaTrasGuardar.current = ''
+    const valores = {
       nombre: s.nombre,
       direccion: s.direccion,
       whatsapp: s.whatsapp ?? '',
@@ -133,12 +203,15 @@ export default function SucursalesPage() {
       ofreceRetiro: s.ofreceRetiro,
       ofreceDelivery: s.ofreceDelivery,
       zonas: zonasParaEditar(s.localidadesDelivery),
-    })
+    }
+    setForm(valores)
+    setHuellaInicial(huellaDe(valores, null))
     setLocalidadNueva(localidadNuevaVacia)
     setUsarLocalidadNueva(false)
     reiniciarSlug(s.slug)
     horario.cargar(s.idSucursal)
     setError('')
+    setPestana('local')
     setMostrarForm(true)
     // Esperar a que se abra el formulario. También funciona al volver a editar la
     // misma sucursal cuando el formulario ya estaba abierto fuera de la vista.
@@ -163,11 +236,22 @@ export default function SucursalesPage() {
     setError('')
   }
 
+  function intentarCerrar() {
+    if (hayCambios) setSalida('')
+    else cerrarForm()
+  }
+
+  function salirA(destino: string) {
+    cerrarForm()
+    if (destino) router.push(destino)
+  }
+
   function cambiarCampo(campo: string, valor: unknown) {
     setForm((actual) => ({ ...actual, [campo]: valor }))
-    // Al renombrar, el link sigue al nombre nuevo, salvo que el admin ya lo haya editado a mano.
-    if (campo === 'nombre' && editandoId !== null && !slugTocado && typeof valor === 'string') {
-      setSlug(generarSlug(valor))
+    if (campo === 'nombre' && editandoId !== null && typeof valor === 'string') {
+      // Si vuelve al nombre original, también vuelve el link que ya tenía.
+      const nombreAnterior = sucursales.find((s) => s.idSucursal === editandoId)?.nombre
+      setSlug(valor === nombreAnterior ? slugOriginal : generarSlug(valor))
     }
   }
 
@@ -176,12 +260,14 @@ export default function SucursalesPage() {
     setError('')
 
     if (!usarLocalidadNueva && !form.idLocalidad) {
+      setPestana('local')
       setError('Elegí la localidad de las sugerencias, o cargala a mano.')
       return
     }
 
     const horarioListo = horarioParaGuardar(horario.estado)
     if ('error' in horarioListo) {
+      setPestana('horario')
       setError(horarioListo.error)
       return
     }
@@ -238,7 +324,7 @@ export default function SucursalesPage() {
       }
     }
 
-    cerrarForm()
+    salirA(salidaTrasGuardar.current)
     cargarDatos()
   }
 
@@ -261,100 +347,26 @@ export default function SucursalesPage() {
   )
 
   return (
-    <main className="p-6">
+    <main className="pagina">
       <div className="flex flex-col gap-6">
-        <header className="flex items-center justify-between gap-3">
-          <div>
-            <h1 className="page-title">Sucursales</h1>
-            <p className="mt-1 text-sm text-muted">
-              Gestioná los locales del sistema.{' '}
-              {!loading && `${sucursales.length} de ${MAX_SUCURSALES} sucursales.`}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={mostrarForm ? cerrarForm : abrirNuevo}
-            // La API también lo valida; esto solo evita abrir un formulario que va a fallar.
-            disabled={!mostrarForm && limiteAlcanzado}
-            title={!mostrarForm && limiteAlcanzado ? `Llegaste al máximo de ${MAX_SUCURSALES} sucursales.` : undefined}
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${mostrarForm ? 'border border-border bg-surface hover:bg-bg' : 'bg-brand text-on-brand hover:bg-brand-hover disabled:hover:bg-brand'}`}
-          >
-            {mostrarForm ? <ArrowLeft className="size-4" /> : <Plus className="size-4" />}
-            {mostrarForm ? 'Volver a sucursales' : 'Nueva sucursal'}
-          </button>
-        </header>
-
-        {mostrarForm && (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-            <h2 ref={tituloFormulario} tabIndex={-1} className="scroll-mt-24 text-xl font-semibold outline-none">{editandoId !== null ? 'Editar sucursal' : 'Nueva sucursal'}</h2>
-
-            <CamposSucursal
-              dosColumnas
-              valores={form}
-              localidadNueva={localidadNueva}
-              usarLocalidadNueva={usarLocalidadNueva}
-              localidades={localidades}
-              onCambiar={cambiarCampo}
-              onCambiarLocalidadNueva={(campo, valor) => setLocalidadNueva((actual) => ({ ...actual, [campo]: valor }))}
-              onUsarLocalidadNueva={setUsarLocalidadNueva}
-              extraTrasDatos={
-                <SeccionFormulario icono={Clock} titulo="Horario del local" tarjeta>
-                  <HorarioSucursalForm estado={horario.estado} onCambiar={horario.setEstado} />
-                </SeccionFormulario>
-              }
-              extraIzquierda={editandoId !== null && (
-                <SeccionFormulario icono={Globe} titulo="Link de la carta" tarjeta>
-                  <label className="flex flex-col gap-1.5">
-                    <span className="sr-only">Link de la carta</span>
-                    <span className="flex items-center gap-0.5 rounded-full border border-border bg-surface px-4 py-2.5 text-sm focus-within:border-accent">
-                      <span className="text-muted">/</span>
-                      <input
-                        type="text"
-                        value={slug}
-                        onChange={(e) => {
-                          setSlug(e.target.value)
-                          setSlugTocado(true)
-                        }}
-                        onBlur={() => setSlug(slugNormalizado)}
-                        maxLength={80}
-                        aria-label="Link de la carta"
-                        className="w-full bg-transparent outline-none"
-                      />
-                    </span>
-                    {slugCambio && (
-                      <span className="text-xs text-muted">
-                        {`El link anterior (/${slugOriginal}) va a seguir funcionando: lleva a la carta nueva.`}
-                      </span>
-                    )}
-                  </label>
-                </SeccionFormulario>
-              )}
-            />
-
-            {/* Barra fija: Guardar siempre a la vista, igual que en Configuración. */}
-            <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-3">
-              {error && <p role="alert" className="min-w-0 flex-1 rounded-2xl bg-danger-surface px-4 py-3 text-sm text-danger shadow-lg">{error}</p>}
-              <button
-                type="button"
-                onClick={cerrarForm}
-                className="cursor-pointer rounded-full border border-border bg-surface px-5 py-2.5 text-sm shadow-lg transition-colors hover:bg-bg"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-6 py-2.5 text-sm font-medium text-on-brand shadow-lg transition-colors hover:bg-brand-hover"
-              >
-                {editandoId !== null ? 'Guardar cambios' : 'Crear sucursal'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {error && !mostrarForm && <p className="text-sm text-danger">{error}</p>}
-
-        {!mostrarForm && (<>
-        <nav aria-label="Estado de las sucursales" className="grid w-fit grid-cols-2 gap-1 rounded-full bg-surface-muted/60 p-1 text-sm">
+        <EncabezadoGestion
+          titulo="Sucursales"
+          descripcion={`Gestioná los locales del sistema.${loading ? '' : ` ${sucursales.length} de ${MAX_SUCURSALES} sucursales.`}`}
+          acciones={
+            <button
+              type="button"
+              onClick={mostrarForm ? intentarCerrar : abrirNuevo}
+              // La API también lo valida; esto solo evita abrir un formulario que va a fallar.
+              disabled={!mostrarForm && limiteAlcanzado}
+              title={!mostrarForm && limiteAlcanzado ? `Llegaste al máximo de ${MAX_SUCURSALES} sucursales.` : undefined}
+              className={mostrarForm ? claseBotonSecundario : claseBotonAcento}
+            >
+              {mostrarForm ? <ArrowLeft className="size-4" /> : <Plus className="size-4" />}
+              {mostrarForm ? 'Volver a sucursales' : 'Nueva sucursal'}
+            </button>
+          }
+          vistas={!mostrarForm && (
+            <nav aria-label="Estado de las sucursales" className="segmentado">
           {([
             { valor: 'activas', texto: 'Activas', href: '/sucursales', cantidad: activas.length },
             { valor: 'archivadas', texto: 'Archivadas', href: '/sucursales/archivadas', cantidad: archivadas.length },
@@ -363,26 +375,91 @@ export default function SucursalesPage() {
               key={opcion.valor}
               href={opcion.href}
               aria-current={vista === opcion.valor ? 'page' : undefined}
-              className={`inline-flex items-center justify-center gap-2 rounded-full px-4 py-1.5 transition-colors ${vista === opcion.valor ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+              className="segmentado-item"
             >
               {opcion.texto}
               <span className="rounded-full bg-bg px-2 text-xs tabular-nums text-muted">{opcion.cantidad}</span>
             </Link>
           ))}
         </nav>
+          )}
+          buscador={!mostrarForm && <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar sucursal" etiqueta="Buscar sucursal" />}
+        />
 
-        <label className="flex w-full max-w-sm items-center gap-2 rounded-full bg-surface px-4 py-2 shadow-sm">
-          <Search className="size-4 text-muted" />
-          <input
-            type="search"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar sucursal"
-            aria-label="Buscar sucursal"
-            className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
-          />
-        </label>
+        {mostrarForm && (
+          <form
+            ref={formulario}
+            onSubmit={handleSubmit}
+            // Un campo obligatorio de otra pestaña no puede recibir el aviso: primero se muestra.
+            onInvalidCapture={(e) => {
+              const destino = (e.target as HTMLElement).closest<HTMLElement>('[data-pestana]')?.dataset.pestana
+              if (destino && destino !== pestana) flushSync(() => setPestana(destino as Pestana))
+            }}
+            className="flex flex-col gap-4"
+          >
+            <h2 ref={tituloFormulario} tabIndex={-1} className="scroll-mt-24 text-xl font-semibold outline-none">{editandoId !== null ? 'Editar sucursal' : 'Nueva sucursal'}</h2>
 
+            <div className="segmentado" role="group" aria-label="Partes del formulario">
+              {PESTANAS.map(([valor, texto]) => (
+                <button
+                  key={valor}
+                  type="button"
+                  aria-pressed={pestana === valor}
+                  onClick={() => setPestana(valor)}
+                  className={`segmentado-item cursor-pointer ${pestana === valor ? 'bg-surface font-medium text-text shadow-sm' : 'text-muted hover:text-text'}`}
+                >
+                  {texto}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-5 rounded-3xl bg-surface p-4 shadow-sm sm:p-6">
+              <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
+                {/* Las tres partes comparten lugar: la tarjeta no cambia de tamaño entre pestañas. */}
+                <div className="grid">
+                  {PESTANAS.map(([valor]) => (
+                    <div key={valor} data-pestana={valor} className={`flex min-w-0 flex-col [grid-area:1/1] ${pestana === valor ? '' : 'max-lg:hidden lg:invisible'}`}>
+                      {valor === 'horario' ? (
+                        <HorarioSucursalForm estado={horario.estado} onCambiar={horario.setEstado} />
+                      ) : (
+                        <CamposSucursal
+                          modo={valor}
+                          idPrefijo={valor === 'entrega' ? 'entrega-' : ''}
+                          bajoNombre={
+                            <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                              <IconoLink className="size-3.5" aria-hidden="true" />
+                              Link de tu carta: <span className="font-medium text-text">/{(editandoId !== null ? slug : generarSlug(form.nombre)) || 'tu-local'}</span>
+                              {slugCambio && <span className="w-full">{`El link anterior (/${slugOriginal}) va a seguir funcionando.`}</span>}
+                            </p>
+                          }
+                          valores={form}
+                          localidadNueva={localidadNueva}
+                          usarLocalidadNueva={usarLocalidadNueva}
+                          localidades={localidades}
+                          onCambiar={cambiarCampo}
+                          onCambiarLocalidadNueva={(campo, valorNuevo) => setLocalidadNueva((actual) => ({ ...actual, [campo]: valorNuevo }))}
+                          onUsarLocalidadNueva={setUsarLocalidadNueva}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+                <VistaPrevia valores={negocio.valores} logoUrl={negocio.logoUrl} local={{ ...form, horario: horarioVistaPrevia }} conEntrega />
+              </div>
+
+              {error && <p role="alert" className="rounded-2xl bg-danger-surface px-4 py-3 text-sm text-danger">{error}</p>}
+
+              <div className="flex justify-end gap-3 border-t border-border pt-4 max-sm:grid max-sm:grid-cols-2">
+                <button type="button" onClick={intentarCerrar} className={claseBotonSecundario}>Cancelar</button>
+                <button type="submit" onClick={() => { salidaTrasGuardar.current = '' }} className={claseBotonAcento}>{editandoId !== null ? 'Guardar cambios' : 'Crear sucursal'}</button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {error && !mostrarForm && <p className="text-sm text-danger">{error}</p>}
+
+        {!mostrarForm && (<>
         {loading ? (
           <p className="rounded-3xl bg-surface p-10 text-center text-muted">Cargando...</p>
         ) : sucursalesVisibles.length === 0 ? (
@@ -394,81 +471,78 @@ export default function SucursalesPage() {
         ) : (
           <div className="grid-cards [--card-min:18rem]">
             {sucursalesVisibles.map((s) => (
-              <article key={s.idSucursal} className="panel-card flex flex-col gap-4">
+              <article key={s.idSucursal} className="panel-card flex flex-col gap-4 transition-shadow hover:shadow-md">
                 <div className="flex items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
-                    <Store className="size-5" />
+                  <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
+                    <Store className="size-7" strokeWidth={1.5} />
                   </span>
                   <div className="min-w-0">
                     <h3 className="font-semibold leading-tight">{limpiarNombre(s.nombre)}</h3>
-                    {/* Solo se marca la archivada: en la lista de activas, "Activa" no informa. */}
-                    {!s.activa && <span className="text-xs text-muted">Archivada</span>}
+                    <EstadoLocal sucursal={s} />
                   </div>
                 </div>
 
-                {/* Toda la dirección es el link a Google Maps. */}
-                <a
-                  href={linkGoogleMaps(s.direccion, s.localidad.nombre, s.localidad.provincia.nombre, s.linkMaps)}
-                  target="_blank" rel="noopener noreferrer"
-                  className="inline-flex items-start gap-2 text-sm hover:text-accent hover:underline"
-                >
-                  <MapPin className="mt-0.5 size-4 shrink-0 text-muted" />
-                  {s.direccion}, {s.localidad.nombre}
-                </a>
-
-                {(s.horario || s.whatsapp) && (
-                  <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
-                    {s.horario && (
-                      <span className="inline-flex items-center gap-1.5"><Clock className="size-4 shrink-0" />{s.horario}</span>
-                    )}
-                    {s.whatsapp && (
-                      <span className="inline-flex items-center gap-1.5"><Phone className="size-4 shrink-0" />{formatearCelular(s.whatsapp)}</span>
-                    )}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {s.ofreceRetiro && (
-                    <span className="chip bg-bg text-text"><ShoppingBag className="size-4" strokeWidth={2} />Retiro</span>
+                    <span className="chip whitespace-nowrap bg-bg text-text"><ShoppingBag className="size-4" strokeWidth={2} />Retiro</span>
                   )}
                   {s.ofreceDelivery && (
-                    <span className="chip bg-bg text-text">
+                    <span className="chip whitespace-nowrap bg-bg text-text">
                       <Bike className="size-4" strokeWidth={2} />
                       {s.localidadesDelivery.length > 0
-                        ? `Delivery · ${s.localidadesDelivery.length} ${s.localidadesDelivery.length === 1 ? 'localidad' : 'localidades'}`
+                        ? `Delivery · ${s.localidadesDelivery.length} ${s.localidadesDelivery.length === 1 ? 'zona' : 'zonas'}`
                         : 'Delivery'}
                     </span>
                   )}
                   {s.ofreceDelivery && s.localidadesDelivery.length === 0 && (
-                    <span className="chip bg-warning-surface text-text"><Info className="size-4 text-warning" strokeWidth={2} />Falta configurar delivery</span>
+                    <span className="chip whitespace-nowrap bg-warning-surface text-text"><Info className="size-4 text-warning" strokeWidth={2} />Falta configurar delivery</span>
                   )}
                 </div>
 
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-3">
-                  {/* URL pública del menú. Se edita desde el formulario; los links viejos redirigen a este. */}
-                  <a
-                    href={`/${s.slug}`} target="_blank" rel="noopener noreferrer"
-                    className="inline-flex min-w-0 items-center gap-1.5 truncate text-sm text-accent hover:underline"
-                  >
-                    <Globe className="size-4 shrink-0" />
-                    /{s.slug}
-                  </a>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setPantallasDe(s)}
-                      aria-label={`Pantallas de ${limpiarNombre(s.nombre)}`}
-                      title="Pantallas"
-                      className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text"
+                <ul className="flex flex-col gap-2 text-sm">
+                  <li>
+                    {/* Toda la dirección es el link a Google Maps. */}
+                    <a
+                      href={linkGoogleMaps(s.direccion, s.localidad.nombre, s.localidad.provincia.nombre, s.linkMaps)}
+                      target="_blank" rel="noopener noreferrer"
+                      className="inline-flex items-start gap-2 hover:text-accent hover:underline"
                     >
-                      <MonitorPlay className="size-4" />
-                    </button>
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-muted" />
+                      {s.direccion}, {s.localidad.nombre}
+                    </a>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <Clock className={`mt-0.5 size-4 shrink-0 ${s.horario ? 'text-muted' : 'text-warning'}`} />
+                    {s.horario ?? 'Sin horario cargado'}
+                  </li>
+                  {s.whatsapp && (
+                    <li className="flex items-center gap-2">
+                      <Phone className="size-4 shrink-0 text-muted" />
+                      {formatearCelular(s.whatsapp)}
+                    </li>
+                  )}
+                </ul>
+
+                <div className="mt-auto grid grid-cols-2 gap-2">
+                  {/* URL pública del menú. Se edita desde el formulario; los links viejos redirigen a este. */}
+                  <a href={`/${s.slug}`} target="_blank" rel="noopener noreferrer" className={`${claseBotonSecundario} px-3!`}>
+                    <Globe className="size-4" />
+                    Ver carta
+                  </a>
+                  <button type="button" onClick={() => setPantallasDe(s)} className={`${claseBotonSecundario} px-3!`}>
+                    <MonitorPlay className="size-4" />
+                    Pantallas
+                  </button>
+                </div>
+
+                {/* Como en Productos: línea y botones redondos al centro. */}
+                <div className="flex justify-center gap-2 border-t border-border pt-4">
                     <button
                       type="button"
                       onClick={() => abrirEditar(s)}
                       aria-label={`Editar ${limpiarNombre(s.nombre)}`}
                       title="Editar"
-                      className="flex size-9 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-bg hover:text-text"
+                      className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
                     >
                       <Pencil className="size-4" />
                     </button>
@@ -477,11 +551,10 @@ export default function SucursalesPage() {
                       onClick={() => toggleActiva(s)}
                       aria-label={`${s.activa ? 'Desactivar' : 'Reactivar'} ${limpiarNombre(s.nombre)}`}
                       title={s.activa ? 'Desactivar' : 'Reactivar'}
-                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full transition-colors ${s.activa ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                      className={`${claseBotonIcono} ${s.activa ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
                     >
                       <Power className="size-4" />
                     </button>
-                  </div>
                 </div>
               </article>
             ))}
@@ -489,6 +562,19 @@ export default function SucursalesPage() {
         )}
         </>)}
       </div>
+      {salida !== null && (
+        <ModalCambiosSinGuardar
+          ocupado={false}
+          onGuardar={() => {
+            salidaTrasGuardar.current = salida
+            // Primero se cierra el aviso: así la validación puede mostrar el campo que falte.
+            flushSync(() => setSalida(null))
+            formulario.current?.requestSubmit()
+          }}
+          onDescartar={() => { setSalida(null); salirA(salida) }}
+          onSeguir={() => setSalida(null)}
+        />
+      )}
       {pantallasDe && <AccesosPantallas idSucursal={pantallasDe.idSucursal} nombre={limpiarNombre(pantallasDe.nombre)} onCerrar={() => setPantallasDe(null)} />}
     </main>
   )

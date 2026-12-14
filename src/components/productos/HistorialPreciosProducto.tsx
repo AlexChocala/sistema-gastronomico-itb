@@ -3,15 +3,15 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
-import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { claseBotonIcono, claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { solicitarJson } from '@/lib/utils/solicitud-json'
 import type { HistorialPrecios } from '@/lib/productos/historial-precios'
 
-const precio = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 })
+const precio = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 const fecha = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric',
-  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
 
 export function HistorialPreciosProducto({ producto, onCerrar }: {
@@ -55,49 +55,70 @@ export function HistorialPreciosProducto({ producto, onCerrar }: {
 
   return <dialog ref={dialogo} aria-labelledby={titulo} onCancel={e => { e.preventDefault(); cerrar() }}
     onClick={e => { if (e.target === e.currentTarget) cerrar() }}
-    className="m-auto w-full max-w-3xl overflow-visible border-0 bg-transparent p-4 text-text backdrop:bg-overlay/40">
+    className="m-auto w-full max-w-lg overflow-visible border-0 bg-transparent p-4 text-text backdrop:bg-overlay/40">
     <Card className="max-w-none! rounded-3xl! border-0! flex max-h-[calc(100dvh-4rem)] min-w-0 flex-col gap-4">
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id={titulo} className="text-lg font-semibold">Historial de precios</h2>
           <p className="mt-1 break-words text-sm text-muted">{producto.nombre}</p>
         </div>
-        <Button variant="secundario" aria-label="Cerrar historial de precios" className="w-auto! shrink-0 rounded-full! px-3!" onClick={cerrar}><X className="size-4" aria-hidden="true" /></Button>
+        <button type="button" aria-label="Cerrar historial de precios" className={`${claseBotonIcono} shrink-0 text-muted hover:bg-bg hover:text-text`} onClick={cerrar}><X className="size-5" aria-hidden="true" /></button>
       </header>
       {cargando && <p role="status" className="text-sm text-muted">Cargando historial…</p>}
       {error && <Aviso tipo="error" accion={{ texto: 'Reintentar', onClick: () => setIntento(n => n + 1) }}>{error}</Aviso>}
       {datos && !error && !cargando && <>
-        <div className="flex min-w-0 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Precio a consultar">
-          <Button variant={datos.historial.tipo === 'base' ? 'acento' : 'secundario'} className="w-auto! shrink-0 rounded-full!" role="tab" aria-selected={datos.historial.tipo === 'base'} onClick={() => elegirHistorial(null)}>Precio base</Button>
-          {datos.variaciones.map(variacion => <Button key={variacion.idVariacion}
-            variant={datos.historial.idVariacion === variacion.idVariacion ? 'acento' : 'secundario'}
-            className="w-auto! shrink-0 rounded-full!" role="tab"
-            aria-selected={datos.historial.idVariacion === variacion.idVariacion}
-            onClick={() => elegirHistorial(variacion.idVariacion)}>
-            {variacion.nombre} · {precio.format(variacion.precio)}{variacion.disponible ? '' : ' (inactiva)'}
-          </Button>)}
-        </div>
-        <p className="text-sm">{datos.historial.nombre} actual: <strong>{precio.format(datos.historial.precioActual)}</strong></p>
-        {datos.registros.length ? <div className="min-h-0 overflow-auto rounded-2xl border border-border" aria-busy={cargando}>
-          <table className="w-full min-w-lg text-center text-sm">
-            <caption className="sr-only">Cambios de {datos.historial.nombre.toLowerCase()} de {producto.nombre}</caption>
-            <thead className="sticky top-0 bg-surface-muted text-muted"><tr>
-              {['Fecha y hora', 'Precio anterior', 'Precio nuevo'].map(t => <th scope="col" key={t} className="px-4 py-3 text-center font-medium">{t}</th>)}
-            </tr></thead>
-            <tbody>{datos.registros.map(r => <tr key={r.idHistorial} className="border-t border-border">
-              <td className="whitespace-nowrap px-4 py-3 tabular-nums">{fecha.format(new Date(r.fechaCambio))}</td>
-              <td className="px-4 py-3 tabular-nums">{r.precioAnterior === null ? 'Precio inicial' : precio.format(r.precioAnterior)}</td>
-              <td className="px-4 py-3 tabular-nums">{precio.format(r.precioNuevo)}</td>
-            </tr>)}</tbody>
-          </table>
-        </div> : <p className="text-sm text-muted">Todavía no hay cambios registrados para {datos.historial.tipo === 'base' ? 'el precio base' : `la variación ${datos.historial.nombre}`}. Los próximos cambios se guardarán automáticamente.</p>}
-        <nav aria-label="Páginas del historial de precios" className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-muted">{datos.totalRegistros} registros · Página {datos.pagina} de {datos.totalPaginas}</p>
-          <div className="flex gap-2">
-            <Button variant="secundario" className="w-auto! rounded-full!" aria-label="Página anterior de precios" disabled={cargando || datos.pagina <= 1} onClick={() => setPagina(datos.pagina - 1)}><ChevronLeft className="size-4" aria-hidden="true" /></Button>
-            <Button variant="secundario" className="w-auto! rounded-full!" aria-label="Página siguiente de precios" disabled={cargando || datos.pagina >= datos.totalPaginas} onClick={() => setPagina(datos.pagina + 1)}><ChevronRight className="size-4" aria-hidden="true" /></Button>
+        {/* Sin variaciones no hay nada que elegir: no se muestra ningún botón. */}
+        {datos.variaciones.length > 0 && (
+          <div className="segmentado shrink-0" role="tablist" aria-label="Precio a consultar">
+            <button type="button" role="tab" aria-selected={datos.historial.tipo === 'base'} className="segmentado-item" onClick={() => elegirHistorial(null)}>Precio base</button>
+            {datos.variaciones.map(variacion => (
+              <button key={variacion.idVariacion} type="button" role="tab" className="segmentado-item"
+                aria-selected={datos.historial.idVariacion === variacion.idVariacion}
+                onClick={() => elegirHistorial(variacion.idVariacion)}>
+                {variacion.nombre}{variacion.disponible ? '' : ' (inactiva)'}
+              </button>
+            ))}
           </div>
-        </nav>
+        )}
+
+        {/* Primero el dato que se viene a buscar: cuánto sale hoy. */}
+        <div className="rounded-2xl bg-bg px-4 py-3">
+          <p className="text-sm text-muted">{datos.historial.tipo === 'base' ? 'Precio actual' : `Precio actual · ${datos.historial.nombre}`}</p>
+          <p className="text-2xl font-bold tabular-nums">{precio.format(datos.historial.precioActual)}</p>
+        </div>
+
+        {datos.registros.length ? (
+          <section className="flex min-h-0 flex-col gap-1">
+            <h3 className="text-sm font-medium">Cambios</h3>
+            <ul className="min-h-0 divide-y divide-border overflow-y-auto" aria-label={`Cambios de ${datos.historial.nombre.toLowerCase()} de ${producto.nombre}`}>
+              {datos.registros.map(r => {
+                const diferencia = r.precioAnterior === null ? null : r.precioNuevo - r.precioAnterior
+                return (
+                  <li key={r.idHistorial} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm">{diferencia === null ? 'Precio inicial' : diferencia >= 0 ? 'Aumento' : 'Rebaja'}</p>
+                      <p className="text-xs text-muted tabular-nums">{fecha.format(new Date(r.fechaCambio))}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-semibold tabular-nums">{precio.format(r.precioNuevo)}</p>
+                      {r.precioAnterior !== null && <p className="text-xs text-muted tabular-nums">antes {precio.format(r.precioAnterior)}</p>}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ) : <p className="text-sm text-muted">Todavía no hay cambios registrados para {datos.historial.tipo === 'base' ? 'el precio base' : `la variación ${datos.historial.nombre}`}. Los próximos cambios se guardarán automáticamente.</p>}
+
+        {datos.totalPaginas > 1 && (
+          <nav aria-label="Páginas del historial de precios" className="flex items-center justify-between gap-3">
+            <p className="text-xs text-muted">Página {datos.pagina} de {datos.totalPaginas}</p>
+            <div className="flex gap-2">
+              <button type="button" className={claseBotonSecundario} aria-label="Página anterior de precios" disabled={cargando || datos.pagina <= 1} onClick={() => setPagina(datos.pagina - 1)}><ChevronLeft className="size-4" aria-hidden="true" /></button>
+              <button type="button" className={claseBotonSecundario} aria-label="Página siguiente de precios" disabled={cargando || datos.pagina >= datos.totalPaginas} onClick={() => setPagina(datos.pagina + 1)}><ChevronRight className="size-4" aria-hidden="true" /></button>
+            </div>
+          </nav>
+        )}
       </>}
     </Card>
   </dialog>

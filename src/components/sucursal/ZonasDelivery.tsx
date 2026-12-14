@@ -40,7 +40,7 @@ export type ConsultaCercanas = { direccion: string; localidad: string; provincia
 
 const claseCosto = 'shrink-0 rounded-full border border-border bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent disabled:cursor-not-allowed disabled:opacity-40'
 
-export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar, listaBaja = false }: {
+export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar }: {
   idPrefijo: string
   zonas: ZonaFormulario[]
   // Null mientras falten la localidad o la dirección del local.
@@ -111,26 +111,10 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar, listaBaja
   }
 
   return (
-    <div className={`flex flex-col gap-2 ${listaBaja ? 'flex-1' : ''}`}>
-      {listaBaja ? (
-        <p className="text-sm font-medium">Localidades y costo de envío <span className="font-normal text-muted">(0 = gratis)</span></p>
-      ) : (
-        <>
-          <p className="text-sm font-medium">¿A qué localidades hacés delivery?</p>
-          <p className="text-xs text-muted">
-            Tildá las localidades donde hacés delivery y poné el costo de envío (0 = gratis).
-          </p>
-        </>
-      )}
+    <div className="flex flex-1 flex-col gap-2">
+      <p className="text-sm font-medium">Localidades y costo de envío <span className="font-normal text-muted">(0 = gratis)</span></p>
 
-      {!listaBaja && estado === 'esperando' && zonas.length === 0 && (
-        <p className="text-sm text-muted">Completá la localidad y la dirección del local para ver las localidades cercanas.</p>
-      )}
-      {!listaBaja && estado === 'buscando' && <p className="text-sm text-muted" aria-live="polite">Buscando localidades cercanas…</p>}
-      {!listaBaja && estado === 'error' && <p className="text-sm text-danger" role="alert">{error}</p>}
-
-      {(zonas.length > 0 || listaBaja) && (
-        <ul className={`flex ${listaBaja ? 'max-h-[14.25rem] min-h-32 flex-1 basis-0' : 'max-h-96'} flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-surface p-2`}>
+      <ul className="flex max-h-[14.25rem] min-h-32 flex-1 basis-0 flex-col gap-1 overflow-y-auto rounded-2xl border border-border bg-surface p-2 max-lg:min-h-56">
           {zonas.length === 0 && (
             <li className="m-auto px-3 text-center text-sm text-muted" aria-live="polite">
               {estado === 'error' ? error : 'Buscando localidades cercanas…'}
@@ -146,11 +130,8 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar, listaBaja
                   className="size-4 shrink-0 accent-accent"
                 />
                 <label htmlFor={idZona} className="flex min-w-0 flex-1 flex-col text-sm">
-                  <span className="truncate">
-                    {zona.nombre}
-                    {!listaBaja && esDelLocal(zona) && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent">Donde está el local</span>}
-                  </span>
-                  {listaBaja && esDelLocal(zona)
+                  <span className="truncate">{zona.nombre}</span>
+                  {esDelLocal(zona)
                     ? <span className="truncate text-xs text-accent">Donde está el local</span>
                     : detalle(zona) && <span className="truncate text-xs text-muted">{detalle(zona)}</span>}
                 </label>
@@ -162,17 +143,15 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar, listaBaja
                   onChange={(e) => cambiarZona(indice, { costo: e.target.value })}
                   // Si lo deja vacío, vuelve a 0 (gratis) en vez de quedar con un error.
                   onBlur={() => { if (zona.costo.trim() === '') cambiarZona(indice, { costo: '0' }) }}
-                  className={`${listaBaja ? 'w-20' : 'w-28'} ${claseCosto}`}
+                  className={`w-20 ${claseCosto}`}
                 />
               </li>
             )
           })}
         </ul>
-      )}
 
-      {(listaBaja || estado !== 'esperando') && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${idPrefijo}zona-buscar`} className="text-sm">{listaBaja ? '¿Falta alguna?' : '¿Falta alguna? Buscala y elegila de la lista'}</label>
+      <div className="flex flex-col gap-1">
+          <label htmlFor={`${idPrefijo}zona-buscar`} className="text-sm">¿Falta alguna?</label>
           <CampoConSugerencias
             id={`${idPrefijo}zona-buscar`}
             valor={busqueda}
@@ -186,8 +165,7 @@ export function ZonasDelivery({ idPrefijo, zonas, consulta, onCambiar, listaBaja
             className="w-full rounded-full border border-border bg-surface px-4 py-2.5 text-sm outline-none focus:border-accent"
           />
           {avisoBusqueda && <p className="text-xs text-danger">{avisoBusqueda}</p>}
-        </div>
-      )}
+      </div>
     </div>
   )
 }

@@ -11,7 +11,7 @@ import { CampoDireccionDelivery } from '@/components/pedidos/CampoDireccionDeliv
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Banknote, Bike, ChevronDown, Info, Landmark, Plus, ShoppingBag } from '@/components/icons'
+import { Banknote, Bike, ChevronDown, Info, Landmark, Pencil, Phone, ShoppingBag, User } from '@/components/icons'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { useCarrito, useHidratado, type ItemCarrito, type ProductoCarrito } from '@/lib/pedidos/carrito'
@@ -74,7 +74,6 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
   )
   const [direccion, setDireccion] = useState('')
   const [referencias, setReferencias] = useState('')
-  const [conIndicaciones, setConIndicaciones] = useState(false)
   const cotizador = useCotizacionDelivery(direccion, slug)
   const recargoDelivery = tipoEntrega === 'delivery' ? cotizador.cotizacion?.recargoDelivery ?? null : 0
   const totalConEnvio = Math.round((carrito.total + (recargoDelivery ?? 0)) * 100) / 100
@@ -258,6 +257,7 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
             id="checkout-nombre"
             data-campo="nombre"
             label="Nombre"
+            icono={<User className="size-4" />}
             autoComplete="name"
             placeholder="Ej: María López"
             maxLength={MAX_NOMBRE_CLIENTE}
@@ -270,6 +270,7 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
             id="checkout-telefono"
             data-campo="telefono"
             label="Celular"
+            icono={<Phone className="size-4" />}
             type="tel"
             inputMode="numeric"
             autoComplete="tel-national"
@@ -331,43 +332,33 @@ export function CheckoutForm({ slug, sucursal, aceptaTransferencia, productos }:
                 valor={direccion}
                 error={errores.direccion}
                 maxLength={MAX_DIRECCION}
-                confirmada={cotizador.cotizacion !== null}
                 onCambiar={(texto) => { setDireccion(texto); limpiarError('direccion') }}
                 onElegir={(elegida, ubicacion) => void cotizador.calcular(elegida, ubicacion)}
               />
               <CotizadorDelivery cotizador={cotizador} disabled={enviando || !direccion.trim()} />
-              {/* Es opcional: arranca cerrado para no alargar el delivery. */}
-              {!conIndicaciones && !referencias && !errores.referencias ? (
-                <button
-                  type="button"
-                  onClick={() => setConIndicaciones(true)}
-                  className="flex min-h-12 cursor-pointer items-center gap-3 text-left text-accent focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  <Plus className="size-5 shrink-0" aria-hidden="true" />
-                  Agregar indicaciones para el repartidor
-                </button>
-              ) : <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1">
                 <label htmlFor="checkout-referencias" className="text-sm font-medium text-text">
                   Indicaciones para el repartidor (opcional)
                 </label>
-                <textarea
-                  id="checkout-referencias"
-                  data-campo="referencias"
-                  autoFocus={conIndicaciones}
-                  onFocus={() => setConIndicaciones(true)}
-                  rows={2}
-                  placeholder="Ej: casa de 2 pisos, puerta blanca y ventanas verdes"
-                  maxLength={MAX_REFERENCIAS}
-                  value={referencias}
-                  onChange={(evento) => { setReferencias(evento.target.value); limpiarError('referencias') }}
-                  aria-invalid={errores.referencias ? true : undefined}
-                  aria-describedby={errores.referencias ? 'checkout-referencias-error' : undefined}
-                  className="min-h-12 resize-none rounded-xl border border-border bg-surface px-3 py-2 text-text outline-none focus:border-accent"
-                />
+                <div className="relative">
+                  <Pencil aria-hidden className="pointer-events-none absolute top-3.5 left-4 size-4 text-accent" />
+                  <textarea
+                    id="checkout-referencias"
+                    data-campo="referencias"
+                    rows={2}
+                    placeholder="Ej: casa de 2 pisos, puerta blanca y ventanas verdes"
+                    maxLength={MAX_REFERENCIAS}
+                    value={referencias}
+                    onChange={(evento) => { setReferencias(evento.target.value); limpiarError('referencias') }}
+                    aria-invalid={errores.referencias ? true : undefined}
+                    aria-describedby={errores.referencias ? 'checkout-referencias-error' : undefined}
+                    className="block min-h-12 w-full resize-none rounded-xl border border-border bg-surface py-2.5 pr-3 pl-11 text-text outline-none focus:border-accent"
+                  />
+                </div>
                 {errores.referencias && (
                   <span id="checkout-referencias-error" className="text-sm text-danger">{errores.referencias}</span>
                 )}
-              </div>}
+              </div>
             </div>
           )}
         </Seccion>

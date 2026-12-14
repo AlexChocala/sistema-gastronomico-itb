@@ -1,7 +1,9 @@
 'use client'
 
+import { MAX_PRECIO } from '@/lib/productos/productos-validacion'
+import { MAX_NOMBRE_EXTRA } from '@/lib/productos/extras-validacion'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Package, Pencil, Plus, Power } from '@/components/icons'
+import { Pencil, Plus, Power } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
 import { claseBotonAcento, claseBotonIcono, claseBotonSecundario, claseCampo } from '@/components/ui/estilos-formulario'
@@ -17,10 +19,6 @@ import type { Extra, RespuestaListadoExtras } from '@/lib/productos/extras-tipos
 import { useExtrasAgotados } from '@/lib/productos/useExtrasAgotados'
 import { ExtraEnSucursal } from '@/components/productos/ExtraEnSucursal'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
-
-function claseChip(activo: boolean) {
-  return `inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`
-}
 
 const formatoPrecio = new Intl.NumberFormat('es-AR', {
   style: 'currency',
@@ -220,7 +218,7 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
           <FiltroEstado valor={filtroEstado} onElegir={setFiltroEstado} />
         </>}
       >
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Categorías">
+        <div className="fila-filtros" role="tablist" aria-label="Categorías">
           {datos.categorias.map((actual) => (
             <button
               key={actual.idCategoria}
@@ -228,7 +226,7 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
               role="tab"
               aria-selected={actual.idCategoria === idCategoria}
               onClick={() => elegirCategoria(actual.idCategoria)}
-              className={claseChip(actual.idCategoria === idCategoria)}
+              className="filtro-item"
             >
               {actual.nombre}
               <span className="rounded-full bg-bg px-2 text-xs text-muted tabular-nums">
@@ -276,67 +274,69 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
         )}
 
         <div className="grid-cards [--card-min:15rem]">
-          {extrasDeCategoria.map((extra) => (
-            <article key={extra.idExtra} className={`panel-card flex flex-col gap-4 transition-shadow hover:shadow-md ${extra.activo ? '' : 'opacity-60'}`}>
-              <div className="min-w-0">
-                <h3 className="leading-tight">{extra.nombre}</h3>
-                <p className="mt-0.5 text-lg font-bold tabular-nums">{textoPrecio(extra.precioAdicional)}</p>
-              </div>
+          {extrasDeCategoria.map((extra) => {
+            const resumen = !extra.activo
+              ? 'Inactivo'
+              : extra.productos.length === 0
+                ? 'En ningún producto'
+                : extra.productos.length >= productosDeCategoria.length
+                  ? 'En todos los productos'
+                  : `En ${extra.productos.length} de ${productosDeCategoria.length} productos`
+            const acciones = soloDisponibilidad ? null : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => editar(extra)}
+                  disabled={cargando}
+                  aria-label={`Editar ${extra.nombre}`}
+                  title="Editar"
+                  className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
+                >
+                  <Pencil className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void cambiarEstado(extra)}
+                  disabled={cargando}
+                  aria-label={`${extra.activo ? 'Desactivar' : 'Activar'} ${extra.nombre}`}
+                  title={extra.activo ? 'Desactivar' : 'Activar'}
+                  className={`${claseBotonIcono} ${extra.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
+                >
+                  <Power className="size-4" />
+                </button>
+              </>
+            )
+            return (
+              // Con subgrid, nombre, precio, dato y pie quedan a la misma altura en toda la fila.
+              <article key={extra.idExtra} className="panel-card row-span-4 grid grid-rows-subgrid justify-items-center gap-y-2 text-center transition-shadow hover:shadow-md">
+                <h3 className="self-start text-base leading-snug font-semibold">{extra.nombre}</h3>
+                <p className="text-xl font-bold tabular-nums">{textoPrecio(extra.precioAdicional)}</p>
 
-              {extra.activo && !verTodas && sucursal && disponibilidad.cargado && (
-                <ExtraEnSucursal
-                  idExtra={extra.idExtra}
-                  nombre={extra.nombre}
-                  sucursal={sucursal.nombre}
-                  productos={productosDeCategoria.filter((producto) => (
-                    disponibilidad.idProductos.includes(producto.idProducto)
-                    && extra.productos.some((p) => p.idProducto === producto.idProducto)
-                  ))}
-                  agotados={disponibilidad.agotados}
-                  onMarcar={disponibilidad.marcar}
-                />
-              )}
-
-              <div className="mt-auto flex items-center justify-between gap-2 border-t border-border pt-4">
-                <p className="inline-flex items-center gap-2 text-sm text-muted">
-                  <Package className="size-4" />
-                  <span>
-                    {extra.productos.length === 0 ? (
-                      'En ningún producto'
-                    ) : extra.productos.length >= productosDeCategoria.length ? (
-                      'En todos los productos'
-                    ) : (
-                      <>En <span className="font-bold text-text">{extra.productos.length}</span> de {productosDeCategoria.length} productos</>
-                    )}
-                  </span>
-                </p>
-                {!soloDisponibilidad && (
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => editar(extra)}
-                      disabled={cargando}
-                      aria-label={`Editar ${extra.nombre}`}
-                      title="Editar"
-                      className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
-                    >
-                      <Pencil className="size-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void cambiarEstado(extra)}
-                      disabled={cargando}
-                      aria-label={`${extra.activo ? 'Desactivar' : 'Activar'} ${extra.nombre}`}
-                      title={extra.activo ? 'Desactivar' : 'Activar'}
-                      className={`${claseBotonIcono} ${extra.activo ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
-                    >
-                      <Power className="size-4" />
-                    </button>
-                  </div>
+                {extra.activo && !verTodas && sucursal && disponibilidad.cargado ? (
+                  <ExtraEnSucursal
+                    idExtra={extra.idExtra}
+                    nombre={extra.nombre}
+                    sucursal={sucursal.nombre}
+                    productos={productosDeCategoria.filter((producto) => (
+                      disponibilidad.idProductos.includes(producto.idProducto)
+                      && extra.productos.some((p) => p.idProducto === producto.idProducto)
+                    ))}
+                    agotados={disponibilidad.agotados}
+                    onMarcar={disponibilidad.marcar}
+                    resumen={resumen}
+                    acciones={acciones}
+                  />
+                ) : (
+                  <>
+                    <p className="self-start text-sm text-muted">{resumen}</p>
+                    {acciones
+                      ? <div className="flex w-full justify-center gap-2 border-t border-border pt-3">{acciones}</div>
+                      : <span />}
+                  </>
                 )}
-              </div>
-            </article>
-          ))}
+              </article>
+            )
+          })}
         </div>
       </section>
 
@@ -345,6 +345,7 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
           titulo={idEdicion === null ? 'Nuevo extra' : 'Editar extra'}
           subtitulo={`Para ${categoria.nombre}`}
           onCerrar={limpiarFormulario}
+          huella={JSON.stringify(formulario)}
           onGuardar={guardar}
           textoGuardar={idEdicion === null ? 'Crear extra' : 'Guardar cambios'}
           ocupado={cargando}
@@ -352,7 +353,7 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
         >
           <div className="flex flex-col gap-2">
             <label htmlFor="nombre-extra" className="text-sm">Nombre</label>
-            <input id="nombre-extra" value={formulario.nombre} maxLength={80} className={claseCampo}
+            <input id="nombre-extra" value={formulario.nombre} maxLength={MAX_NOMBRE_EXTRA} className={claseCampo}
               placeholder="Ej: Cheddar"
               onChange={(evento) => setFormulario((actual) => ({ ...actual, nombre: evento.target.value }))}
               disabled={cargando} required />
@@ -364,7 +365,7 @@ export function GestionExtrasForm({ idCategoriaInicial, soloDisponibilidad = fal
             </label>
             <div className="relative">
               <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted">+$</span>
-              <input id="precio-extra" type="number" inputMode="decimal" min="0" step="0.01"
+              <input id="precio-extra" type="number" inputMode="decimal" min="0" max={MAX_PRECIO} step="0.01"
                 value={formulario.precioAdicional} placeholder="0" className={`${claseCampo} pl-10`}
                 onChange={(evento) => setFormulario((actual) => ({ ...actual, precioAdicional: evento.target.value }))}
                 disabled={cargando} />

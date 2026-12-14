@@ -41,11 +41,12 @@ export function EstadoPedidoTexto({
 }
 
 // Retiro o delivery: neutra, porque es una categoría y no un estado.
-export function EtiquetaEntrega({ tipo }: { tipo: PedidoPantalla['tipoEntrega'] }) {
+// `grande`: para las pantallas de Cocina y Entregas, que se miran de lejos.
+export function EtiquetaEntrega({ tipo, grande = false }: { tipo: PedidoPantalla['tipoEntrega']; grande?: boolean }) {
   const Icono = tipo === 'delivery' ? Bike : ShoppingBag
   return (
-    <span className="chip bg-bg text-text">
-      <Icono className="size-4" strokeWidth={2} />
+    <span className={grande ? 'inline-flex items-center gap-1.5 text-lg text-muted' : 'chip bg-bg text-text'}>
+      <Icono className={grande ? 'size-5' : 'size-4'} strokeWidth={2} />
       {tipo === 'delivery' ? 'Delivery' : 'Para retirar'}
     </span>
   )

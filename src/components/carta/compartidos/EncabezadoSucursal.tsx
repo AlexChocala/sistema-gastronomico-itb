@@ -26,9 +26,9 @@ export function EncabezadoSucursal({ negocio, sucursal, variasSucursales }: {
         <div className="flex items-center justify-between gap-3">
           <Link
             href="/"
-            className={`-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-full px-2 text-sm text-muted hover:text-accent ${claseFoco}`}
+            className={`-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-full px-2 text-base font-medium text-text hover:text-accent ${claseFoco}`}
           >
-            <ChevronLeft className="size-4" aria-hidden="true" />
+            <ChevronLeft className="size-5" aria-hidden="true" />
             {variasSucursales ? 'Cambiar de local' : 'Inicio'}
           </Link>
           <BotonTema />

@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react'
 import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
-import { Mail, ShieldCheck, Store, User, type LucideIcon } from '@/components/icons'
+import { Mail, ShieldCheck, Store, User } from '@/components/icons'
 import { authOptions } from '@/lib/auth/auth'
 import { CampoFotoPerfil } from '@/components/perfil/CampoFotoPerfil'
 import { CampoPin } from '@/components/perfil/CampoPin'
+import { Dato } from '@/components/perfil/Dato'
 import { CambiarMiContrasena } from '@/components/perfil/CambiarMiContrasena'
 import { obtenerReglas } from '@/lib/negocio/modo'
 import { prisma } from '@/lib/db/prisma'
@@ -12,20 +12,6 @@ import { urlImagenPublica } from '@/lib/storage/imagenes'
 
 function iniciales(nombre: string, apellido: string) {
   return `${nombre[0] ?? ''}${apellido[0] ?? ''}`.toUpperCase()
-}
-
-function Dato({ icono: Icono, label, className = '', children }: { icono: LucideIcon; label: string; className?: string; children: ReactNode }) {
-  return (
-    <div className={`flex items-center gap-3 rounded-2xl bg-bg p-4 ${className}`}>
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface text-muted">
-        <Icono className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <p className="text-xs text-muted">{label}</p>
-        <p className="truncate">{children}</p>
-      </div>
-    </div>
-  )
 }
 
 export default async function PerfilPage({ searchParams }: { searchParams: Promise<{ cambiarContrasena?: string }> }) {
@@ -51,22 +37,25 @@ export default async function PerfilPage({ searchParams }: { searchParams: Promi
 
   const reglas = await obtenerReglas(prisma)
   const { cambiarContrasena } = await searchParams
+  // El PIN identifica a quien cobra: lo usan empleados y supervisores, y el administrador
+  // solo en equipo chico (en emprendedor cobra sin PIN; en equipo grande no cobra).
+  const conPin = usuario.rol.nombre !== 'admin' || reglas.adminUsaPin
 
   return (
-    <main className="flex flex-col gap-6 p-6" lang="es">
+    <main className="pagina flex flex-col gap-6" lang="es">
       <header>
         <h1 className="page-title">Perfil</h1>
         <p className="mt-1 text-sm text-muted">Tus datos de acceso al sistema.</p>
       </header>
 
-      <section className="flex max-w-2xl flex-col gap-6 rounded-3xl bg-surface p-6 shadow-sm">
+      <section className="flex max-w-3xl flex-col gap-6 rounded-3xl bg-surface p-6 shadow-sm sm:gap-8 sm:p-8">
         <CampoFotoPerfil
           idUsuario={sesion.user.idUsuario}
           iniciales={iniciales(usuario.nombre, usuario.apellido)}
           fotoUrl={urlImagenPublica(usuario.fotoPerfilPath)}
         />
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
           <Dato icono={User} label="Nombre">{usuario.nombre}</Dato>
           <Dato icono={User} label="Apellido">{usuario.apellido}</Dato>
           {/* El email va en una fila entera para que se lea completo. */}
@@ -77,13 +66,10 @@ export default async function PerfilPage({ searchParams }: { searchParams: Promi
               ? usuario.sucursal.nombre.replace('Prueba - ', '')
               : usuario.rol.nombre === 'admin' ? 'Todas las sucursales' : 'Sin sucursal asignada'}
           </Dato>
+          {conPin && <CampoPin tienePin={usuario.pinClave !== null} />}
+          <CambiarMiContrasena abrirInicial={cambiarContrasena === '1'} className={conPin ? '' : 'sm:col-span-2'} />
         </div>
-
-        {/* El PIN identifica a quien cobra: lo usan empleados y supervisores, y el administrador
-            solo en equipo chico (en emprendedor cobra sin PIN; en equipo grande no cobra). */}
-        {(usuario.rol.nombre !== 'admin' || reglas.adminUsaPin) && <CampoPin tienePin={usuario.pinClave !== null} />}
       </section>
-      <CambiarMiContrasena abrirInicial={cambiarContrasena === '1'} />
     </main>
   )
 }

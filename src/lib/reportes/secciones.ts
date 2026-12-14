@@ -1,6 +1,7 @@
 // Las pestañas que se ven en Reportes: cada una junta varias tablas de pestanas.ts, y el
 // PDF lleva las mismas. Sin React ni imports de servidor.
 
+import { fechasDelAtajo } from './fechas'
 import { PESTANAS, estaVacia, type IdPestana, type Pestana, type Valor } from './pestanas'
 import type { Agrupacion, DatosReportes } from './tipos'
 
@@ -38,6 +39,7 @@ const aFecha = (dia: string) => new Date(dia + 'T00:00:00Z')
 const aDia = (fecha: Date) => fecha.toISOString().slice(0, 10)
 const sumarDias = (dia: string, dias: number) => aDia(new Date(aFecha(dia).getTime() + dias * DIA_MS))
 const diaMes = (dia: string) => `${Number(dia.slice(8))}/${Number(dia.slice(5, 7))}`
+const mesCorto = (dia: string) => nombreMes.format(aFecha(dia)).slice(0, 3)
 const capitalizar = (texto: string) => texto[0].toUpperCase() + texto.slice(1)
 
 // Qué días se dibujan: con "Hoy" los últimos 7 (para comparar); la semana y el mes se
@@ -58,8 +60,10 @@ export function barrasDePeriodo(
 ): { unidad: 'día' | 'semana' | 'mes'; barras: Barra[] } {
   const semana = (dia: string, fin: string) => {
     const mismoMes = dia.slice(0, 7) === fin.slice(0, 7)
-    const texto = dia === fin ? diaMes(dia) : `${mismoMes ? Number(dia.slice(8)) : diaMes(dia)} al ${mismoMes ? Number(fin.slice(8)) : diaMes(fin)}`
-    return { etiqueta: [texto], nombre: `del ${texto}` }
+    const corta = (fecha: string) => `${Number(fecha.slice(8))} ${mesCorto(fecha)}`
+    const texto = dia === fin ? (dia === fechasDelAtajo('hoy').desde ? 'Hoy' : corta(dia))
+      : `${mismoMes ? Number(dia.slice(8)) : corta(dia)} al ${corta(fin)}`
+    return { etiqueta: [texto], nombre: dia === fin ? texto : `del ${texto}` }
   }
 
   if (agrupacion === 'mes') {
@@ -113,6 +117,19 @@ export function horasConVentas(ventas: DatosReportes['ventasPorHora']) {
   const conPedidos = ventas.filter((f) => f.cantidadPedidos > 0)
   if (conPedidos.length === 0) return []
   return ventas.filter((f) => f.hora >= conPedidos[0].hora && f.hora <= conPedidos[conPedidos.length - 1].hora)
+}
+
+// Los pedidos por franjas de 2 horas: hora por hora el gráfico queda lleno de picos y ceros.
+export function franjasHorarias(ventas: DatosReportes['ventasPorHora']) {
+  const horas = horasConVentas(ventas)
+  if (horas.length === 0) return []
+  const franjas: { desde: number; hasta: number; cantidadPedidos: number }[] = []
+  for (let desde = horas[0].hora - (horas[0].hora % 2); desde <= horas[horas.length - 1].hora; desde += 2) {
+    const cantidadPedidos = horas.filter((f) => f.hora >= desde && f.hora < desde + 2)
+      .reduce((suma, f) => suma + f.cantidadPedidos, 0)
+    franjas.push({ desde, hasta: desde + 2, cantidadPedidos })
+  }
+  return franjas
 }
 
 // "4 Pollo · 3 Humita" por combo. Si todo empieza igual ("Empanada de …") no se repite.

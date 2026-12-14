@@ -12,6 +12,7 @@ import { aclaracionesPorDefecto } from './sugerencias-categorias'
 import { triggerHistorialActivo } from './historial-precios'
 import { grupoSinOpcionesEn, productoVendibleEn } from './disponibilidad-productos'
 import { validarExtra } from './extras-validacion'
+import { esOrdenProductos, ordenDeBase, unidadesVendidas } from './orden-productos'
 import { productoParaExtrasEn } from './extras-sucursal'
 import { ErrorImagen, subirImagen, quitarImagen, urlImagenPublica } from '@/lib/storage/imagenes'
 
@@ -448,7 +449,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
 
     listar: (request: Request) => proteger(request, false, async (_rol, idSucursalAsignada) => {
       const parametros = new URL(request.url).searchParams
-      const parametrosPermitidos = ['pagina', 'limite', 'estado', 'busqueda', 'idCategoria', 'idSucursal']
+      const parametrosPermitidos = ['pagina', 'limite', 'estado', 'busqueda', 'idCategoria', 'idSucursal', 'orden']
       if ([...parametros.keys()].some((clave) => !parametrosPermitidos.includes(clave) || parametros.getAll(clave).length > 1)) {
         throw new ErrorProducto(400, 'Los parámetros de listado no son válidos.')
       }
@@ -466,6 +467,10 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       const idSucursal = idSucursalAsignada ?? idSucursalSolicitada
       if (limite > 100 || !['todos', 'activos', 'inactivos'].includes(estado) || (pagina - 1) * limite > 2147483647) {
         throw new ErrorProducto(400, 'Usá un límite de hasta 100 y estado todos, activos o inactivos.')
+      }
+      const orden = parametros.get('orden') ?? 'carta'
+      if (!esOrdenProductos(orden)) {
+        throw new ErrorProducto(400, 'El orden elegido no es válido.')
       }
       if (busqueda.length > 120) {
         throw new ErrorProducto(400, 'La búsqueda puede tener hasta 120 caracteres.')
@@ -487,12 +492,23 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
           ],
         } : {}),
       }
+      // Las ventas no se pueden usar en el orderBy de la base: se ordenan los ID y se pide la página.
+      async function paginaDeMasVendidos(tx: Prisma.TransactionClient) {
+        const vendidas = await unidadesVendidas(tx, idSucursal)
+        const todos = await tx.producto.findMany({ where, select: { idProducto: true }, orderBy: ordenDeBase('vendidos') })
+        const ids = todos.map(({ idProducto }) => idProducto)
+          .sort((a, b) => (vendidas.get(b) ?? 0) - (vendidas.get(a) ?? 0))
+          .slice((pagina - 1) * limite, pagina * limite)
+        const productos = await tx.producto.findMany({ where: { idProducto: { in: ids } }, select: camposProductoEn(idSucursalAsignada) })
+        return productos.sort((a, b) => ids.indexOf(a.idProducto) - ids.indexOf(b.idProducto))
+      }
       const resultado = await db.$transaction(async (tx) => ({
-        productos: await tx.producto.findMany({
-          // Los combos primero, como en la carta; después, por nombre.
-          where, select: camposProductoEn(idSucursalAsignada), orderBy: [{ gruposCombo: { _count: 'desc' } }, { nombre: 'asc' }, { idProducto: 'asc' }],
-          skip: (pagina - 1) * limite, take: limite,
-        }),
+        productos: orden === 'vendidos'
+          ? await paginaDeMasVendidos(tx)
+          : await tx.producto.findMany({
+            where, select: camposProductoEn(idSucursalAsignada), orderBy: ordenDeBase(orden),
+            skip: (pagina - 1) * limite, take: limite,
+          }),
         // El formulario necesita también categorías que todavía no tienen productos.
         categorias: await tx.categoria.findMany({
           where: {
@@ -710,7 +726,7 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       return responder({ mensaje: 'Producto desactivado.', producto })
     }),
 
-    cambiarDisponibilidad: (request: Request, id: string) => proteger(request, true, async (_rol, idSucursalAsignada) => {
+    cambiarDisponibilidad: (request: Request, id: string) => proteger(request, true, async (rol, idSucursalAsignada) => {
       const idProducto = leerId(id)
       const cuerpo = await leerCuerpo(request)
       if (!esRegistro(cuerpo) || typeof cuerpo.disponible !== 'boolean'
@@ -726,6 +742,22 @@ export function crearControladorProductos(db: PrismaClient, leerSesion: () => Pr
       if (!idValido(idSucursal)) throw new ErrorProducto(400, 'Indicá la sucursal del producto.')
       const pausadoLocal = !cuerpo.disponible
       const producto = await db.$transaction(async tx => {
+        // El supervisor puede volver a vender un producto dado de baja sin activarlo en otros locales:
+        // allá entra como pausado (igual que se veía) y cada uno decide cuándo habilitarlo.
+        if (rol === 'supervisor' && !pausadoLocal) {
+          const reactivado = await tx.producto.updateMany({
+            where: {
+              idProducto, activo: false, categoria: { activa: true },
+              sucursales: { some: { idSucursal, disponible: true, sucursal: { activa: true } } },
+            },
+            data: { activo: true },
+          })
+          if (reactivado.count === 1) {
+            await tx.sucursalProducto.updateMany({
+              where: { idProducto, idSucursal: { notIn: [idSucursal] } }, data: { pausadoLocal: true },
+            })
+          }
+        }
         const cambio = await tx.sucursalProducto.updateMany({
           where: {
             idSucursal, idProducto, disponible: true, sucursal: { activa: true },

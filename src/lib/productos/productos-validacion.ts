@@ -1,5 +1,10 @@
 import { ErrorCombo, validarDefinicionCombo, type GrupoDefinido } from '@/lib/combos/combos-reglas'
 
+// Topes de los campos: los usan los formularios y el servidor.
+export const MAX_NOMBRE_PRODUCTO = 120
+export const MAX_DESCRIPCION_PRODUCTO = 2000
+export const MAX_PRECIO = 10_000_000
+
 export class ErrorProducto extends Error {
   constructor(public estado: number, mensaje: string) {
     super(mensaje)
@@ -60,7 +65,7 @@ function validarVariaciones(valor: unknown): VariacionProducto[] {
       throw new ErrorProducto(400, 'Hay una variación con un identificador inválido.')
     }
     const { precioAdicional } = datos
-    if (typeof precioAdicional !== 'number' || !Number.isFinite(precioAdicional) || precioAdicional < 0) {
+    if (typeof precioAdicional !== 'number' || !Number.isFinite(precioAdicional) || precioAdicional < 0 || precioAdicional > MAX_PRECIO) {
       throw new ErrorProducto(400, 'El precio de cada variación no puede ser menor al del producto.')
     }
     return {
@@ -109,20 +114,20 @@ export function validarProducto(cuerpo: unknown, parcial: boolean): DatosProduct
   }
   const salida: DatosProducto = {}
   if (!parcial || 'nombre' in datos) {
-    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > 120) {
+    if (typeof datos.nombre !== 'string' || !datos.nombre.trim() || datos.nombre.trim().length > MAX_NOMBRE_PRODUCTO) {
       throw new ErrorProducto(400, 'El nombre debe tener entre 1 y 120 caracteres.')
     }
     salida.nombre = datos.nombre.trim()
   }
   if ('descripcion' in datos) {
-    if (datos.descripcion !== null && (typeof datos.descripcion !== 'string' || datos.descripcion.length > 2000)) {
+    if (datos.descripcion !== null && (typeof datos.descripcion !== 'string' || datos.descripcion.length > MAX_DESCRIPCION_PRODUCTO)) {
       throw new ErrorProducto(400, 'La descripción debe ser texto de hasta 2000 caracteres o null.')
     }
     salida.descripcion = typeof datos.descripcion === 'string' ? datos.descripcion.trim() || null : null
   }
   if (!parcial || 'precio' in datos) {
-    if (typeof datos.precio !== 'number' || !Number.isFinite(datos.precio) || datos.precio <= 0) {
-      throw new ErrorProducto(400, 'El precio debe ser un número mayor que cero.')
+    if (typeof datos.precio !== 'number' || !Number.isFinite(datos.precio) || datos.precio <= 0 || datos.precio > MAX_PRECIO) {
+      throw new ErrorProducto(400, 'El precio debe ser un número mayor que cero y de hasta 10.000.000.')
     }
     salida.precio = datos.precio
   }

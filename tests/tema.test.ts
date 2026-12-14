@@ -148,9 +148,9 @@ async function renderizarConfiguracion(rol: string | null) {
       negocio: { findUnique: async () => { consultasNegocio++; return { nombre: 'Local', logoPath: null } } },
     } },
     '@/lib/negocio/negocio': { urlLogoNegocio: () => null },
-    '@/components/forms/ConfiguracionNegocioForm': { ConfiguracionNegocioForm: Negocio },
+    '@/components/configuracion/ConfiguracionPestanas': { ConfiguracionPestanas: Negocio },
     '@/components/tema/ConfiguracionApariencia': { ConfiguracionApariencia: Apariencia },
-    '@/components/configuracion/SelectorModo': { SelectorModo: () => null },
+    '@/components/ui/EncabezadoGestion': { EncabezadoGestion: () => null },
     '@/lib/negocio/modos': { esModo: () => false, MODO_POR_DEFECTO: 'grande' },
   }
   runInNewContext(codigo, { exports, require: (nombre: string) => {
@@ -161,8 +161,8 @@ async function renderizarConfiguracion(rol: string | null) {
   function contiene(nodo: unknown, tipo: unknown): boolean {
     if (!nodo || typeof nodo !== 'object') return false
     if (Array.isArray(nodo)) return nodo.some(n => contiene(n, tipo))
-    const elemento = nodo as { type?: unknown; props?: { children?: unknown } }
-    return elemento.type === tipo || contiene(elemento.props?.children, tipo)
+    const elemento = nodo as { type?: unknown; props?: { children?: unknown; acciones?: unknown } }
+    return elemento.type === tipo || contiene(elemento.props?.children, tipo) || contiene(elemento.props?.acciones, tipo)
   }
   return { apariencia: contiene(arbol, Apariencia), negocio: contiene(arbol, Negocio), consultasNegocio }
 }

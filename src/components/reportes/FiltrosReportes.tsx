@@ -29,7 +29,7 @@ interface SelectorSegmentadoProps<T extends string> {
 // Grupo de botones donde uno solo queda marcado (atajos de fecha, agrupación).
 export function SelectorSegmentado<T extends string>({ etiqueta, opciones, valor, onCambiar }: SelectorSegmentadoProps<T>) {
   return (
-    <div role="group" aria-label={etiqueta} className="flex w-fit flex-wrap gap-1 rounded-full bg-surface-muted p-1">
+    <div role="group" aria-label={etiqueta} className="segmentado max-sm:grid max-sm:grid-cols-2">
       {opciones.map((opcion) => {
         const activo = opcion.valor === valor
         return (
@@ -38,7 +38,7 @@ export function SelectorSegmentado<T extends string>({ etiqueta, opciones, valor
             type="button"
             aria-pressed={activo}
             onClick={() => onCambiar(opcion.valor)}
-            className={`cursor-pointer rounded-full px-4 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${activo ? 'bg-surface text-text shadow-sm' : 'text-muted hover:text-text'}`}
+            className="segmentado-item"
           >
             {opcion.texto}
           </button>
@@ -62,7 +62,7 @@ export function FiltrosReportes({ filtros, onCambiar, sucursalFija, opciones }: 
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-3xl bg-surface p-5 shadow-sm">
+    <div className="flex flex-wrap items-center gap-3 rounded-3xl bg-surface p-4 shadow-sm sm:gap-4 sm:p-5">
       <SelectorSegmentado etiqueta="Período" opciones={RANGOS} valor={filtros.rango} onCambiar={elegirRango} />
 
       {filtros.rango === 'elegir' && (
@@ -75,13 +75,13 @@ export function FiltrosReportes({ filtros, onCambiar, sucursalFija, opciones }: 
         />
       )}
 
-      <div className="ml-auto">
+      <div className="ml-auto max-sm:w-full">
         {sucursalFija !== null ? (
           <p className="text-sm text-muted">
             Sucursal: <span className="font-medium text-text">{sucursalFija}</span>
           </p>
         ) : (
-          <div className="w-60">
+          <div className="w-full sm:w-60">
             <Desplegable<number | 'todas'>
               etiqueta="Sucursal"
               icono={Store}

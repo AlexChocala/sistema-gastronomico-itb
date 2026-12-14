@@ -85,6 +85,14 @@ function escenario() {
         return producto
       },
       findFirst: async () => null,
+      updateMany: async ({ where }: { where: { idProducto: number; sucursales: { some: { idSucursal: number } } } }) => {
+        const producto = productos.find(p => p.idProducto === where.idProducto)
+        const asignado = asignaciones.some(a => a.idProducto === where.idProducto && a.idSucursal === where.sucursales.some.idSucursal && a.disponible)
+        if (!producto || producto.activo || !producto.categoria.activa || !asignado) return { count: 0 }
+        producto.activo = true
+        escrituras++
+        return { count: 1 }
+      },
       update: async ({ where, data }: { where: { idProducto: number }; data: { precio?: number; activo?: boolean } }) => {
         const producto = productos.find(p => p.idProducto === where.idProducto)!
         if (data.precio !== undefined) producto.precio = data.precio
@@ -280,11 +288,21 @@ test('la pausa rechaza datos inválidos, campos globales y solicitudes de otro o
   assert.equal(e.escrituras(), 0)
 })
 
-test('un producto o categoría inactivos no se reactivan desde disponibilidad local', async () => {
+test('el supervisor reactiva un producto dado de baja solo para su sucursal', async () => {
   const e = escenario()
   e.productos[0].activo = false
-  assert.equal((await e.controlador().cambiarDisponibilidad(request({ disponible: true }), '1')).status, 404)
-  e.productos[0].activo = true; e.productos[0].categoria.activa = false
+  assert.equal((await e.controlador().cambiarDisponibilidad(request({ disponible: true }), '1')).status, 200)
+  assert.equal(e.productos[0].activo, true)
+  for (const fila of e.asignaciones.filter(a => a.idProducto === 1)) {
+    assert.equal(fila.pausadoLocal, fila.idSucursal !== e.usuario.idSucursal)
+  }
+})
+
+test('una categoría inactiva o un producto dado de baja no cambian desde una pausa', async () => {
+  const e = escenario()
+  e.productos[0].activo = false
+  assert.equal((await e.controlador().cambiarDisponibilidad(request({ disponible: false }), '1')).status, 404)
+  e.productos[0].categoria.activa = false
   assert.equal((await e.controlador().cambiarDisponibilidad(request({ disponible: true }), '1')).status, 404)
   assert.equal(e.escrituras(), 0)
 })
@@ -362,7 +380,7 @@ test('producto o categoría inactivos aparecen en no disponibles y no se confund
     const inactivos = await listado(e, '?estado=inactivos')
     assert.equal(inactivos.total, 1); assert.equal(inactivos.productos[0].disponibleEnSucursal, false)
     assert.equal(e.asignaciones[0].pausadoLocal, false)
-    assert.equal((await e.controlador().cambiarDisponibilidad(request({ disponible: true }), '1')).status, 404)
+    assert.equal((await e.controlador().cambiarDisponibilidad(request({ disponible: true }), '1')).status, atributo === 'producto' ? 200 : 404)
   }
 })
 

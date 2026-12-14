@@ -15,7 +15,7 @@ export default async function CategoriasPage() {
   }
 
   return (
-    <main className="p-6" lang="es">
+    <main className="pagina" lang="es">
       <GestionCategoriasForm rol={sesion.user.rol} />
     </main>
   )
