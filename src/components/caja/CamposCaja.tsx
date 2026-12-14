@@ -1,5 +1,7 @@
 'use client'
 
+import { ConfigurarPin } from '@/components/perfil/ConfigurarPin'
+
 // Campos que se repiten en las pantallas de caja: monto con puntos de miles y PIN.
 
 export const claseCampoCaja =
@@ -54,6 +56,7 @@ export function CampoPinCaja({
         placeholder="4 números"
         className={claseCampoCaja}
       />
+      <ConfigurarPin compacto />
     </div>
   )
 }

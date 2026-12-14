@@ -36,6 +36,7 @@ function consultas(pedidos: Pedido[] = []) {
     '@/lib/db/prisma': { prisma: {
       sucursal: { findMany: async () => [{ idSucursal: 1, nombre: 'Avellaneda' }] },
       turnoCaja: { findMany: async () => [] },
+      retiroCaja: { findMany: async () => [] },
       pedido: { findMany: async ({ select, where }: { select: Record<string, boolean>; where: Record<string, unknown> }) => {
         assert.equal(select.estadoPedido, true)
         assert.equal('estadoPedido' in where, false, 'No debe filtrar solo entregados')

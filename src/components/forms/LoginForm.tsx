@@ -5,15 +5,14 @@
 // `debeCambiarContrasena`.
 
 import { useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { signIn, getSession } from 'next-auth/react'
 import { CampoAcceso } from '@/components/acceso/CampoAcceso'
 import { AvisoError, claseBotonAcento, TarjetaAcceso } from '@/components/acceso/ElementosAcceso'
 import { ArrowRight, LockKeyhole, Mail, UtensilsCrossed } from '@/components/icons'
+import { destinoDeMiSesion } from '@/lib/auth/acciones-cuenta'
 
 export function LoginForm() {
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -48,9 +47,16 @@ export function LoginForm() {
         return
       }
 
-      router.push(sesion.user.debeCambiarContrasena
-        ? '/acceso/cambiar-contrasena'
-        : '/dashboard')
+      const destino = await destinoDeMiSesion()
+      if (!destino) {
+        setError('La cuenta ya no está habilitada. Intentá ingresar nuevamente.')
+        return
+      }
+      // NextAuth actualiza la cookie fuera del enrutador de Next. Una navegación
+      // completa descarta sus páginas guardadas y los datos de la cuenta anterior.
+      // No se interceptan Atrás/Adelante ni se redirige al montar el formulario.
+      setPassword('')
+      window.location.assign(destino)
     } catch {
       setError('No se pudo conectar con el sistema. Intentá nuevamente más tarde.')
     } finally {

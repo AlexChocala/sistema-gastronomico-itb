@@ -61,6 +61,14 @@ export function Modal({
       aria-labelledby={idTitulo}
       // El cierre lo decide React: se evita que el navegador lo cierre por su cuenta.
       onCancel={(evento) => evento.preventDefault()}
+      // Un modal de PIN puede abrirse encima de otro formulario de Caja. Escape
+      // debe cerrar solo el de arriba, sin llegar al listener del formulario inferior.
+      onKeyDown={(evento) => {
+        if (evento.key !== 'Escape' || evento.defaultPrevented) return
+        evento.preventDefault()
+        evento.stopPropagation()
+        if (!ocupado) (onVolver ?? onCerrar)()
+      }}
       className="m-auto outline-none max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg flex-col overflow-hidden rounded-3xl border-0 bg-surface p-0 text-text shadow-xl backdrop:bg-overlay open:flex"
     >
       <form onSubmit={onGuardar ?? ((evento) => evento.preventDefault())} className="flex min-h-0 flex-col">

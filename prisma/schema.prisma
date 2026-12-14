@@ -135,6 +135,7 @@ model Usuario {
   // exigir que dos personas no tengan el mismo y buscar a quién pertenece un PIN al cobrar.
   // Null = todavía no eligió PIN.
   pinClave String? @unique
+  pinCifrado String?
   // Bloqueo por intentos fallidos, guardado en la base para que valga en todas las
   // instancias. El login lleva su cuenta; los PIN equivocados se cuentan sobre la persona
   // que tiene la sesión abierta en Caja (no se sabe de quién era el PIN que se probó).

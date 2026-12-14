@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client'
+import type { Prisma, PrismaClient } from '@prisma/client'
 import { nombreOpcion } from '@/lib/combos/combos-reglas'
 import { ESTADOS_PEDIDO } from '@/lib/pedidos/pedidos-estados'
 import { prisma } from '@/lib/db/prisma'
@@ -250,7 +250,26 @@ export async function consultarReportes(filtros: FiltrosReportes): Promise<Datos
     select: camposPedido,
     orderBy: [{ fecha: 'desc' }, { idPedido: 'desc' }],
   })
-  return calcularReportes(filtros, pedidos, sucursales, await consultarTurnos(filtros))
+  return { ...calcularReportes(filtros, pedidos, sucursales, await consultarTurnos(filtros)), retiros: await consultarRetirosReporte(filtros) }
+}
+
+// Los retiros se buscan por su fecha, aunque la caja se haya abierto otro día.
+export async function consultarRetirosReporte(filtros: FiltrosReportes, db: Pick<PrismaClient, 'retiroCaja'> = prisma) {
+  const retiros = await db.retiroCaja.findMany({
+    where: { fecha: limitesDelRango(filtros), ...(filtros.sucursal === 'todas' ? {} : { turno: { caja: { idSucursal: filtros.sucursal } } }) },
+    select: {
+      idRetiro: true, idTurno: true, idUsuario: true, monto: true, motivo: true, fecha: true,
+      usuario: { select: { nombre: true, apellido: true } },
+      turno: { select: { caja: { select: { idCaja: true, nombre: true, sucursal: { select: { nombre: true } } } } } },
+    },
+    orderBy: [{ fecha: 'desc' }, { idRetiro: 'desc' }],
+  })
+  return retiros.map(retiro => ({
+    idRetiro: retiro.idRetiro, idTurno: retiro.idTurno, idUsuario: retiro.idUsuario,
+    idCaja: retiro.turno.caja.idCaja, caja: retiro.turno.caja.nombre, sucursal: retiro.turno.caja.sucursal.nombre,
+    fecha: fechaArgentina(retiro.fecha).slice(0, 16), responsable: `${retiro.usuario.nombre} ${retiro.usuario.apellido}`,
+    monto: dinero(retiro.monto), motivo: retiro.motivo,
+  }))
 }
 
 // Turnos de caja abiertos dentro del rango, con lo cobrado en cada uno.

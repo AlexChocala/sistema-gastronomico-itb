@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
-import Link from 'next/link'
 import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
 import { Mail, ShieldCheck, Store, User, type LucideIcon } from '@/components/icons'
 import { authOptions } from '@/lib/auth/auth'
 import { CampoFotoPerfil } from '@/components/perfil/CampoFotoPerfil'
 import { CampoPin } from '@/components/perfil/CampoPin'
+import { CambiarMiContrasena } from '@/components/perfil/CambiarMiContrasena'
 import { obtenerReglas } from '@/lib/negocio/modo'
 import { prisma } from '@/lib/db/prisma'
 import { urlImagenPublica } from '@/lib/storage/imagenes'
@@ -28,7 +28,7 @@ function Dato({ icono: Icono, label, className = '', children }: { icono: Lucide
   )
 }
 
-export default async function PerfilPage() {
+export default async function PerfilPage({ searchParams }: { searchParams: Promise<{ cambiarContrasena?: string }> }) {
   const sesion = await getServerSession(authOptions)
 
   if (!sesion) {
@@ -50,6 +50,7 @@ export default async function PerfilPage() {
   }
 
   const reglas = await obtenerReglas(prisma)
+  const { cambiarContrasena } = await searchParams
 
   return (
     <main className="flex flex-col gap-6 p-6" lang="es">
@@ -82,7 +83,7 @@ export default async function PerfilPage() {
             solo en equipo chico (en emprendedor cobra sin PIN; en equipo grande no cobra). */}
         {(usuario.rol.nombre !== 'admin' || reglas.adminUsaPin) && <CampoPin tienePin={usuario.pinClave !== null} />}
       </section>
-      <Link href="/acceso/cambiar-contrasena" className="self-start rounded-full border border-border bg-surface px-5 py-2.5 text-sm hover:bg-surface-muted">Cambiar mi contraseña</Link>
+      <CambiarMiContrasena abrirInicial={cambiarContrasena === '1'} />
     </main>
   )
 }

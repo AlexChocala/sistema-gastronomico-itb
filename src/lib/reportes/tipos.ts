@@ -92,6 +92,19 @@ export type TurnoReporte = {
   diferencia: number | null
 }
 
+export type RetiroReporte = {
+  idRetiro: number
+  idTurno: number
+  idCaja: number
+  idUsuario: number
+  fecha: string
+  caja: string
+  sucursal: string
+  responsable: string
+  monto: number
+  motivo: string
+}
+
 export type DatosReportes = {
   resumen: ResumenVentas
   ventasPorPeriodo: VentaPorPeriodo[]
@@ -105,4 +118,5 @@ export type DatosReportes = {
   demanda: DemandaEsperada[]
   pedidos: PedidoReporte[]
   turnos: TurnoReporte[]
+  retiros?: RetiroReporte[]
 }
