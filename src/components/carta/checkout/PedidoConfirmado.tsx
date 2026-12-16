@@ -4,7 +4,7 @@
 
 import Link from 'next/link'
 import type { Ref } from 'react'
-import { CircleCheck, IconoWhatsapp } from '@/components/icons'
+import { Bike, Camera, CircleCheck, IconoWhatsapp } from '@/components/icons'
 import { estilosBoton } from '@/components/ui/Button'
 import type { DatosTransferencia as Datos } from '@/lib/negocio/negocio'
 import type { MetodoPagoOnline, TipoEntregaOnline } from '@/lib/pedidos/pedidos-validacion'
@@ -45,19 +45,14 @@ export type PedidoCreado = {
   transferencia?: Datos
 }
 
-function proximosPasos(pedido: PedidoCreado) {
-  if (pedido.tipoEntrega === 'retiro') {
-    return `Recibimos tu pedido y en breve lo empezamos a preparar. Retiralo en ${pedido.sucursal.nombre} y pagás en efectivo al retirar.`
-  }
-  return 'Recibimos tu pedido y en breve lo empezamos a preparar. Te lo llevamos a la dirección que indicaste y pagás en efectivo cuando llegue.'
-}
-
 export function PedidoConfirmado({ pedido, slug, refTitulo }: {
   pedido: PedidoCreado
   slug: string
   refTitulo?: Ref<HTMLHeadingElement>
 }) {
   const { transferencia, sucursal } = pedido
+  const retiro = pedido.tipoEntrega === 'retiro'
+  const IconoAviso = retiro ? Camera : Bike
   // El mensaje llega escrito: el local sabe quién es y de qué pedido habla sin preguntar.
   const textoWhatsapp = encodeURIComponent(transferencia
     ? `Hola, soy ${pedido.cliente.nombre}. Mi pedido es el #${pedido.idPedido} y ya te envío el comprobante.`
@@ -70,17 +65,18 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
         <h2 ref={refTitulo} tabIndex={-1} className="text-2xl font-semibold outline-none">
           ¡Listo {pedido.cliente.nombre}!
         </h2>
-        <p className="text-lg">
-          Tu pedido es el <span className="font-bold text-accent">#{pedido.idPedido}</span>
+        {/* El número es lo que más importa: grande y en color, igual en retiro y en delivery. */}
+        <p className="flex flex-col">
+          <span className="text-sm font-normal text-muted">{retiro ? 'Tu número para retirar en el local' : 'Tu número de pedido'}</span>
+          <span className="text-5xl font-bold text-accent tabular-nums">#{pedido.idPedido}</span>
         </p>
-        {!transferencia && <p className="max-w-sm text-sm font-normal text-muted">{proximosPasos(pedido)}</p>}
         {/* Si cierra la página no puede volver a verla: la captura es su comprobante al retirar. */}
-        {pedido.tipoEntrega === 'retiro' && (
-          <p className="max-w-sm rounded-2xl bg-bg px-4 py-3 text-sm font-normal">
-            Sacale una captura a esta pantalla: mostrala al retirar tu pedido
-            {pedido.metodoPago === 'efectivo' ? ' y pagá ahí.' : '.'}
-          </p>
-        )}
+        <p className="flex max-w-sm items-center gap-3 rounded-2xl bg-bg px-4 py-3 text-left text-sm font-normal">
+          <IconoAviso className="size-5 shrink-0" aria-hidden="true" />
+          <span>{retiro
+            ? `Sacale una captura y mostrala al retirar${transferencia ? '.' : ' y pagar.'}`
+            : `Te lo llevamos a tu dirección.${transferencia ? '' : ' Pagás en efectivo cuando llegue.'}`}</span>
+        </p>
       </div>
 
       {transferencia && (

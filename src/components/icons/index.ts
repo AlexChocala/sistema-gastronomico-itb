@@ -11,7 +11,7 @@ export {
 } from 'lucide-react'
 
 // Pantallas (cocina / mostrador)
-export { Bike, ShoppingBag, CircleUserRound, Check } from 'lucide-react'
+export { Bike, ShoppingBag, CircleUserRound, Check, Camera } from 'lucide-react'
 
 // Caja — categorías y carrito
 export { Hamburger, Pizza, Sandwich, CupSoda, IceCreamCone, Salad, Croissant, Popcorn, Search, Plus, Minus, Trash2 } from 'lucide-react'
