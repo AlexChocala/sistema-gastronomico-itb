@@ -442,13 +442,14 @@ function Seccion({ titulo, comoGrupo = false, error, idError, children }: {
       </section>
     )
   }
-  // Las opciones (radios) van en un fieldset: el lector de pantalla lee la pregunta.
+  // Las opciones (radios) van agrupadas para que el lector de pantalla lea la pregunta. No
+  // con fieldset + legend: en iPhone el título queda montado sobre el borde de la tarjeta.
   return (
-    <fieldset className={clase}>
-      <legend className="float-left mb-4 w-full font-semibold">{titulo}</legend>
+    <section role="group" aria-label={titulo} className={clase}>
+      <h2 className="font-semibold">{titulo}</h2>
       {children}
       {error && <p id={idError} className="text-sm text-danger">{error}</p>}
-    </fieldset>
+    </section>
   )
 }
 
