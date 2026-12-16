@@ -53,10 +53,8 @@ export function AvatarNegocio({ nombre, logoUrl, tamano = 'grande' }: {
 type Red = { nombre: string; href: string; Icono: ComponentType<SVGProps<SVGSVGElement>> }
 
 // Solo las redes que el negocio cargó. Si no hay ninguna, no se muestra nada.
-export function RedesNegocio({ negocio, fondo = 'bg-surface shadow-sm' }: {
+export function RedesNegocio({ negocio }: {
   negocio: Pick<NegocioPublico, 'nombre' | 'instagram' | 'tiktok' | 'facebook'>
-  // Fondo de cada botón: sobre una superficie blanca conviene un fondo gris, sin sombra.
-  fondo?: string
 }) {
   const redes: Red[] = [
     { nombre: 'Instagram', href: negocio.instagram, Icono: IconoInstagram },
@@ -74,7 +72,7 @@ export function RedesNegocio({ negocio, fondo = 'bg-surface shadow-sm' }: {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`${nombre} de ${negocio.nombre} (se abre en otra pestaña)`}
-            className={`flex size-11 items-center justify-center rounded-full ${fondo} text-text transition-colors hover:bg-brand hover:text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
+            className={`flex size-11 items-center justify-center rounded-full bg-brand text-on-brand transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
           >
             <Icono className="size-5" />
           </a>

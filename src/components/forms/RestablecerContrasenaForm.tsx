@@ -10,10 +10,13 @@ import { useRouter } from 'next/navigation'
 import { CampoAcceso } from '@/components/acceso/CampoAcceso'
 import { AvisoError, claseBotonAcento, TarjetaAcceso } from '@/components/acceso/ElementosAcceso'
 import { ArrowRight, CircleCheck, KeyRound, LockKeyhole } from '@/components/icons'
+import { RequisitosContrasena } from '@/components/ui/RequisitosContrasena'
+import { MENSAJE_CONTRASENA, MIN_CONTRASENA, contrasenaValida } from '@/lib/auth/requisitos-contrasena'
 
 export function RestablecerContrasenaForm({ token }: { token: string }) {
   const router = useRouter()
   const [password, setPassword] = useState('')
+  const [confirmacion, setConfirmacion] = useState('')
   const [error, setError] = useState('')
   const [cargando, setCargando] = useState(false)
   const [exito, setExito] = useState(false)
@@ -21,6 +24,14 @@ export function RestablecerContrasenaForm({ token }: { token: string }) {
   async function manejarSubmit(evento: FormEvent) {
     evento.preventDefault()
     setError('')
+    if (!contrasenaValida(password)) {
+      setError(MENSAJE_CONTRASENA)
+      return
+    }
+    if (password !== confirmacion) {
+      setError('Las contraseñas no coinciden.')
+      return
+    }
     setCargando(true)
 
     const respuesta = await fetch('/api/auth/restablecer-contrasena', {
@@ -62,7 +73,7 @@ export function RestablecerContrasenaForm({ token }: { token: string }) {
     <TarjetaAcceso
       icono={KeyRound}
       titulo="Creá una nueva contraseña"
-      descripcion="Elegí una contraseña de al menos 6 caracteres."
+      descripcion="Elegí una contraseña nueva para tu cuenta."
     >
       <form onSubmit={manejarSubmit} className="flex flex-col gap-5">
         <CampoAcceso
@@ -73,7 +84,21 @@ export function RestablecerContrasenaForm({ token }: { token: string }) {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          minLength={6}
+          minLength={MIN_CONTRASENA}
+          required
+        />
+
+        <RequisitosContrasena valor={password} />
+
+        <CampoAcceso
+          id="confirmacion"
+          label="Confirmar nueva contraseña"
+          type="password"
+          icono={LockKeyhole}
+          autoComplete="new-password"
+          value={confirmacion}
+          onChange={(e) => setConfirmacion(e.target.value)}
+          minLength={MIN_CONTRASENA}
           required
         />
 

@@ -84,14 +84,14 @@ const trazoIcono = 1.75
 
 // sinCocina (modo emprendedor): una sola persona en una PC, con Caja y Pedidos alcanza; las
 // pantallas de Cocina, Entregas y del cliente no se muestran (siguen existiendo por si acaso).
-// Tampoco Usuarios: trabaja solo (su cuenta la maneja en Perfil; para sumar gente, pasa a
-// equipo chico desde Configuración y Usuarios vuelve a aparecer).
+// Usuarios y Sucursales se ven en todos los modos: en los de un solo local el menú dice
+// "Sucursal", y las pantallas ocultan lo que ese modo no permite (altas, archivados).
 const soloEnEquipo = new Set(['/pantallas/cocina', '/pantallas/entregas', '/pantallas/pedidos-mostrador'])
 
 // adminOpera (emprendedor y equipo chico): el administrador también atiende, así que ve las
 // Pantallas. En equipo grande no opera: le queda solo Caja, para retirar efectivo. Sin ninguna
 // pantalla para mostrar, el grupo Pantallas no aparece.
-export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = false, adminOpera = false }: { rol: string; nombreNegocio: string; logoUrl?: string | null; sinCocina?: boolean; adminOpera?: boolean }) {
+export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = false, adminOpera = false, unaSolaSucursal = false }: { rol: string; nombreNegocio: string; logoUrl?: string | null; sinCocina?: boolean; adminOpera?: boolean; unaSolaSucursal?: boolean }) {
   const rutaActual = usePathname()
   // El menú puede estar dos veces en la página (fijo y en el cajón del celular).
   const idBase = useId()
@@ -111,7 +111,7 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = f
         {seccionesVisibles.map((seccion) => (
           <div key={seccion.titulo} className="flex flex-col gap-1">
             <p className="section-label mb-1 px-4">{seccion.titulo}</p>
-            {seccion.enlaces.filter((enlace) => esVisible(enlace.roles, rol) && !(sinCocina && enlace.href === '/usuarios')).map((enlace) => {
+            {seccion.enlaces.filter((enlace) => esVisible(enlace.roles, rol)).map((enlace) => {
               const activo = rutaActual === enlace.href || rutaActual.startsWith(enlace.href + '/')
               const Icono = enlace.icono
               if (enlace.externo) {
@@ -132,7 +132,7 @@ export function PanelSidebar({ rol, nombreNegocio, logoUrl = null, sinCocina = f
                   <div className="relative">
                     <Link href={enlace.href} aria-current={esPaginaActual ? 'page' : undefined} className={claseItem + ' ' + (enlace.subenlaces ? 'pr-11 ' : '') + (activo ? 'bg-surface-muted font-medium text-text' : 'text-muted hover:bg-surface-muted/60 hover:text-text')}>
                       <Icono strokeWidth={trazoIcono} className={claseIcono + ' ' + (activo ? 'text-accent' : '')} />
-                      {enlace.texto}
+                      {enlace.href === '/sucursales' && unaSolaSucursal ? 'Sucursal' : enlace.texto}
                     </Link>
                     {enlace.subenlaces && (
                       <button

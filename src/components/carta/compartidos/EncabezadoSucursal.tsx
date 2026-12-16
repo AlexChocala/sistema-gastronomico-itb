@@ -97,7 +97,7 @@ export function EncabezadoSucursal({ negocio, sucursal, variasSucursales }: {
                 WhatsApp
               </a>
             )}
-            <RedesNegocio negocio={negocio} fondo="bg-bg" />
+            <RedesNegocio negocio={negocio} />
           </div>
         </div>
       </div>

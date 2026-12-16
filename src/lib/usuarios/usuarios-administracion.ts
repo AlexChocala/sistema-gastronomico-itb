@@ -25,10 +25,15 @@ function conFotoUrl<T extends { fotoPerfilPath: string | null }>(usuario: T) {
 
 function generarPasswordAleatoria(): string {
   const caracteres = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+  // Temporal: se dicta o se copia a mano, así que va sin símbolos (hay que cambiarla al
+  // ingresar, y ahí sí se piden). Se repite hasta que tenga letra y número.
   let password = ''
-  for (let i = 0; i < 10; i++) {
-    password += caracteres[Math.floor(Math.random() * caracteres.length)]
-  }
+  do {
+    password = ''
+    for (let i = 0; i < 10; i++) {
+      password += caracteres[Math.floor(Math.random() * caracteres.length)]
+    }
+  } while (!/[A-Za-z]/.test(password) || !/\d/.test(password))
   return password
 }
 
@@ -255,6 +260,7 @@ export function crearControladorUsuarios(db: PrismaClient, leerSesion: () => Pro
         usuarios: usuarios.map(conFotoUrl), roles, sucursales,
         esAdmin: sesionCompleta?.rol.nombre === 'admin',
         idUsuarioSesion,
+        modo: await obtenerModo(db),
       })
     }),
 

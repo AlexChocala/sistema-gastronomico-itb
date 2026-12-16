@@ -3,6 +3,7 @@
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcrypt'
 import { prisma } from '@/lib/db/prisma'
+import { MENSAJE_CONTRASENA, contrasenaValida } from '@/lib/auth/requisitos-contrasena'
 import { verificarTokenReset } from '@/app/api/auth/recuperar-contrasena/route'
 
 export async function POST(request: Request) {
@@ -12,11 +13,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Faltan datos' }, { status: 400 })
   }
 
-  if (password.length < 6) {
-    return NextResponse.json(
-      { error: 'La contraseña tiene que tener al menos 6 caracteres' },
-      { status: 400 }
-    )
+  if (typeof password !== 'string' || !contrasenaValida(password)) {
+    return NextResponse.json({ error: MENSAJE_CONTRASENA }, { status: 400 })
   }
 
   const idUsuario = await verificarTokenReset(token)

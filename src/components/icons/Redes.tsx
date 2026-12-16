@@ -22,6 +22,7 @@ export function IconoTikTok(props: PropsIcono) {
   return (
     <svg {...base} {...props}>
       <path
+        transform="translate(-2.75 .5)"
         d="M16 3v10.5a3.5 3.5 0 1 1-3-3.46V7a6.5 6.5 0 1 0 6.5 6.5V9.8a6.3 6.3 0 0 0 3.5 1.06V7.9A4.3 4.3 0 0 1 19 7.5c-1.3-.7-2-1.9-2-3.5h-1Z"
         stroke="currentColor"
         strokeWidth="1.3"

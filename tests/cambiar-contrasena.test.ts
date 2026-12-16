@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import bcrypt from 'bcrypt'
 import type { PrismaClient } from '@prisma/client'
-import { cambiarContrasenaPropia, verificarContrasenaPropia } from '../src/lib/auth/cambiar-contrasena'
+import { cambiarContrasenaPropia, establecerContrasenaInicial, verificarContrasenaPropia } from '../src/lib/auth/cambiar-contrasena'
 
-const datos = { actual: 'ActualSoloPrueba', nueva: 'NuevaSoloPrueba', confirmacion: 'NuevaSoloPrueba' }
+const datos = { actual: 'ActualSoloPrueba', nueva: 'NuevaSoloPrueba1!', confirmacion: 'NuevaSoloPrueba1!' }
 async function escenario() {
   const estado = { activo: true, existe: true, pendiente: true, hash: await bcrypt.hash(datos.actual, 4), escrituras: 0, cambioConcurrente: false, falla: false,
     intentosFallidos: 0, bloqueadoHasta: null as Date | null }
@@ -48,13 +48,23 @@ test('rechaza actual incorrecta y nunca actualiza la contraseña', async () => {
 })
 test('validación del servidor rechaza omisión, contraseñas distintas, reutilización y claves de más de 72 bytes', async () => {
   const e = await escenario()
-  const invalidos = [null, [], {}, 'NuevaSoloPrueba', { nueva: datos.nueva, confirmacion: datos.nueva },
+  const invalidos = [null, [], {}, 'NuevaSoloPrueba1!', { nueva: datos.nueva, confirmacion: datos.nueva },
     { ...datos, confirmacion: 'Diferente' }, { ...datos, nueva: 'corta', confirmacion: 'corta' },
     { ...datos, nueva: datos.actual, confirmacion: datos.actual }, { ...datos, actual: 123 },
     { ...datos, nueva: 'á'.repeat(37), confirmacion: 'á'.repeat(37) },
     { ...datos, actual: 'a'.repeat(73) }, { ...datos, idUsuario: 3 }]
   for (const cuerpo of invalidos) assert.equal(typeof (await e.cambiar(cuerpo)).error, 'string')
   assert.equal(e.estado.escrituras, 0)
+})
+test('exige 8 caracteres, una letra, un número y un símbolo en el cambio voluntario y en el primer ingreso', async () => {
+  const e = await escenario()
+  const inicial = await escenarioInicial(true)
+  for (const nueva of ['Corta1', 'SoloLetrasAqui', '123456789', 'Sin numero aca', 'SinSimbolo123']) {
+    assert.match((await e.cambiar({ ...datos, nueva, confirmacion: nueva })).error!, /al menos 8 caracteres, una letra, un número y un símbolo/)
+    assert.match((await inicial.poner({ nueva, confirmacion: nueva })).error!, /al menos 8 caracteres, una letra, un número y un símbolo/)
+  }
+  assert.equal(e.estado.escrituras, 0)
+  assert.equal(inicial.estado.escrituras, 0)
 })
 test('requiere sesión válida y cuenta activa tanto en cambio voluntario como obligatorio', async () => {
   const e = await escenario()
@@ -119,6 +129,41 @@ test('una contraseña restablecida después de confirmar identidad se vuelve a v
   assert.deepEqual(await e.verificar(), {})
   e.estado.hash = await bcrypt.hash('RestablecidaPorAdmin', 4)
   assert.match((await e.cambiar()).error!, /no es correcta/)
+  assert.equal(e.estado.escrituras, 0)
+})
+
+async function escenarioInicial(pendiente: boolean) {
+  const estado = { hash: await bcrypt.hash('TemporalSoloPrueba', 4), pendiente, escrituras: 0 }
+  const db = { usuario: {
+    findUnique: async () => ({ activo: true, passwordHash: estado.hash, debeCambiarContrasena: estado.pendiente }),
+    updateMany: async ({ where, data }: { where: { debeCambiarContrasena: boolean }; data: { passwordHash: string; debeCambiarContrasena: boolean } }) => {
+      assert.equal(where.debeCambiarContrasena, true)
+      estado.escrituras++; estado.hash = data.passwordHash; estado.pendiente = data.debeCambiarContrasena
+      return { count: 1 }
+    },
+  } } as unknown as PrismaClient
+  return { estado, poner: (cuerpo: unknown) => establecerContrasenaInicial(db, { user: { idUsuario: 2 } }, cuerpo) }
+}
+
+test('primer ingreso: guarda la nueva sin pedir la temporal y quita el cambio pendiente', async () => {
+  const e = await escenarioInicial(true)
+  assert.deepEqual(await e.poner({ nueva: 'PropiaSoloPrueba1!', confirmacion: 'PropiaSoloPrueba1!' }), {})
+  assert.equal(e.estado.pendiente, false)
+  assert.equal(await bcrypt.compare('PropiaSoloPrueba1!', e.estado.hash), true)
+})
+
+test('primer ingreso: rechaza no coincidir, igual a la temporal y campos de más', async () => {
+  const e = await escenarioInicial(true)
+  for (const cuerpo of [null, {}, { nueva: 'PropiaSoloPrueba1!', confirmacion: 'Otra' }, { nueva: 'corta', confirmacion: 'corta' },
+    { nueva: 'TemporalSoloPrueba', confirmacion: 'TemporalSoloPrueba' }, { nueva: 'PropiaSoloPrueba1!', confirmacion: 'PropiaSoloPrueba1!', actual: 'x' }]) {
+    assert.equal(typeof (await e.poner(cuerpo)).error, 'string')
+  }
+  assert.equal(e.estado.escrituras, 0)
+})
+
+test('sin cambio pendiente no se puede cambiar la contraseña sin la actual', async () => {
+  const e = await escenarioInicial(false)
+  assert.ok((await e.poner({ nueva: 'PropiaSoloPrueba1!', confirmacion: 'PropiaSoloPrueba1!' })).error)
   assert.equal(e.estado.escrituras, 0)
 })
 

@@ -10,6 +10,7 @@ import { camposZonas } from './cobertura-delivery'
 import { textoHorario } from './horario-bloques'
 import { estaAbierta } from './horario-online'
 import { excesoSucursales } from '@/lib/negocio/limites-modo'
+import { obtenerModo } from '@/lib/negocio/modo'
 
 type Sesion = { user: { idUsuario: number } } | null
 
@@ -228,6 +229,7 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
 
   return {
     listar: (request: Request) => proteger(request, false, async () => {
+      const modo = await obtenerModo(db)
       const [sucursales, localidades] = await db.$transaction([
         db.sucursal.findMany({ select: { ...camposSucursal, pausaPedidosOnline: true }, orderBy: [{ nombre: 'asc' }, { idSucursal: 'asc' }] }),
         db.localidad.findMany({
@@ -245,6 +247,7 @@ export function crearControladorSucursales(db: PrismaClient, leerSesion: () => P
           abierta: estaAbierta({ pausaPedidosOnline, horarios }),
         })),
         localidades,
+        modo,
       })
     }),
 

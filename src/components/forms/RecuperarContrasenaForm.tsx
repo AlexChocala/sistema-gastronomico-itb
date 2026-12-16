@@ -53,7 +53,11 @@ export function RecuperarContrasenaForm() {
           </>
         }
       >
-        <VolverAlLogin />
+        {/* Única acción que queda: va como botón principal, no como texto suelto. */}
+        <Link href="/acceso/login" className={claseBotonAcento}>
+          <ArrowLeft className="size-4" />
+          Volver a ingresar
+        </Link>
       </TarjetaAcceso>
     )
   }

@@ -17,6 +17,7 @@ import { EncabezadoGestion } from '@/components/ui/EncabezadoGestion'
 import { Desplegable } from '@/components/ui/Desplegable'
 import { ExportarImportar } from '@/components/ui/ExportarImportar'
 import { hoyEnArgentina } from '@/lib/reportes/fechas'
+import { esModo, reglasDelModo, type ModoSistema } from '@/lib/negocio/modos'
 import { etiquetaRol, rolSinSucursal } from '@/lib/usuarios/roles'
 import type { DatosExportables } from '@/lib/utils/exportar'
 import { claseBotonAcento, claseBotonIcono, claseBotonPie, claseBotonSecundario, clasePieVentana } from '@/components/ui/estilos-formulario'
@@ -142,7 +143,12 @@ async function pedirUsuarios() {
 
 export default function UsuariosPage() {
   const router = useRouter()
-  const vista: Vista = usePathname() === '/usuarios/archivados' ? 'archivados' : 'activos'
+  const rutaArchivados = usePathname() === '/usuarios/archivados'
+  const [modo, setModo] = useState<ModoSistema | null>(null)
+  const reglas = modo ? reglasDelModo(modo) : null
+  // Emprendedor: trabaja solo, no hay a quién sumar ni archivar. Equipo chico: hasta el tope.
+  const soloDueno = reglas?.maxUsuarios === 1
+  const vista: Vista = rutaArchivados && !soloDueno ? 'archivados' : 'activos'
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([])
   const [archivados, setArchivados] = useState<Usuario[]>([])
@@ -185,6 +191,7 @@ export default function UsuariosPage() {
     setSucursales(data.sucursales ?? [])
     setEsAdmin(data.esAdmin ?? false)
     setIdUsuarioSesion(data.idUsuarioSesion ?? null)
+    setModo(esModo(data.modo) ? data.modo : null)
     setLoading(false)
   }
 
@@ -405,7 +412,9 @@ export default function UsuariosPage() {
     }
   }
 
-  const acciones = esAdmin && (
+  const maxUsuarios = reglas?.maxUsuarios ?? null
+  const topeAlcanzado = maxUsuarios !== null && usuarios.length >= maxUsuarios
+  const acciones = esAdmin && !soloDueno && (
     <>
       <ExportarImportar
         entidad="usuarios"
@@ -417,13 +426,27 @@ export default function UsuariosPage() {
         puedeImportar={esAdmin}
         onImportado={() => void cargarDatos()}
       />
-      <button type="button" className={claseBotonAcento} onClick={abrirNuevo}>
+      <button
+        type="button"
+        className={claseBotonAcento}
+        onClick={abrirNuevo}
+        // El servidor también lo valida; esto evita abrir un formulario que va a fallar.
+        disabled={topeAlcanzado}
+        title={topeAlcanzado ? `Llegaste al máximo de ${maxUsuarios} personas (contándote). Para sumar más, pasá a Equipo grande.` : undefined}
+      >
         <Plus className="size-4" />
         Nuevo usuario
       </button>
     </>
   )
-  const titulos = { titulo: 'Usuarios', descripcion: 'Administrá las cuentas, roles y sucursales del personal.' }
+  const titulos = {
+    titulo: 'Usuarios',
+    descripcion: soloDueno
+      ? 'Trabajás solo: esta es tu cuenta. Para sumar personas, pasá a Equipo chico desde Configuración.'
+      : maxUsuarios !== null
+        ? `Administrá las cuentas y roles del personal. ${usuarios.length} de ${maxUsuarios} personas, contándote a vos.`
+        : 'Administrá las cuentas, roles y sucursales del personal.',
+  }
 
   if (loading) {
     return (
@@ -439,7 +462,7 @@ export default function UsuariosPage() {
       <EncabezadoGestion
         {...titulos}
         acciones={acciones}
-        vistas={<nav aria-label="Estado de las cuentas" className="segmentado">
+        vistas={!soloDueno && <nav aria-label="Estado de las cuentas" className="segmentado">
           {([
             { valor: 'activos', texto: 'Activos', href: '/usuarios', cantidad: usuarios.length },
             { valor: 'archivados', texto: 'Archivados', href: '/usuarios/archivados', cantidad: archivados.length },
@@ -456,8 +479,8 @@ export default function UsuariosPage() {
           ))}
         </nav>}
         // Filtra al escribir: la lista de personal es corta y llega completa.
-        buscador={<Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar por nombre o email" etiqueta="Buscar usuario por nombre, apellido o email" />}
-        filtros={<>
+        buscador={!soloDueno && <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar por nombre o email" etiqueta="Buscar usuario por nombre, apellido o email" />}
+        filtros={!soloDueno && <>
           <div className="w-full sm:w-52">
             <Desplegable
               etiqueta="Rol"
@@ -468,21 +491,24 @@ export default function UsuariosPage() {
               textoVacio="Todos los roles"
             />
           </div>
-          <div className="w-full sm:w-64">
-            <Desplegable
-              etiqueta="Sucursal"
-              icono={Store}
-              opciones={[
-                { valor: '', texto: 'Todas las sucursales' },
-                ...sucursales.map((s) => ({ valor: String(s.idSucursal), texto: nombreSucursal(s.nombre) })),
-                // El admin no tiene sucursal asignada: trabaja con todas.
-                { valor: 'todas', texto: 'Sin sucursal fija (admin)' },
-              ]}
-              valor={filtroSucursal}
-              onElegir={setFiltroSucursal}
-              textoVacio="Todas las sucursales"
-            />
-          </div>
+          {/* Con un solo local no hay nada que filtrar por sucursal. */}
+          {!reglas?.unaSolaSucursal && (
+            <div className="w-full sm:w-64">
+              <Desplegable
+                etiqueta="Sucursal"
+                icono={Store}
+                opciones={[
+                  { valor: '', texto: 'Todas las sucursales' },
+                  ...sucursales.map((s) => ({ valor: String(s.idSucursal), texto: nombreSucursal(s.nombre) })),
+                  // El admin no tiene sucursal asignada: trabaja con todas.
+                  { valor: 'todas', texto: 'Sin sucursal fija (admin)' },
+                ]}
+                valor={filtroSucursal}
+                onElegir={setFiltroSucursal}
+                textoVacio="Todas las sucursales"
+              />
+            </div>
+          )}
           <div className="w-full sm:w-64">
             <Desplegable
               etiqueta="Orden"
@@ -650,15 +676,17 @@ export default function UsuariosPage() {
                               <KeyRound className="size-4" aria-hidden="true" />
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => archivarUsuario(u)}
-                            aria-label={`Archivar ${u.nombre} ${u.apellido}`}
-                            title="Archivar"
-                            className={`${claseBotonIcono} text-muted hover:bg-danger/10 hover:text-danger`}
-                          >
-                            <Power className="size-4" />
-                          </button>
+                          {!soloDueno && (
+                            <button
+                              type="button"
+                              onClick={() => archivarUsuario(u)}
+                              aria-label={`Archivar ${u.nombre} ${u.apellido}`}
+                              title="Archivar"
+                              className={`${claseBotonIcono} text-muted hover:bg-danger/10 hover:text-danger`}
+                            >
+                              <Power className="size-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}

@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth/auth'
 import { prisma } from '@/lib/db/prisma'
 import { CambiarContrasenaForm } from '@/components/forms/CambiarContrasenaForm'
-import { cambiarContrasenaPropia, type DatosCambioContrasena } from '@/lib/auth/cambiar-contrasena'
+import { establecerContrasenaInicial, type DatosCambioContrasena } from '@/lib/auth/cambiar-contrasena'
 
 export default async function CambiarContrasenaPage() {
   const sesion = await getServerSession(authOptions)
@@ -18,9 +18,10 @@ export default async function CambiarContrasenaPage() {
   async function actualizarContrasena(datos: DatosCambioContrasena) {
     'use server'
 
-    // También el cambio forzado verifica la contraseña temporal con la que ingresó.
+    // Primer ingreso: ya entró con la temporal, no se la vuelve a pedir. El servidor igual
+    // exige que la cuenta tenga el cambio pendiente.
     const sesionActual = await getServerSession(authOptions)
-    return cambiarContrasenaPropia(prisma, sesionActual, datos)
+    return establecerContrasenaInicial(prisma, sesionActual, { nueva: datos.nueva, confirmacion: datos.confirmacion })
   }
 
   return <CambiarContrasenaForm accion={actualizarContrasena} cambioObligatorio={usuario.debeCambiarContrasena} />

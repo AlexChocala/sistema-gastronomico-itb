@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { ArrowLeft, Bike, Clock, Globe, Info, Link as IconoLink, MapPin, MonitorPlay, Pencil, Phone, Plus, Power, ShoppingBag, Store } from '@/components/icons'
+import { esModo, reglasDelModo, type ModoSistema } from '@/lib/negocio/modos'
 import { MAX_SUCURSALES, generarSlug, linkGoogleMaps } from '@/lib/sucursales/sucursales-validacion'
 import {
   CamposSucursal, localidadNuevaVacia, valoresSucursalVacios,
@@ -82,7 +83,11 @@ function limpiarNombre(nombre: string) {
 
 export default function SucursalesPage() {
   const router = useRouter()
-  const vista = usePathname() === '/sucursales/archivadas' ? 'archivadas' : 'activas'
+  const rutaArchivadas = usePathname() === '/sucursales/archivadas'
+  const [modo, setModo] = useState<ModoSistema | null>(null)
+  // Emprendedor y equipo chico trabajan con un solo local: sin archivadas, búsqueda ni alta.
+  const unaSola = modo !== null && reglasDelModo(modo).unaSolaSucursal
+  const vista = rutaArchivadas && !unaSola ? 'archivadas' : 'activas'
   const [sucursales, setSucursales] = useState<Sucursal[]>([])
   const [localidades, setLocalidades] = useState<Localidad[]>([])
   const [loading, setLoading] = useState(true)
@@ -130,6 +135,7 @@ export default function SucursalesPage() {
     const data = await res.json()
     setSucursales(data.sucursales ?? [])
     setLocalidades(data.localidades ?? [])
+    setModo(esModo(data.modo) ? data.modo : null)
     setLoading(false)
     // El selector de la barra superior sale del layout (servidor): hay que volver a pedirlo.
     router.refresh()
@@ -147,6 +153,7 @@ export default function SucursalesPage() {
       if (!paginaActiva) return
       setSucursales(data.sucursales ?? [])
       setLocalidades(data.localidades ?? [])
+      setModo(esModo(data.modo) ? data.modo : null)
       setLoading(false)
     }
 
@@ -350,9 +357,11 @@ export default function SucursalesPage() {
     <main className="pagina">
       <div className="flex flex-col gap-6">
         <EncabezadoGestion
-          titulo="Sucursales"
-          descripcion={`Gestioná los locales del sistema.${loading ? '' : ` ${sucursales.length} de ${MAX_SUCURSALES} sucursales.`}`}
-          acciones={
+          titulo={unaSola ? 'Sucursal' : 'Sucursales'}
+          descripcion={unaSola
+            ? 'Los datos de tu local: dirección, horario y entrega.'
+            : `Gestioná los locales del sistema.${loading ? '' : ` ${sucursales.length} de ${MAX_SUCURSALES} sucursales.`}`}
+          acciones={(mostrarForm || (!loading && !unaSola)) && (
             <button
               type="button"
               onClick={mostrarForm ? intentarCerrar : abrirNuevo}
@@ -362,10 +371,10 @@ export default function SucursalesPage() {
               className={mostrarForm ? claseBotonSecundario : claseBotonAcento}
             >
               {mostrarForm ? <ArrowLeft className="size-4" /> : <Plus className="size-4" />}
-              {mostrarForm ? 'Volver a sucursales' : 'Nueva sucursal'}
+              {mostrarForm ? (unaSola ? 'Volver a la sucursal' : 'Volver a sucursales') : 'Nueva sucursal'}
             </button>
-          }
-          vistas={!mostrarForm && (
+          )}
+          vistas={!mostrarForm && !loading && !unaSola && (
             <nav aria-label="Estado de las sucursales" className="segmentado">
           {([
             { valor: 'activas', texto: 'Activas', href: '/sucursales', cantidad: activas.length },
@@ -383,7 +392,7 @@ export default function SucursalesPage() {
           ))}
         </nav>
           )}
-          buscador={!mostrarForm && <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar sucursal" etiqueta="Buscar sucursal" />}
+          buscador={!mostrarForm && !loading && !unaSola && <Buscador valor={busqueda} onCambiar={setBusqueda} placeholder="Buscar sucursal" etiqueta="Buscar sucursal" />}
         />
 
         {mostrarForm && (
@@ -546,7 +555,7 @@ export default function SucursalesPage() {
                     >
                       <Pencil className="size-4" />
                     </button>
-                    <button
+                    {!unaSola && <button
                       type="button"
                       onClick={() => toggleActiva(s)}
                       aria-label={`${s.activa ? 'Desactivar' : 'Reactivar'} ${limpiarNombre(s.nombre)}`}
@@ -554,7 +563,7 @@ export default function SucursalesPage() {
                       className={`${claseBotonIcono} ${s.activa ? 'text-muted hover:bg-danger/10 hover:text-danger' : 'text-success hover:bg-success/10'}`}
                     >
                       <Power className="size-4" />
-                    </button>
+                    </button>}
                 </div>
               </article>
             ))}

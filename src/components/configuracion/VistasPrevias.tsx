@@ -65,7 +65,7 @@ export function VistaPrevia({ valores, logoUrl, local, conEntrega }: {
         {redes.length > 0 && (
           <div className="mt-3 flex items-center gap-2 [@media(max-height:760px)]:mt-1">
             {redes.map(({ red, Icono }) => (
-              <span key={red} className="flex size-10 items-center justify-center rounded-full bg-surface shadow-sm [@media(max-height:760px)]:size-8">
+              <span key={red} className="flex size-10 items-center justify-center rounded-full bg-brand text-on-brand [@media(max-height:760px)]:size-8">
                 <Icono className="size-5" />
               </span>
             ))}

@@ -30,7 +30,7 @@ export default async function PanelLayout({ children }: { children: ReactNode })
   })
 
   // El mismo menú en los dos tamaños: fijo al costado en PC, en un cajón en celular.
-  const menu = <PanelSidebar rol={sesion.user.rol} sinCocina={negocio?.modo === 'emprendedor'} adminOpera={negocio?.modo === 'emprendedor' || negocio?.modo === 'chico'} nombreNegocio={negocio?.nombre ?? 'Mise'} logoUrl={urlImagenPublica(negocio?.logoPath ?? null)} />
+  const menu = <PanelSidebar rol={sesion.user.rol} sinCocina={negocio?.modo === 'emprendedor'} adminOpera={negocio?.modo === 'emprendedor' || negocio?.modo === 'chico'} unaSolaSucursal={negocio?.modo === 'emprendedor' || negocio?.modo === 'chico'} nombreNegocio={negocio?.nombre ?? 'Mise'} logoUrl={urlImagenPublica(negocio?.logoPath ?? null)} />
 
   return (
     <SucursalActivaProvider valor={sucursalActiva}>

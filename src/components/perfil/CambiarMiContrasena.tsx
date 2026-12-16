@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Modal } from '@/components/ui/Modal'
 import { claseBotonSecundario } from '@/components/ui/estilos-formulario'
 import { CampoContrasena } from '@/components/ui/CampoContrasena'
+import { RequisitosContrasena } from '@/components/ui/RequisitosContrasena'
 import { LockKeyhole } from '@/components/icons'
 import { Dato } from './Dato'
 import { guardarMiContrasena, verificarMiContrasena } from '@/lib/auth/acciones-cuenta'
@@ -45,7 +46,7 @@ function VentanaContrasena({ onCerrar }: { onCerrar: () => void }) {
       ) : <>
         <CampoContrasena key="nueva" etiqueta="Nueva contraseña" valor={nueva} onCambiar={setNueva} deshabilitado={ocupado} nueva />
         <CampoContrasena etiqueta="Confirmar nueva contraseña" valor={confirmacion} onCambiar={setConfirmacion} deshabilitado={ocupado} nueva />
-        <p className="text-xs text-muted">Al menos 6 caracteres.</p>
+        <RequisitosContrasena valor={nueva} />
       </>}
     </Modal>
   )
