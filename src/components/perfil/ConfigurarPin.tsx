@@ -73,15 +73,14 @@ function VentanaPin({ onCerrar, onActualizado }: { onCerrar: () => void; onActua
   </Modal>
 }
 
-export function ConfigurarPin({ onActualizado, compacto = false, texto = 'Configurar mi PIN' }: {
+export function ConfigurarPin({ onActualizado, texto }: {
   onActualizado?: (tienePin: boolean) => void
-  compacto?: boolean
-  texto?: string
+  texto: string
 }) {
   const [abierto, setAbierto] = useState(false)
   const cerrar = useCallback(() => setAbierto(false), [])
   return <>
-    <button type="button" onClick={() => setAbierto(true)} className={compacto ? 'self-start cursor-pointer text-sm text-accent hover:underline' : claseBotonSecundario}>{texto}</button>
+    <button type="button" onClick={() => setAbierto(true)} className={claseBotonSecundario}>{texto}</button>
     {abierto && createPortal(<VentanaPin onCerrar={cerrar} onActualizado={onActualizado} />, document.body)}
   </>
 }
