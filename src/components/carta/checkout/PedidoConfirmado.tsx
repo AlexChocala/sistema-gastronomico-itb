@@ -58,7 +58,10 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
   refTitulo?: Ref<HTMLHeadingElement>
 }) {
   const { transferencia, sucursal } = pedido
-  const textoWhatsapp = encodeURIComponent(`Hola! Te mando el comprobante del pedido #${pedido.idPedido}`)
+  // El mensaje llega escrito: el local sabe quién es y de qué pedido habla sin preguntar.
+  const textoWhatsapp = encodeURIComponent(transferencia
+    ? `Hola, soy ${pedido.cliente.nombre}. Mi pedido es el #${pedido.idPedido} y ya te envío el comprobante.`
+    : `Hola, soy ${pedido.cliente.nombre}. Te escribo por mi pedido #${pedido.idPedido}.`)
 
   return (
     <div className="flex flex-col gap-5">
@@ -102,12 +105,28 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
               href={`${linkWhatsapp(sucursal.whatsapp)}?text=${textoWhatsapp}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-success px-5 py-3 font-medium text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-success px-5 py-3 text-center font-medium text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
             >
-              <IconoWhatsapp className="size-5" />
-              Enviar comprobante por WhatsApp
+              <IconoWhatsapp className="size-5 shrink-0" />
+              Enviar comprobante
             </a>
           )}
+        </section>
+      )}
+
+      {/* En efectivo no hay nada que mandar: el contacto es solo por si tiene una duda. */}
+      {!transferencia && sucursal.whatsapp && (
+        <section aria-label="Consultas" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 text-center shadow-sm">
+          <p className="text-sm font-normal text-muted">¿Tenés alguna consulta sobre tu pedido? Escribinos.</p>
+          <a
+            href={`${linkWhatsapp(sucursal.whatsapp)}?text=${textoWhatsapp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={estilosBoton({ variant: 'secundario', tamano: 'grande' })}
+          >
+            <IconoWhatsapp className="size-5 shrink-0 text-success" />
+            Escribir por WhatsApp
+          </a>
         </section>
       )}
 
