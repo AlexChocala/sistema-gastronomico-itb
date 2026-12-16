@@ -31,7 +31,10 @@ export function OpcionesItem({
   aclaracion,
   componentes = [],
   className = '',
+  compacto = false,
 }: {
+  // Letra chica, para la confirmación del cliente. La grande es la de Cocina y Entregas.
+  compacto?: boolean
   variacion: string | null
   extras: string[]
   // Lo que lleva un combo.
@@ -45,7 +48,7 @@ export function OpcionesItem({
   return (
     <>
       {conOpciones && (
-        <ul className={`mt-1 flex flex-col gap-1 text-xl break-words ${className}`}>
+        <ul className={`mt-1 flex flex-col break-words ${compacto ? 'gap-0.5 text-sm font-normal text-muted' : 'gap-1 text-xl'} ${className}`}>
           {variacion && <li className="pl-4 text-muted">{variacion}</li>}
           {separarPartes(componentes).map((parte, indice) => (
             <Fila key={`parte-${indice}`} marca={`${parte.cantidad}×`}>{parte.nombre}</Fila>
@@ -56,7 +59,7 @@ export function OpcionesItem({
         </ul>
       )}
       {aclaracion && (
-        <p className="mt-1 w-fit max-w-full rounded-xl bg-warning-surface px-3 py-1.5 text-lg font-semibold break-words">
+        <p className={`mt-1 w-fit max-w-full rounded-xl bg-warning-surface px-3 py-1.5 break-words ${compacto ? 'text-sm' : 'text-lg font-semibold'}`}>
           <span className="sr-only">Aclaración: </span>
           {aclaracion}
         </p>

@@ -8,7 +8,7 @@ import { CircleCheck, IconoWhatsapp } from '@/components/icons'
 import { estilosBoton } from '@/components/ui/Button'
 import type { DatosTransferencia as Datos } from '@/lib/negocio/negocio'
 import type { MetodoPagoOnline, TipoEntregaOnline } from '@/lib/pedidos/pedidos-validacion'
-import { textoOpciones } from '@/lib/pedidos/pedidos-estados'
+import { OpcionesItem } from '@/components/pedidos/OpcionesItem'
 import { formatearPrecio } from '@/lib/utils/precio'
 import { linkWhatsapp } from '@/lib/sucursales/sucursales-validacion'
 import { DatosTransferencia } from './DatosTransferencia'
@@ -65,8 +65,8 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-col items-center gap-3 rounded-3xl bg-surface px-6 py-8 text-center shadow-sm">
-        <CircleCheck className="size-14 text-success" aria-hidden="true" />
+      <div className="flex flex-col items-center gap-2 rounded-3xl bg-surface px-6 py-5 text-center shadow-sm sm:gap-3 sm:py-8">
+        <CircleCheck className="size-12 text-success sm:size-14" aria-hidden="true" />
         <h2 ref={refTitulo} tabIndex={-1} className="text-2xl font-semibold outline-none">
           ¡Listo {pedido.cliente.nombre}!
         </h2>
@@ -100,53 +100,23 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
             <li>Cuando confirmemos el pago, empezamos a preparar tu pedido.</li>
           </ol>
           <DatosTransferencia datos={transferencia} />
-          {sucursal.whatsapp && (
-            <a
-              href={`${linkWhatsapp(sucursal.whatsapp)}?text=${textoWhatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-success px-5 py-3 text-center font-medium text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success"
-            >
-              <IconoWhatsapp className="size-5 shrink-0" />
-              Enviar comprobante
-            </a>
-          )}
-        </section>
-      )}
-
-      {/* En efectivo no hay nada que mandar: el contacto es solo por si tiene una duda. */}
-      {!transferencia && sucursal.whatsapp && (
-        <section aria-label="Consultas" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 text-center shadow-sm">
-          <p className="text-sm font-normal text-muted">¿Tenés alguna consulta sobre tu pedido? Escribinos.</p>
-          <a
-            href={`${linkWhatsapp(sucursal.whatsapp)}?text=${textoWhatsapp}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={estilosBoton({ variant: 'secundario', tamano: 'grande' })}
-          >
-            <IconoWhatsapp className="size-5 shrink-0 text-success" />
-            Escribir por WhatsApp
-          </a>
         </section>
       )}
 
       <section aria-labelledby="titulo-detalle" className="flex flex-col gap-3 rounded-3xl bg-surface p-5 shadow-sm">
         <h3 id="titulo-detalle" className="font-semibold">Detalle del pedido</h3>
-        <ul className="flex flex-col gap-2 text-sm">
-          {pedido.items.map((item, indice) => {
-            const detalle = textoOpciones(item.variacion, item.extras)
-            return (
-              <li key={indice} className="flex justify-between gap-3">
-                <span className="min-w-0 font-normal">
+        <ul className="flex flex-col gap-3 text-sm">
+          {pedido.items.map((item, indice) => (
+            <li key={indice} className="flex justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold">
                   <span className="tabular-nums">{item.cantidad}×</span> {item.nombre}
-                  {item.componentes?.map((componente, i) => <span key={i} className="block break-words text-xs text-muted">{componente}</span>)}
-                  {detalle && <span className="block break-words text-xs text-muted">{detalle}</span>}
-                  {item.aclaracion && <span className="block break-words text-xs">“{item.aclaracion}”</span>}
-                </span>
-                <span className="tabular-nums">{formatearPrecio(item.subtotal)}</span>
-              </li>
-            )
-          })}
+                </p>
+                <OpcionesItem compacto variacion={item.variacion} extras={item.extras} componentes={item.componentes} aclaracion={item.aclaracion} />
+              </div>
+              <span className="shrink-0 tabular-nums">{formatearPrecio(item.subtotal)}</span>
+            </li>
+          ))}
         </ul>
         {pedido.aclaracion && (
           <p className="rounded-2xl bg-bg px-3 py-2 text-sm font-normal break-words">
@@ -186,6 +156,25 @@ export function PedidoConfirmado({ pedido, slug, refTitulo }: {
       <Link href={`/${slug}`} className={estilosBoton({ variant: 'secundario', tamano: 'grande' })}>
         Volver al menú
       </Link>
+
+      {/* Fijo abajo: se ve sin desplazarse. Con transferencia es el paso que falta (verde);
+          en efectivo es solo para consultas (secundario). El margen negativo lo lleva a los
+          bordes de la pantalla, tapando el relleno de la página. */}
+      {sucursal.whatsapp && (
+        <div className="sticky bottom-0 z-10 -mx-4 -mt-1 -mb-12 border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <a
+            href={`${linkWhatsapp(sucursal.whatsapp)}?text=${textoWhatsapp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={transferencia
+              ? 'inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-full bg-success px-5 py-3 text-base font-medium text-on-brand transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-success'
+              : estilosBoton({ variant: 'secundario', tamano: 'grande' })}
+          >
+            <IconoWhatsapp className={`size-5 shrink-0 ${transferencia ? '' : 'text-success'}`} />
+            {transferencia ? 'Enviar comprobante' : 'Consultar por WhatsApp'}
+          </a>
+        </div>
+      )}
     </div>
   )
 }
