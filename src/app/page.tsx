@@ -10,6 +10,7 @@ import Link from 'next/link'
 import { connection } from 'next/server'
 import { ChevronRight, Clock, IconoWhatsapp, MapPin, UtensilsCrossed } from '@/components/icons'
 import { Card } from '@/components/ui/Card'
+import { EstadoApertura } from '@/components/ui/EstadoPunto'
 import { AvatarNegocio, ChipsEntrega, RedesNegocio } from '@/components/carta/compartidos/IdentidadNegocio'
 import { obtenerNegocioPublico } from '@/lib/negocio/negocio'
 import { listarSucursalesPublicas, type SucursalPublica } from '@/lib/sucursales/sucursales-publicas'
@@ -99,6 +100,34 @@ export default async function Home() {
   )
 }
 
+// En celular los días van arriba y las horas abajo, para que el renglón no se corte en
+// cualquier lado. Desde `sm` entra todo junto. Cada tramo ("Lun a Vie de …") va aparte.
+function Horario({ texto }: { texto: string }) {
+  return (
+    <span className="flex items-start gap-1">
+      <Clock className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+      <span className="flex min-w-0 flex-col gap-0.5">
+        {texto.split(' · ').map((tramo) => {
+          const [dias, horas] = tramo.split(' de ')
+          return (
+            <span key={tramo}>
+              <span className="block sm:inline">{dias}</span>
+              <span className="hidden sm:inline"> de </span>
+              {/* Turno partido: en celular, un turno por renglón. */}
+              {horas?.split(' y ').map((turno, indice) => (
+                <span key={turno} className="block sm:inline">
+                  {indice > 0 && <span className="hidden sm:inline"> y </span>}
+                  {turno}
+                </span>
+              ))}
+            </span>
+          )
+        })}
+      </span>
+    </span>
+  )
+}
+
 // El link a la sucursal y el botón de WhatsApp son hermanos (no uno dentro del otro): un
 // elemento interactivo no puede ir dentro de otro.
 function TarjetaSucursal({ sucursal }: { sucursal: SucursalPublica }) {
@@ -112,15 +141,13 @@ function TarjetaSucursal({ sucursal }: { sucursal: SucursalPublica }) {
           <MapPin className="size-5" aria-hidden="true" />
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <span className="leading-tight font-semibold">{sucursal.nombre}</span>
+          <span className="flex flex-col gap-0.5">
+            <span className="leading-tight font-semibold">{sucursal.nombre}</span>
+            <EstadoApertura horario={sucursal.horario} abierto={sucursal.aceptaPedidos} />
+          </span>
           <span className="flex flex-col gap-0.5 text-xs text-muted">
             <span className="truncate">{sucursal.direccion}</span>
-            {sucursal.horario && (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                {sucursal.horario}
-              </span>
-            )}
+            {sucursal.horario && <Horario texto={sucursal.horario} />}
           </span>
           <ChipsEntrega ofreceRetiro={sucursal.ofreceRetiro} ofreceDelivery={sucursal.ofreceDelivery} />
         </span>

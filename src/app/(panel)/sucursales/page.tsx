@@ -19,6 +19,7 @@ import {
 } from '@/components/sucursal/CamposSucursal'
 import { zonasParaEditar, zonasParaEnviar } from '@/components/sucursal/ZonasDelivery'
 import { textoHorario } from '@/lib/sucursales/horario-bloques'
+import { EstadoPunto } from '@/components/ui/EstadoPunto'
 import { formatearCelular } from '@/components/pedidos/DatosEntrega'
 import { HorarioSucursalForm, horarioParaGuardar, useHorarioForm } from '@/components/sucursal/HorarioSucursalForm'
 import { AccesosPantallas } from '@/components/sucursal/AccesosPantallas'
@@ -63,10 +64,9 @@ function EstadoLocal({ sucursal }: { sucursal: Sucursal }) {
     : sucursal.abierta ? ['Abierto', 'text-success'] : ['Cerrado', 'text-muted']
   if (!texto) return null
   return (
-    <p className={`mt-0.5 flex items-center gap-1.5 text-xs font-medium ${color}`}>
-      <span aria-hidden className="size-1.5 rounded-full bg-current" />
-      {texto}
-    </p>
+    <div className="mt-0.5">
+      <EstadoPunto texto={texto} color={color} />
+    </div>
   )
 }
 

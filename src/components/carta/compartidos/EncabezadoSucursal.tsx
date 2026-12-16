@@ -9,6 +9,7 @@ import type { SucursalPublica } from '@/lib/sucursales/sucursales-publicas'
 import { linkGoogleMaps, linkWhatsapp } from '@/lib/sucursales/sucursales-validacion'
 import { AvatarNegocio, ChipsEntrega, RedesNegocio } from './IdentidadNegocio'
 import { BotonTema } from '@/components/tema/BotonTema'
+import { EstadoApertura } from '@/components/ui/EstadoPunto'
 
 const claseFoco = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
@@ -43,6 +44,7 @@ export function EncabezadoSucursal({ negocio, sucursal, variasSucursales }: {
           <div className="flex min-w-0 flex-col">
             <h1 className="text-xl leading-tight font-semibold">{negocio.nombre}</h1>
             <p className="font-medium text-accent">{sucursal.nombre}</p>
+            <EstadoApertura horario={sucursal.horario} abierto={sucursal.aceptaPedidos} />
           </div>
         </div>
 
