@@ -6,7 +6,7 @@
 // la pantalla de Cocina.
 // Se mira de lejos: el número (lo que el cliente busca con su ticket) y el nombre al lado, en
 // lista y sin recuadros. "Retiralo" es más ancho, más grande y en verde; "Preparando" queda
-// en gris. Al llenarse el alto, la lista sigue en otra columna.
+// en gris. Al llenarse el alto, la lista sigue en otra columna, tan ancha como su nombre más largo.
 
 import { Clock, ShoppingBag, type LucideIcon } from '@/components/icons'
 import { EstadoConexion } from '@/components/pedidos/EstadoConexion'
@@ -17,10 +17,10 @@ import { usePedidosMostrador, type PedidoMostrador } from '@/lib/pedidos/pedidos
 
 const ESTILOS = {
   preparando: {
-    panel: 'bg-bg', titulo: 'bg-muted', fila: 'md:w-[calc(50%-1rem)]', numero: 'min-w-28 text-6xl text-muted', nombre: 'text-5xl text-muted',
+    panel: 'bg-bg', titulo: 'bg-muted', numero: 'min-w-28 text-6xl text-muted', nombre: 'text-5xl text-muted',
   },
   listo: {
-    panel: 'bg-surface', titulo: 'bg-success', fila: 'md:w-[calc(50%-1rem)]', numero: 'min-w-44 text-8xl text-success', nombre: 'text-6xl',
+    panel: 'bg-surface', titulo: 'bg-success', numero: 'min-w-44 text-8xl text-success', nombre: 'text-6xl',
   },
 }
 
@@ -43,9 +43,9 @@ function Columna({
       </h2>
       <ul className="flex min-h-0 flex-1 flex-col flex-wrap content-start gap-x-8 gap-y-4 overflow-hidden px-8 py-5">
         {pedidos.map((pedido) => (
-          <li key={pedido.idPedido} className={`flex w-full items-baseline gap-5 ${estilo.fila}`}>
+          <li key={pedido.idPedido} className="flex max-w-full items-baseline gap-5">
             <span className={`shrink-0 font-bold tabular-nums ${estilo.numero}`}>{pedido.idPedido}</span>
-            <span className={`min-w-0 truncate ${estilo.nombre}`}>{pedido.cliente}</span>
+            <span className={`min-w-0 truncate ${estilo.nombre} leading-tight`}>{pedido.cliente}</span>
           </li>
         ))}
       </ul>
