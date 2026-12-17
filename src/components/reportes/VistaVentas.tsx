@@ -3,34 +3,37 @@
 
 import { useEffect, useState } from 'react'
 import { ChevronDown } from '@/components/icons'
-import { PESTANAS, formatear } from '@/lib/reportes/pestanas'
+import { DIAS_SEMANA, PESTANAS, formatear } from '@/lib/reportes/pestanas'
 import { obtenerReportes } from '@/lib/reportes/reportes-api'
-import { barrasDePeriodo, filasDe, franjasHorarias, rangoDibujado } from '@/lib/reportes/secciones'
-import type { Agrupacion, DatosReportes } from '@/lib/reportes/tipos'
+import { aFecha, barrasDePeriodo, filasDe, franjasHorarias, rangoDibujado, sumarDias } from '@/lib/reportes/secciones'
+import type { Agrupacion, DatosReportes, DemandaEsperada } from '@/lib/reportes/tipos'
 import { BloqueCircular } from './BloqueCircular'
 import type { Filtros } from './FiltrosReportes'
 import { GraficoLinea, GraficoReporte } from './GraficoReporte'
 import { MapaDemanda } from './MapaDemanda'
 import { TablaReporte } from './TablaReporte'
 
-// Con "Hoy" un solo día no se compara con nada: se piden también los 6 anteriores.
-function useUltimosDias(datos: DatosReportes, { rango, hasta, sucursal }: Filtros) {
-  const [ventas, setVentas] = useState<DatosReportes['ventasPorPeriodo'] | null>(null)
+// Con "Hoy" lo esperado sale de los mismos días de la semana de las últimas 4 semanas, sin
+// contar hoy: así no se mezcla con lo que ya vendiste.
+const SEMANAS_DE_HISTORIAL = 4
+
+function useDemandaEsperadaDeHoy({ rango, hasta, sucursal }: Filtros) {
+  const [demanda, setDemanda] = useState<DemandaEsperada[] | null>(null)
 
   useEffect(() => {
     if (rango !== 'hoy') return
     let vigente = true
-    const { desde } = rangoDibujado(rango, hasta, hasta)
-    obtenerReportes({ desde, hasta, sucursal, agrupacion: 'dia' })
-      .then((resultado) => vigente && setVentas(resultado.datos.ventasPorPeriodo))
-      // Si falla, queda solo el día de hoy.
-      .catch(() => vigente && setVentas(null))
+    const diaSemana = aFecha(hasta).getUTCDay()
+    obtenerReportes({ desde: sumarDias(hasta, -7 * SEMANAS_DE_HISTORIAL), hasta: sumarDias(hasta, -1), sucursal, agrupacion: 'dia' })
+      .then((resultado) => vigente && setDemanda(resultado.datos.demanda.filter((franja) => franja.diaSemana === diaSemana)))
+      // Si falla, no se muestra la estimación: lo de hoy se ve igual.
+      .catch(() => vigente && setDemanda(null))
     return () => {
       vigente = false
     }
-  }, [datos, rango, hasta, sucursal])
+  }, [rango, hasta, sucursal])
 
-  return rango === 'hoy' ? ventas : null
+  return rango === 'hoy' ? demanda : null
 }
 
 function Tarjeta({ titulo, respuesta, children }: { titulo: string; respuesta: string; children: React.ReactNode }) {
@@ -45,12 +48,13 @@ function Tarjeta({ titulo, respuesta, children }: { titulo: string; respuesta: s
 }
 
 export function VistaVentas({ datos, agrupacion, filtros }: { datos: DatosReportes; agrupacion: Agrupacion; filtros: Filtros }) {
-  const ultimos = useUltimosDias(datos, filtros)
   const porPeriodo = PESTANAS.find((p) => p.id === 'periodo')!
 
   const { unidad, barras } = barrasDePeriodo(
-    ultimos ?? datos.ventasPorPeriodo, agrupacion, rangoDibujado(filtros.rango, filtros.desde, filtros.hasta),
+    datos.ventasPorPeriodo, agrupacion, rangoDibujado(filtros.rango, filtros.desde, filtros.hasta),
   )
+  const hoy = filtros.rango === 'hoy'
+  const esperadaHoy = useDemandaEsperadaDeHoy(filtros)
   const mejor = barras.reduce((a, b) => (b.total > a.total ? b : a), barras[0])
 
   const franjas = franjasHorarias(datos.ventasPorHora)
@@ -61,8 +65,8 @@ export function VistaVentas({ datos, agrupacion, filtros }: { datos: DatosReport
     <>
       {/* El PDF toma los gráficos en este orden. */}
       <Tarjeta
-        titulo={`${filtros.rango === 'hoy' ? 'Últimos 7 días · tu' : 'Tu'} mejor ${unidad}:`}
-        respuesta={`${mejor.nombre}: ${formatear(mejor.total, 'precio')}`}
+        titulo={hoy ? 'Ventas de hoy:' : `Tu mejor ${unidad}:`}
+        respuesta={hoy ? formatear(mejor.total, 'precio') : `${mejor.nombre}: ${formatear(mejor.total, 'precio')}`}
       >
         <GraficoReporte
           destacarMayor
@@ -103,7 +107,17 @@ export function VistaVentas({ datos, agrupacion, filtros }: { datos: DatosReport
         </summary>
         <div className="mt-3 flex flex-col gap-5">
           <TablaReporte columnas={porPeriodo.columnas} filas={filasDe(porPeriodo, datos, agrupacion)} />
-          <MapaDemanda demanda={datos.demanda} />
+          {!hoy ? (
+            <MapaDemanda demanda={datos.demanda} />
+          ) : esperadaHoy && esperadaHoy.length > 0 ? (
+            <MapaDemanda
+              demanda={esperadaHoy}
+              titulo={`Demanda esperada para hoy (${DIAS_SEMANA[aFecha(filtros.hasta).getUTCDay()].toLowerCase()})`}
+              nota={`Estimación: promedio de los últimos ${DIAS_SEMANA[aFecha(filtros.hasta).getUTCDay()].toLowerCase()} de las últimas ${SEMANAS_DE_HISTORIAL} semanas. No son ventas de hoy.`}
+            />
+          ) : (
+            <p className="text-sm text-muted">Todavía no hay historial de este día para estimar la demanda.</p>
+          )}
         </div>
       </details>
     </>

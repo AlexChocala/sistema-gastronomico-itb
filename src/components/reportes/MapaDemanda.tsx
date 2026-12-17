@@ -13,7 +13,11 @@ import { plugins, token } from './GraficoReporte'
 const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0]
 const RADIO_MAXIMO = 16
 
-export function MapaDemanda({ demanda }: { demanda: DemandaEsperada[] }) {
+export function MapaDemanda({ demanda, titulo = 'Demanda esperada', nota = 'Promedio por día y hora del período elegido: cuanto más grande el círculo, más pedidos suelen entrar.' }: {
+  demanda: DemandaEsperada[]
+  titulo?: string
+  nota?: string
+}) {
   useTemaAplicado()
   const dias = ORDEN_DIAS.filter((dia) => demanda.some((d) => d.diaSemana === dia))
   const horas = demanda.map((d) => d.hora)
@@ -28,8 +32,8 @@ export function MapaDemanda({ demanda }: { demanda: DemandaEsperada[] }) {
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="font-semibold text-text">Demanda esperada</h2>
-      <p className="text-sm text-muted">Cuanto más grande el círculo, más pedidos suelen entrar.</p>
+      <h2 className="font-semibold text-text">{titulo}</h2>
+      <p className="text-sm text-muted">{nota}</p>
       <div className="relative w-full" style={{ height: `${dias.length * 2.75 + 3}rem` }}>
         <Bubble
           plugins={plugins}

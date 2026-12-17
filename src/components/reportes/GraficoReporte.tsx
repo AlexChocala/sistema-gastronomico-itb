@@ -150,10 +150,12 @@ export function GraficoLinea({ etiquetas, valores, nombreSerie }: { etiquetas: s
             borderColor: acento,
             backgroundColor: fondo,
             fill: true,
-            borderWidth: 3,
+            // Curva suave, igual que el gráfico del Dashboard.
+            cubicInterpolationMode: 'monotone', // curva suave que no se hunde bajo el cero
+            borderWidth: 2,
             pointBackgroundColor: acento,
-            pointRadius: mejores.map((mejor) => (mejor ? 8 : 5)),
-            pointHoverRadius: 8,
+            pointRadius: mejores.map((mejor) => (mejor ? 6 : 3)),
+            pointHoverRadius: 6,
           }],
         }}
         options={{

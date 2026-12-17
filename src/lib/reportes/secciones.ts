@@ -35,18 +35,17 @@ export function tablasDeSeccion(seccion: Seccion, datos: DatosReportes, agrupaci
 const DIA_MS = 24 * 60 * 60 * 1000
 const nombreDia = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: 'UTC' })
 const nombreMes = new Intl.DateTimeFormat('es-AR', { month: 'long', timeZone: 'UTC' })
-const aFecha = (dia: string) => new Date(dia + 'T00:00:00Z')
+export const aFecha = (dia: string) => new Date(dia + 'T00:00:00Z')
 const aDia = (fecha: Date) => fecha.toISOString().slice(0, 10)
-const sumarDias = (dia: string, dias: number) => aDia(new Date(aFecha(dia).getTime() + dias * DIA_MS))
+export const sumarDias = (dia: string, dias: number) => aDia(new Date(aFecha(dia).getTime() + dias * DIA_MS))
 const diaMes = (dia: string) => `${Number(dia.slice(8))}/${Number(dia.slice(5, 7))}`
 const mesCorto = (dia: string) => nombreMes.format(aFecha(dia)).slice(0, 3)
 const capitalizar = (texto: string) => texto[0].toUpperCase() + texto.slice(1)
 
-// Qué días se dibujan: con "Hoy" los últimos 7 (para comparar); la semana y el mes se
-// muestran enteros, aunque todavía falten días.
+// Qué días se dibujan: con "Hoy" solo hoy; la semana va del lunes hasta hoy (los días que
+// faltan no se dibujan); el mes se muestra entero, aunque todavía falten días.
 export function rangoDibujado(rango: 'hoy' | 'semana' | 'mes' | 'elegir', desde: string, hasta: string) {
-  if (rango === 'hoy') return { desde: sumarDias(hasta, -6), hasta }
-  if (rango === 'semana') return { desde, hasta: sumarDias(desde, 6) }
+  if (rango === 'hoy') return { desde: hasta, hasta }
   if (rango === 'mes') return { desde, hasta: aDia(new Date(Date.UTC(Number(desde.slice(0, 4)), Number(desde.slice(5, 7)), 0))) }
   return { desde, hasta }
 }
