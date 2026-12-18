@@ -21,8 +21,16 @@ export function SeccionResumen({ titulo, resumen, invalido = false, abierta, onA
   const seccion = useRef<HTMLElement>(null)
 
   // Suelen estar al final del formulario: al abrir, lo que se despliega queda a la vista.
+  // Se mueve solo el contenedor con scroll más cercano. scrollIntoView también desplaza al
+  // <dialog> (overflow: hidden) y el modal se sube entero, tapando el título.
   useEffect(() => {
-    if (abierta) seccion.current?.scrollIntoView({ block: 'start' })
+    const el = seccion.current
+    if (!abierta || !el) return
+    let contenedor: HTMLElement | null = el.parentElement
+    while (contenedor && !/(auto|scroll)/.test(getComputedStyle(contenedor).overflowY)) contenedor = contenedor.parentElement
+    if (!contenedor) return
+    const desplazamiento = el.getBoundingClientRect().top - contenedor.getBoundingClientRect().top
+    contenedor.scrollTo({ top: contenedor.scrollTop + desplazamiento, behavior: 'smooth' })
   }, [abierta])
 
   return (
