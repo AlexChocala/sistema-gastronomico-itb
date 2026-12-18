@@ -15,7 +15,7 @@ const RADIO_MAXIMO = 16
 
 export function MapaDemanda({ demanda, titulo = 'Demanda esperada', nota = 'Promedio por día y hora del período elegido: cuanto más grande el círculo, más pedidos suelen entrar.' }: {
   demanda: DemandaEsperada[]
-  titulo?: string
+  titulo?: React.ReactNode
   nota?: string
 }) {
   useTemaAplicado()
@@ -32,7 +32,7 @@ export function MapaDemanda({ demanda, titulo = 'Demanda esperada', nota = 'Prom
 
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="font-semibold text-text">{titulo}</h2>
+      <h2 className="text-lg text-text">{titulo}</h2>
       <p className="text-sm text-muted">{nota}</p>
       <div className="relative w-full" style={{ height: `${dias.length * 2.75 + 3}rem` }}>
         <Bubble

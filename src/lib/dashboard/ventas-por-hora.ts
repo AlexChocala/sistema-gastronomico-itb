@@ -12,7 +12,8 @@ export function rangoDelDia(franjas: Franja[], diaSemana: number): RangoHoras | 
   const deHoy = franjas.filter((franja) => franja.diaSemana === diaSemana)
   if (deHoy.length === 0) return null
   const desde = Math.floor(Math.min(...deHoy.map((franja) => franja.abreMin)) / 60)
-  const hasta = Math.min(24, Math.ceil(Math.max(...deHoy.map((franja) => franja.cierraMin)) / 60))
+  // Incluye la hora del cierre: si cierra a las 23:00, el eje llega hasta "23 hs".
+  const hasta = Math.min(24, Math.floor(Math.max(...deHoy.map((franja) => franja.cierraMin)) / 60) + 1)
   return hasta > desde ? { desde, hasta } : null
 }
 
@@ -20,12 +21,13 @@ export function horaDe(fechaIso: string) {
   return Math.floor(ahoraEnArgentina(new Date(fechaIso)).minutos / 60)
 }
 
-// Si hubo ventas fuera del horario cargado (o no hay horario), el rango se estira para no perderlas.
+// Con horario cargado, el gráfico muestra solo ese horario (una venta de prueba a la
+// madrugada no tiene que estirar el eje). Sin horario, el rango sale de las ventas.
 export function rangoConVentas(rango: RangoHoras | null, horasConVentas: number[]): RangoHoras | null {
-  if (horasConVentas.length === 0) return rango
+  if (rango || horasConVentas.length === 0) return rango
   const primera = Math.min(...horasConVentas)
   const ultima = Math.max(...horasConVentas) + 1
-  return rango ? { desde: Math.min(rango.desde, primera), hasta: Math.max(rango.hasta, ultima) } : { desde: primera, hasta: ultima }
+  return { desde: primera, hasta: ultima }
 }
 
 export function ventasPorHora(ventas: { fecha: string; total: number }[], rango: RangoHoras): number[] {

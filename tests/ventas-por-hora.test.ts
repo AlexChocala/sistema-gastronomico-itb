@@ -12,6 +12,8 @@ test('el rango va de la primera apertura al último cierre de hoy', () => {
     { diaSemana: 4, abreMin: 8 * 60, cierraMin: 12 * 60 },
   ]
   assert.deepEqual(rangoDelDia(franjas, 3), { desde: 11, hasta: 24 })
+  // Cierra a las 23:00: el eje llega hasta las 23 hs.
+  assert.deepEqual(rangoDelDia([{ diaSemana: 1, abreMin: 10 * 60, cierraMin: 23 * 60 }], 1), { desde: 10, hasta: 24 })
   assert.equal(rangoDelDia(franjas, 0), null)
 })
 
@@ -35,8 +37,8 @@ test('el pico es la hora con más ventas y no hay si no se vendió nada', () => 
   assert.equal(horaPico([0, 0, 0], 18), null)
 })
 
-test('el rango se estira si hubo ventas fuera del horario o no hay horario', () => {
-  assert.deepEqual(rangoConVentas({ desde: 18, hasta: 22 }, [16, 19]), { desde: 16, hasta: 22 })
+test('con horario el rango no cambia; sin horario sale de las ventas', () => {
+  assert.deepEqual(rangoConVentas({ desde: 18, hasta: 22 }, [16, 19]), { desde: 18, hasta: 22 })
   assert.deepEqual(rangoConVentas(null, [19, 21]), { desde: 19, hasta: 22 })
   assert.equal(rangoConVentas(null, []), null)
 })
