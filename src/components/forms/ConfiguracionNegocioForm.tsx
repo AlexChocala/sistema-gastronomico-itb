@@ -8,6 +8,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useImperativeHandle, useRef, useState, type FormEvent } from 'react'
 import type { RefCambios } from '@/components/configuracion/ConfiguracionPestanas'
+import { FormasDeCobro } from '@/components/configuracion/FormasDeCobro'
 import { VistaPrevia, VistaPreviaPago } from '@/components/configuracion/VistasPrevias'
 import { IconoFacebook, IconoInstagram, IconoTikTok, ImagePlus, Trash2 } from '@/components/icons'
 import { Aviso } from '@/components/ui/Aviso'
@@ -99,6 +100,7 @@ export function ConfiguracionNegocioForm({
   const [error, setError] = useState('')
   const [exito, setExito] = useState('')
   const [guardando, setGuardando] = useState(false)
+  const [transferenciaTildada, setTransferenciaTildada] = useState(false)
   const [quitandoLogo, setQuitandoLogo] = useState(false)
   const [subiendoLogo, setSubiendoLogo] = useState(false)
   // Vista previa local mientras se sube: se ve el logo nuevo al instante, atenuado.
@@ -162,7 +164,7 @@ export function ConfiguracionNegocioForm({
 
   useImperativeHandle(ref, () => ({
     guardar,
-    descartar: () => { setValores(guardados); setError('') },
+    descartar: () => { setValores(guardados); setTransferenciaTildada(false); setError('') },
   }))
 
   async function subirLogo(archivo?: File) {
@@ -211,6 +213,17 @@ export function ConfiguracionNegocioForm({
 
   const datosTransferencia = [valores.transferenciaTitular, valores.transferenciaAlias, valores.transferenciaCuit]
   const faltanDatos = datosTransferencia.some((dato) => dato.trim()) && datosTransferencia.some((dato) => !dato.trim())
+  // Transferencia activa: tiene datos cargados o se acaba de tildar para cargarlos.
+  const transferenciaActiva = datosTransferencia.some((dato) => dato.trim()) || transferenciaTildada
+
+  // Destildar deja solo efectivo: se vacían los datos y, al guardar, el menú no ofrece transferencia.
+  function cambiarTransferencia(activa: boolean) {
+    setExito('')
+    setTransferenciaTildada(activa)
+    if (!activa) {
+      setValores((actuales) => ({ ...actuales, transferenciaAlias: '', transferenciaCuit: '', transferenciaTitular: '' }))
+    }
+  }
 
   return (
     <form onSubmit={manejarSubmit} noValidate className="flex flex-col gap-5 rounded-3xl bg-surface p-6 shadow-sm">
@@ -313,6 +326,8 @@ export function ConfiguracionNegocioForm({
       </div>
       ) : (
       <div className="flex min-w-0 flex-col gap-4">
+        <FormasDeCobro transferencia={transferenciaActiva} onCambiar={cambiarTransferencia} />
+        {transferenciaActiva && (<>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="negocio-transferencia-alias" className="text-sm font-medium">Alias</label>
           <input
@@ -346,6 +361,7 @@ export function ConfiguracionNegocioForm({
         {faltanDatos && (
           <p role="status" className="text-xs text-muted">Completá los tres datos para ofrecer transferencia.</p>
         )}
+        </>)}
       </div>
       )}
 
@@ -353,7 +369,7 @@ export function ConfiguracionNegocioForm({
         <VistaPrevia valores={valores} logoUrl={previaLogo ?? logo.logoUrl} conEntrega={false} />
       ) : (
         <VistaPreviaPago cobro={{
-          transferencia: datosTransferencia.some((dato) => dato.trim() !== ''),
+          transferencia: transferenciaActiva,
           titular: valores.transferenciaTitular,
           alias: valores.transferenciaAlias,
           cuit: valores.transferenciaCuit,

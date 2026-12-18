@@ -318,7 +318,9 @@ export function usePedidosPantalla(idSucursal: number | null, { segundoPlano = f
     limpiarErrorAccion: () => setErrorAccion(null),
     crearPedidoMostrador: crear,
     // Transferencia verificada: queda pagado y recién ahí pasa a Cocina ('recibido').
-    confirmarPago: (idPedido: number) => cambiarEstado(idPedido, 'confirmarPago'),
+    // Con PIN (equipo chico y grande) no es optimista: lo valida el servidor.
+    confirmarPago: (idPedido: number, pin?: string) =>
+      pin ? mutar(idPedido, { accion: 'confirmarPago', pin }, () => null) : cambiarEstado(idPedido, 'confirmarPago'),
     marcarEnPreparacion: (idPedido: number) => cambiarEstado(idPedido, 'marcarEnPreparacion'),
     marcarListo: (idPedido: number) => cambiarEstado(idPedido, 'marcarListo'),
     // Solo delivery: el cadete sale con el pedido.

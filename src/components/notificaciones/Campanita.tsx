@@ -5,6 +5,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Bell } from '@/components/icons'
+import { ModalPin } from '@/components/caja/ModalPin'
+import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 import { ListaNotificaciones } from '@/components/notificaciones/ListaNotificaciones'
 import { useSucursalActiva } from '@/components/sucursal/SucursalActiva'
 import { AvisoFlotante } from '@/components/ui/AvisoFlotante'
@@ -37,6 +39,8 @@ export function Campanita() {
   const [abierto, setAbierto] = useState(false)
   const [confirmando, setConfirmando] = useState<number | null>(null)
   const [confirmado, setConfirmado] = useState<number | null>(null)
+  const [pidiendoPin, setPidiendoPin] = useState<number | null>(null)
+  const sinPin = useCobroSinPin()
   const contenedor = useRef<HTMLDivElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
   // null mientras carga: la primera lista (o la de otra sucursal) no suena.
@@ -53,12 +57,19 @@ export function Campanita() {
 
   useCerrarAlSalir(abierto, setAbierto, contenedor, boton)
 
-  async function confirmar(idPedido: number) {
+  async function confirmar(idPedido: number, pin?: string) {
     setConfirmando(idPedido)
     setConfirmado(null)
-    const resultado = await confirmarPago(idPedido)
+    const resultado = await confirmarPago(idPedido, pin)
     setConfirmando((actual) => (actual === idPedido ? null : actual))
     if (resultado.ok) setConfirmado(idPedido)
+    return resultado
+  }
+
+  // Emprendedor confirma directo; en equipo chico y grande, con el PIN de quien verifica.
+  function pedirConfirmacion(idPedido: number) {
+    if (sinPin) void confirmar(idPedido)
+    else setPidiendoPin(idPedido)
   }
 
   function deshacerConfirmacion() {
@@ -92,10 +103,23 @@ export function Campanita() {
           <ListaNotificaciones
             pedidos={pendientes}
             confirmando={confirmando}
-            onConfirmar={(idPedido) => void confirmar(idPedido)}
+            onConfirmar={pedirConfirmacion}
             onVerPedido={() => setAbierto(false)}
           />
         </div>
+      )}
+
+      {pidiendoPin !== null && (
+        <ModalPin
+          titulo={`Confirmar pago del pedido #${pidiendoPin}`}
+          descripcion="Ingresá tu PIN para confirmar que recibiste la transferencia."
+          textoBoton="Confirmar pago"
+          onCerrar={() => setPidiendoPin(null)}
+          onConfirmar={async (pin) => {
+            const resultado = await confirmar(pidiendoPin, pin)
+            return resultado.ok ? null : resultado.error
+          }}
+        />
       )}
 
       {errorAccion ? (

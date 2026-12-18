@@ -40,6 +40,7 @@ import {
 import { puedeCambiarEntrega, puedeCancelar, puedeModificar, textoOpciones } from '@/lib/pedidos/pedidos-estados'
 import { ModificarPedido } from '@/components/pedidos/ModificarPedido'
 import { ModalPin } from '@/components/caja/ModalPin'
+import { useCobroSinPin } from '@/lib/negocio/useCobroSinPin'
 import { useTurnoCaja } from '@/lib/caja/turnos-cliente'
 import { erroresDatosDelivery } from '@/lib/pedidos/pedidos-validacion'
 
@@ -109,6 +110,8 @@ type AccionPrincipal = {
   ejecutar: () => Promise<ResultadoAccion>
   // Entregar con efectivo por cobrar: pide el PIN de quien recibe la plata.
   pideCobro?: boolean
+  // Aceptar una transferencia: pide el PIN de quien verifica el pago (salvo en emprendedor).
+  pideAceptar?: boolean
   // Paso de preparación: usa el mismo botón que Cocina.
   preparacion?: 'empezar' | 'listo'
 }
@@ -135,6 +138,7 @@ function accionPrincipal(
         icono: Landmark,
         confirmacion: `Pedido #${idPedido} aceptado. Pasa a Cocina.`,
         ejecutar: () => acciones.confirmarPago(idPedido),
+        pideAceptar: true,
       },
       pista: 'Aceptalo cuando te llegue el comprobante por WhatsApp.',
     }
@@ -463,8 +467,9 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
   // Pedido que muestra el formulario de "Cambiar a delivery".
   const [editandoEntrega, setEditandoEntrega] = useState<number | null>(null)
   // Acción que espera el PIN de quien la hace: cobrar al entregar o cancelar.
-  const [pidiendoPin, setPidiendoPin] = useState<{ pedido: PedidoPantalla; tipo: 'cobro' | 'cancelar' } | null>(null)
+  const [pidiendoPin, setPidiendoPin] = useState<{ pedido: PedidoPantalla; tipo: 'cobro' | 'cancelar' | 'aceptar' } | null>(null)
   const { caja, turno } = useTurnoCaja()
+  const sinPin = useCobroSinPin()
   // Pedido que se está modificando.
   const [modificando, setModificando] = useState<PedidoPantalla | null>(null)
 
@@ -507,6 +512,10 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
   function ejecutar(pedido: PedidoPantalla, accion: AccionPrincipal) {
     if (accion.pideCobro) {
       setPidiendoPin({ pedido, tipo: 'cobro' })
+      return
+    }
+    if (accion.pideAceptar && !sinPin) {
+      setPidiendoPin({ pedido, tipo: 'aceptar' })
       return
     }
     void correr(pedido.idPedido, accion.ejecutar, {
@@ -635,15 +644,24 @@ export function GestionPedidos({ soloLectura, sinCocina = false }: { soloLectura
 
       {pidiendoPin && (
         <ModalPin
-          titulo={pidiendoPin.tipo === 'cobro' ? `Cobrar pedido #${pidiendoPin.pedido.idPedido}` : `Cancelar pedido #${pidiendoPin.pedido.idPedido}`}
-          descripcion={pidiendoPin.tipo === 'cobro' ? `Recibís ${formatoPrecio.format(pidiendoPin.pedido.total)} en efectivo.` : undefined}
-          textoBoton={pidiendoPin.tipo === 'cobro' ? 'Entregado y cobrado' : 'Cancelar pedido'}
+          titulo={pidiendoPin.tipo === 'cobro' ? `Cobrar pedido #${pidiendoPin.pedido.idPedido}`
+            : pidiendoPin.tipo === 'aceptar' ? `Aceptar pedido #${pidiendoPin.pedido.idPedido}`
+            : `Cancelar pedido #${pidiendoPin.pedido.idPedido}`}
+          descripcion={pidiendoPin.tipo === 'cobro' ? `Recibís ${formatoPrecio.format(pidiendoPin.pedido.total)} en efectivo.`
+            : pidiendoPin.tipo === 'aceptar' ? `Confirmá que recibiste la transferencia de ${formatoPrecio.format(pidiendoPin.pedido.total)}.`
+            : undefined}
+          textoBoton={pidiendoPin.tipo === 'cobro' ? 'Entregado y cobrado' : pidiendoPin.tipo === 'aceptar' ? 'Aceptar pedido' : 'Cancelar pedido'}
           pedirMotivo={pidiendoPin.tipo === 'cancelar'}
           aviso={pidiendoPin.tipo === 'cobro' && !turno ? 'La caja está cerrada. Abrila desde Caja para registrar el cobro.' : undefined}
           onCerrar={() => setPidiendoPin(null)}
           onConfirmar={async (pin, motivo) => {
             const { pedido, tipo } = pidiendoPin
-            const resultado = tipo === 'cobro'
+            const resultado = tipo === 'aceptar'
+              ? await correr(pedido.idPedido, () => pedidosPantalla.confirmarPago(pedido.idPedido, pin), {
+                  texto: `Pedido #${pedido.idPedido} aceptado. Pasa a Cocina.`,
+                  deshacer: () => deshacerEstado(pedido.idPedido, pedido.estado),
+                })
+              : tipo === 'cobro'
               ? await correr(pedido.idPedido, () => pedidosPantalla.marcarEntregado(pedido.idPedido, { pin, idCaja: caja!.idCaja }), {
                   texto: `Pedido #${pedido.idPedido} entregado y cobrado.`,
                   deshacer: () => deshacerEstado(pedido.idPedido, pedido.estado),

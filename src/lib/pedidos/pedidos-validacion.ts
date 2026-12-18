@@ -520,7 +520,9 @@ export function validarAccionPedido(cuerpo: unknown): AccionPedido {
   const { accion } = datos
 
   if (typeof accion === 'string' && (ACCIONES_ESTADO as readonly string[]).includes(accion)) {
-    soloCampos(datos, accion === 'marcarEntregado' ? ['accion', 'pin', 'idCaja'] : ['accion'], 'La acción tiene campos que no se reconocen.')
+    // Confirmar una transferencia también lleva el PIN de quien la verifica.
+    const campos = accion === 'marcarEntregado' ? ['accion', 'pin', 'idCaja'] : accion === 'confirmarPago' ? ['accion', 'pin'] : ['accion']
+    soloCampos(datos, campos, 'La acción tiene campos que no se reconocen.')
     if (datos.idCaja !== undefined && !idValido(datos.idCaja)) throw new ErrorPedido(400, 'Elegí la caja.')
     return { accion: accion as AccionEstado, pin: pinOpcional(datos.pin), idCaja: (datos.idCaja as number | undefined) ?? null }
   }

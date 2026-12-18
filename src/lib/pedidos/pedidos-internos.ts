@@ -318,6 +318,10 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
       let responsable: number | null = null
       if (accion.accion === 'cancelar' || accion.accion === 'modificarPedido') {
         responsable = await identificarPorPin(db, { idUsuario, idSucursal }, accion.pin)
+      } else if (accion.accion === 'confirmarPago') {
+        // Verificar una transferencia: la confirma quien pone su PIN (en emprendedor, el
+        // administrador sin PIN; en equipo chico, todos con PIN; en grande, personal y supervisor).
+        responsable = await identificarPorPin(db, { idUsuario, idSucursal }, accion.pin)
       } else if (accion.accion === 'marcarEntregado') {
         // Entregar un pedido con efectivo por cobrar es "Entregado y cobrado": cobra quien pone su PIN.
         const previo = await db.pedido.findFirst({ where: { idPedido, idSucursal }, select: { estadoPago: true } })
@@ -443,7 +447,7 @@ export function crearControladorPedidosInternos<S extends SesionPersonal>(
         }
         if (deshacerCobro) await tx.pago.deleteMany({ where: { idPedido } })
         if (confirmaTransferencia) {
-          await tx.pago.create({ data: { idPedido, metodo: 'transferencia', monto: fila.total, idUsuario } })
+          await tx.pago.create({ data: { idPedido, metodo: 'transferencia', monto: fila.total, idUsuario: responsable ?? idUsuario } })
         }
         if (evento) {
           await tx.eventoPedido.create({ data: { idPedido, idUsuario: responsable, tipo: evento.tipo, motivo: evento.motivo ?? null, detalle: evento.detalle } })

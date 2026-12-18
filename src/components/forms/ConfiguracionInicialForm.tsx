@@ -27,8 +27,9 @@ import {
   CAMPOS_TRANSFERENCIA, REDES_FORM, VistaPrevia, VistaPreviaPago, type ValoresCobro, type ValoresNegocio,
 } from '@/components/configuracion/VistasPrevias'
 import { TarjetasModo } from '@/components/configuracion/TarjetasModo'
+import { FormasDeCobro } from '@/components/configuracion/FormasDeCobro'
 import {
-  ArrowLeft, ArrowRight, Banknote, Check, ImagePlus, Landmark, Link as IconoLink,
+  ArrowLeft, ArrowRight, ImagePlus, Link as IconoLink,
 } from '@/components/icons'
 import { TEXTO_FORMATOS_IMAGEN, TIPOS_IMAGEN, subirImagen, validarImagen } from '@/lib/storage/imagenes-cliente'
 import type { ModoSistema } from '@/lib/negocio/modos'
@@ -463,37 +464,9 @@ function PasoNegocio({
 
 // Cobro: el efectivo siempre está; la transferencia pide los datos para que el cliente pueda pagar.
 function PasoCobro({ cobro, onCambiar }: { cobro: ValoresCobro; onCambiar: (cambio: Partial<ValoresCobro>) => void }) {
-  const formas = [
-    { etiqueta: 'Efectivo', Icono: Banknote, activa: true, fija: true },
-    { etiqueta: 'Transferencia', Icono: Landmark, activa: cobro.transferencia, fija: false },
-  ]
   return (
     <div className="flex min-w-0 flex-col gap-4 [@media(max-height:760px)]:gap-1.5 [@media(max-height:760px)]:[&_input]:py-1.5">
-      <fieldset className="mb-3 grid grid-cols-2 gap-2 [@media(max-height:760px)]:mb-1">
-        <legend className="sr-only">Formas de cobro</legend>
-        {formas.map(({ etiqueta, Icono, activa, fija }) => (
-          <label
-            key={etiqueta}
-            title={fija ? 'El efectivo siempre está activo' : undefined}
-            className="group flex cursor-pointer items-center gap-2 rounded-full border-2 border-border bg-surface px-2.5 py-2 transition-colors hover:border-accent/50 has-checked:border-accent has-checked:bg-accent-soft has-disabled:cursor-default has-disabled:hover:border-accent has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
-          >
-            <input
-              type="checkbox" className="sr-only" checked={activa} disabled={fija}
-              onChange={(e) => onCambiar({ transferencia: e.target.checked })}
-            />
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-bg text-muted transition-colors group-has-checked:bg-brand group-has-checked:text-on-brand">
-              <Icono className="size-4" strokeWidth={1.75} aria-hidden="true" />
-            </span>
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">{etiqueta}</span>
-            <span
-              aria-hidden="true"
-              className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-border text-on-brand transition-colors group-has-checked:border-accent group-has-checked:bg-brand"
-            >
-              <Check className="size-3 opacity-0 group-has-checked:opacity-100" strokeWidth={3} />
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      <FormasDeCobro transferencia={cobro.transferencia} onCambiar={(activa) => onCambiar({ transferencia: activa })} />
 
       {cobro.transferencia ? (
         CAMPOS_TRANSFERENCIA.map(({ campo, etiqueta, ejemplo, max }) => (

@@ -532,16 +532,12 @@ export default function SucursalesPage() {
                   )}
                 </ul>
 
-                <div className="mt-auto grid grid-cols-2 gap-2">
+                <div className="mt-auto">
                   {/* URL pública del menú. Se edita desde el formulario; los links viejos redirigen a este. */}
-                  <a href={`/${s.slug}`} target="_blank" rel="noopener noreferrer" className={`${claseBotonSecundario} px-3!`}>
+                  <a href={`/${s.slug}`} target="_blank" rel="noopener noreferrer" className={`${claseBotonSecundario} w-full px-3!`}>
                     <Globe className="size-4" />
                     Ver carta
                   </a>
-                  <button type="button" onClick={() => setPantallasDe(s)} className={`${claseBotonSecundario} px-3!`}>
-                    <MonitorPlay className="size-4" />
-                    Pantallas
-                  </button>
                 </div>
 
                 {/* Como en Productos: línea y botones redondos al centro. */}
@@ -554,6 +550,16 @@ export default function SucursalesPage() {
                       className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
                     >
                       <Pencil className="size-4" />
+                    </button>
+                    {/* Links de las pantallas de Cocina y del cliente: se usa una vez por equipo, por eso va discreto. */}
+                    <button
+                      type="button"
+                      onClick={() => setPantallasDe(s)}
+                      aria-label={`Pantallas de ${limpiarNombre(s.nombre)}`}
+                      title="Pantallas"
+                      className={`${claseBotonIcono} text-muted hover:bg-bg hover:text-text`}
+                    >
+                      <MonitorPlay className="size-4" />
                     </button>
                     {!unaSola && <button
                       type="button"
