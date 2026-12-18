@@ -1,27 +1,34 @@
-# Mise — Sistema de Gestión de Pedidos para Restaurantes
+# Mise — Sistema Gastronómico
 
-Sistema web para negocios gastronómicos con una o varias sucursales. Reúne la carta online, la toma de pedidos, la caja, la cocina, la administración del negocio y los reportes de ventas.
+Sistema web para locales gastronómicos de take away y delivery. Reúne la carta online, los pedidos, la caja, la cocina y los reportes de ventas.
 
-> Proyecto final del ITB (2026). Equipo de 4 personas.
+> Proyecto final de la Tecnicatura Superior en Análisis de Sistemas (ITB, 2026).
 
-## 🚀 Demos online
+## 🚀 Sistema online
 
 | Sección | Link |
 |---|---|
-| 🛒 Lado del cliente | [mise-gastronomico.vercel.app](https://mise-gastronomico.vercel.app) |
+| 🛒 Carta para clientes | [mise-gastronomico.vercel.app](https://mise-gastronomico.vercel.app) |
 | ⚙️ Panel interno | [mise-gastronomico.vercel.app/acceso](https://mise-gastronomico.vercel.app/acceso) |
 
-## Funcionalidades por rol
+## Un sistema, 3 modos
 
-- **Cliente:** carta pública por sucursal, carrito y checkout con retiro o delivery, pago en efectivo o transferencia, y monitor público de pedidos del mostrador.
-- **Empleado:** dashboard del día, gestión de pedidos de su sucursal y pantallas de caja y cocina.
-- **Supervisor:** todo lo del empleado, más gestión de productos, categorías y extras, reportes de su sucursal e importación/exportación de productos por CSV.
-- **Administrador:** todo lo anterior en todas las sucursales, más gestión de usuarios y sucursales, y configuración del negocio.
+Se elige en la configuración inicial y se puede cambiar después.
 
-## Otras funcionalidades
+| Modo | Para quién | Cómo funciona |
+|---|---|---|
+| **Emprendedor** | Una persona, un local | El dueño administra y cobra, sin PIN |
+| **Equipo chico** | El dueño y hasta 4 personas, un local | Todos cobran con su PIN |
+| **Equipo grande** | Varias sucursales | El personal cobra; el administrador controla y puede retirar efectivo |
 
-- **Reportes:** gráficos y tablas por fechas, con exportación a PDF, Excel, CSV y JSON.
-- **Acceso:** login por roles y recuperación de contraseña por email.
+## Funcionalidades
+
+- **Carta online:** productos, combos, extras, carrito, retiro o delivery, sin registrarse.
+- **Pedidos:** pantallas de caja, cocina y pedidos del mostrador.
+- **Caja:** apertura, cierre y retiros, con PIN para saber quién hizo cada acción.
+- **Reportes:** ventas, productos, horarios y demanda estimada, con exportación.
+- **Administración:** productos, usuarios, sucursales, imágenes y datos del negocio.
+- **Roles:** administrador, supervisor y empleado.
 
 ## Stack
 
@@ -32,17 +39,17 @@ Sistema web para negocios gastronómicos con una o varias sucursales. Reúne la 
 | Otros | Nodemailer, Chart.js |
 | Deploy | Vercel |
 
+## Correrlo en tu PC
+
+1. `npm install`
+2. Copiar `.env.example` como `.env` y completar los valores.
+3. `npx prisma migrate deploy` para crear las tablas.
+4. `npm run db:seed` para crear los roles y el administrador inicial.
+5. `npm run dev` y abrir `http://localhost:3000`.
+
 ## Equipo
 
 - Alex Chocala
 - Damian Rodriguez
 - Nicolas Otero
 - Erika Wereta
-
-## Estado
-
-🚧 En desarrollo.
-
-**Funcionando:** acceso, usuarios, sucursales, productos, carta online, pedidos, caja, cocina y reportes.
-
-**Próximo paso:** subida de imágenes de productos, logo y perfiles.
