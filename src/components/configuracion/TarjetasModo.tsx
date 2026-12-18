@@ -93,7 +93,7 @@ export function TarjetasModo({ nombre, elegido, actual, onElegir, grandes = fals
               )}
             </span>
             <span className="text-base font-semibold">{INFO_MODOS[opcion].titulo}</span>
-            <ul className="mt-2 flex w-full flex-col gap-4 border-t border-border pt-3 text-left text-sm text-muted [@media(max-height:760px)]:mt-0 [@media(max-height:760px)]:gap-0.5 [@media(max-height:760px)]:pt-2">
+            <ul className="mt-2 flex w-full flex-col gap-4 border-t border-border pt-3 text-left text-sm text-muted [@media(max-height:760px)]:mt-0 [@media(max-height:760px)]:gap-2.5 [@media(max-height:760px)]:pt-2">
               {puntos.map((punto) => (
                 <li key={punto.texto} className="flex items-start gap-2">
                   <punto.Icono aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
